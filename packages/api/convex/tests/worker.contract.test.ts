@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFixture } from "../../tests/support/fixture";
 import { k6Quickpizza } from "../fixtures/ingest.fixture";
-import { readFixture } from "./support/fixture";
 
 type WorkerErrorCode =
   | "unsupported_source"

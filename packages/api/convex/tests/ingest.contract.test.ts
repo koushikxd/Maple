@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFixture } from "../../tests/support/fixture";
 import { k6Quickpizza, prometheusQueryRange } from "../fixtures/ingest.fixture";
-import { readFixture } from "./support/fixture";
 
 type RunSource = "k6" | "jmeter" | "gatling" | "prometheus" | "otlp";
 type MetricKind = "latency" | "throughput" | "errorRate" | "infra";

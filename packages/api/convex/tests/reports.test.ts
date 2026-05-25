@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFixture } from "../../tests/support/fixture";
 import type { Doc, Id, TableNames } from "../_generated/dataModel";
 import { latencyRegressionReport } from "../fixtures/report.fixture";
 import { trace } from "../jobs";
@@ -12,7 +13,6 @@ import {
   type ReportStartResult,
   start,
 } from "../reports";
-import { readFixture } from "./support/fixture";
 
 type UserDoc = Doc<"users">;
 type ProjectDoc = Doc<"projects">;
