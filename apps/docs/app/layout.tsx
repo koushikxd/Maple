@@ -12,7 +12,11 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html className={inter.className} lang="en" suppressHydrationWarning>
       <body className="flex min-h-screen flex-col">
-        <RootProvider>{children}</RootProvider>
+        <RootProvider
+          search={{ enabled: true, hotKey: [{ display: "K", key: "k" }] }}
+        >
+          {children}
+        </RootProvider>
       </body>
     </html>
   );
