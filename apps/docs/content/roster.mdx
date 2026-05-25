@@ -1,0 +1,170 @@
+---
+title: Roster
+description: Team ownership, module boundaries, and parallel work plan.
+---
+
+## Allocation Rules
+
+- Work in small branches that can merge the same day.
+- Split by module seam first, then by feature.
+- Define shared contracts before parallel implementation.
+- Avoid two people editing the same file unless it is a planned handoff.
+- Prefer mocks and fixtures over waiting for another lane.
+- Keep generated files and formatting churn out of feature branches unless that branch owns them.
+
+## Ownership
+
+| Area              | Owner   | Scope                                                                                                                 |
+| ----------------- | ------- | --------------------------------------------------------------------------------------------------------------------- |
+| Ingestion         | Bharath | `crates/ingest`, `crates/analysis`, Rust worker, adapter contracts, parser tests, artifact extraction, normalized ingest output |
+| Database and base | Bharath | Convex schema initialization, first mutations and queries, monorepo scaffolding, Cargo/Turbo wiring, shared conventions |
+| UI and auth       | Kaushik | `apps/web`, Better Auth screens, project overview, upload flow, report and finding surfaces, assistant UI             |
+| Support slice     | Nandu   | Fixtures, presentational UI pieces, QA flows, documentation, and small typed API consumers                            |
+
+## Boundaries
+
+### Bharath
+
+Bharath owns the heart of the data path:
+
+- Source adapter contract.
+- k6, JMeter, Gatling, Prometheus, and OTLP adapters.
+- `IngestOutput` validation.
+- Metric summaries and bounded series output.
+- Artifact extracts for search and citations.
+- Rust analysis gate, change-point detection, and correlation.
+- Rust worker endpoints used by Convex actions.
+- Parser fixtures and adapter tests.
+- Ingest errors that are safe to show in the UI.
+- Convex schema initialization for the first slice.
+- Base mutations and queries needed to connect ingestion to the UI.
+- Monorepo package scaffolding and shared TypeScript conventions.
+
+Bharath should not be blocked on the dashboard. The ingest layer must be testable from fixtures and
+callable from Convex actions once the API layer is ready.
+
+Primary paths:
+
+```text
+crates/analysis/
+crates/ingest/
+crates/worker/
+packages/api/convex/schema.ts
+packages/api/convex/ingest.ts
+packages/api/convex/search.ts
+packages/api/convex/runs.ts
+packages/api/convex/artifacts.ts
+```
+
+### Kaushik
+
+Kaushik owns the product surface:
+
+- Better Auth integration in the web app.
+- Project creation and project overview.
+- Connection and upload screens.
+- Report, run, and finding views.
+- Live status surfaces for jobs and steps.
+- Stateless assistant interface.
+- shadcn/ui composition and Recharts visualizations.
+
+Kaushik should depend on typed Convex APIs and mock data until the ingest path is wired. The UI must
+not import parser or analysis implementation modules directly.
+
+Primary paths:
+
+```text
+apps/web/app/
+apps/web/components/
+apps/web/hooks/
+```
+
+### Nandu
+
+Nandu should own useful support work with clear inputs and reviewable outputs:
+
+- Add or clean parser fixtures.
+- Add sample screenshots or manual QA notes.
+- Fix copy, labels, empty states, and obvious UI spacing issues.
+- Wire static demo data into simple presentational components.
+- Build small typed UI consumers once Kaushik defines the component shape.
+- Add simple Convex query consumers once Bharath defines the function contract.
+- Update markdown and checklists from agreed technical content.
+- Run documented checks and paste failures back to the owner.
+
+Nandu should not own architecture, auth, secrets, parser design, database schema design, agent
+behavior, or regression logic. He can implement small pieces inside those areas after Bharath or
+Kaushik defines the contract.
+
+Primary paths:
+
+```text
+crates/ingest/fixtures/
+apps/web/components/empty/
+apps/web/components/demo/
+docs/
+```
+
+## Handoff Rules
+
+- Ingestion hands off typed `IngestOutput`, parser fixtures, and safe error shapes.
+- UI hands off the screens and states it needs from Convex queries and mutations.
+- API work should stay thin: authorization, storage, persistence, and tool surfaces. It should not
+  reimplement parser or analysis behavior.
+- Any task touching secrets, schema, or report verdicts needs review from Bharath before merge.
+- Any task changing user-facing flow needs review from Kaushik before merge.
+
+## Parallel Plan
+
+### Slice 0: Base Contracts
+
+| Person  | Task                                                                                         | Done when                                                                                   |
+| ------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Bharath | Create monorepo packages, Convex project shell, first schema draft, and `IngestOutput` types | `packages/api` and Rust crates compile with placeholder exports |
+| Kaushik | Create app shell, auth routes, layout, and mocked project overview                           | Web app renders signed-out and signed-in shell from mock data                               |
+| Nandu   | Add fixture folders, sample fixture manifest, empty-state components, and QA checklist shell | Fixtures and components are importable without touching schema or auth                      |
+
+### Slice 1: Demo Data Path
+
+| Person  | Task                                                                                                    | Done when                                                |
+| ------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Bharath | Build Rust k6 adapter from fixture to `IngestOutput`, including metrics, series, extracts, and typed errors | `cargo test` passes against good and bad fixtures        |
+| Kaushik | Build upload screen, project overview cards, and run/report/finding placeholders against mock API shape | UI can show upload, empty, loading, and populated states |
+| Nandu   | Add realistic k6 fixtures, fixture notes, and simple run summary cards from static data                 | Static cards match the API shape Kaushik expects         |
+
+### Slice 2: Convex Integration
+
+| Person  | Task                                                                                                  | Done when                                                             |
+| ------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Bharath | Wire Convex upload action to the Rust worker and persist `IngestOutput` into `artifacts`, `runs`, `metrics`, `series`, and `extracts` | Upload action creates queryable documents from one fixture |
+| Kaushik | Replace mock overview data with Convex queries for projects, runs, reports, findings, and connections | Overview updates from live Convex data                                |
+| Nandu   | Convert static components to typed query consumers after Bharath and Kaushik freeze contracts         | Components use generated Convex types and keep the same visual states |
+
+### Slice 3: Querying and Report Surface
+
+| Person  | Task                                                                                         | Done when                                                   |
+| ------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Bharath | Add `search.ts` tools for runs, metrics, series, extracts, artifacts, and Prometheus windows | Assistant tools return bounded cited evidence               |
+| Kaushik | Build report detail, findings inbox, trace view, and assistant panel                         | User can inspect report evidence and ask a project question |
+| Nandu   | Add manual QA scenarios for upload, overview, report, findings, and assistant citation flows | Checklist covers happy path and obvious error states        |
+
+## Conflict Map
+
+| File or area                      | Owner   | Rule                                                |
+| --------------------------------- | ------- | --------------------------------------------------- |
+| `packages/api/convex/schema.ts`   | Bharath | No parallel edits until first schema lands          |
+| `packages/api/convex/_generated/` | Bharath | Generated by API owner only                         |
+| `crates/ingest/src/*`             | Bharath | Nandu can add fixtures under owner-reviewed folders |
+| `crates/analysis/src/*`           | Bharath | No parallel edits without owner review              |
+| `crates/worker/src/*`             | Bharath | No parallel edits without owner review              |
+| `apps/web/app/*`                  | Kaushik | Nandu avoids route/layout edits unless assigned     |
+| `apps/web/components/empty/*`     | Nandu   | Kaushik reviews visual consistency                  |
+| `apps/docs/content/*`             | Bharath | Team updates are fine after owner review            |
+
+## First Merge Targets
+
+| Person  | First slice                                                                                              |
+| ------- | -------------------------------------------------------------------------------------------------------- |
+| Bharath | Rust k6 upload adapter, Rust worker endpoint, Convex schema initialization, base package scaffolding, and first ingest persistence |
+| Kaushik | Authenticated project overview with empty states for runs, reports, findings, connections, and assistant |
+| Nandu   | Parser fixtures, simple empty-state components, upload QA checklist, and typed consumers for stable APIs |

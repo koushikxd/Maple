@@ -1,0 +1,11 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "outputs": [".next/**", "!.next/cache/**"]
+    },
+    "typecheck": {
+      "outputs": [".source/**", ".next/types/**", ".next/dev/types/**"]
+    }
+  }
+}

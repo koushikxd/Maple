@@ -1,0 +1,57 @@
+---
+doc_type: project_context
+title: Context
+description: Project problem definition, constraints, and domain framing.
+audience: llm
+project: feuji-hackathon-2026
+theme: autonomous performance engineering
+deadline: 2026-06-01
+deliverables: [github_repo_code, demo_video_max_5min]
+team_size: 3
+related_docs: [architecture.mdx, strategy.mdx]
+---
+
+The problem definition and constraints. What we're building and why is in
+`architecture.mdx`.
+
+> Naming: the two problem sheets are referred to by their printed numbers. **PS-1 = AI-Driven
+> Performance Analysis & Regression Detection** (what we're building). **PS-2 = Automated Load Test
+> Script Generation.** The deck numbers these inversely (its "UC1/UC2" are swapped) — we ignore the
+> deck numbering and use the sheet numbers everywhere.
+
+## what we're building
+
+PS-1: AI-driven performance analysis & regression detection. Build it first; PS-2 (load-test script
+generation) is a later extension. Full design: `architecture.mdx`.
+
+## team
+
+Three people: two full-stack + AI engineers (one frontend-focused), one junior frontend (support).
+Strong on AI and frontend; new to the QA/performance-testing domain (a research need, not a blocker).
+
+## constraints
+
+- Deadline 2026-06-01. Roughly one build week.
+- Ship one working end-to-end vertical slice, not broad partial scope.
+- Deliverables: code + setup guide in a GitHub repo; a demo video, max 5 minutes.
+- QualiBrix is not available — do not propose it as an integration target.
+- APIs, LLMs, and tooling are chosen by the team.
+
+## design principles
+
+- **Measurable impact.** Emit a concrete number (time-to-detect, manual effort removed), not just
+  qualitative output.
+- **Enterprise integration.** Integrate with at least one of CI/CD, APM, or observability, using
+  standard formats.
+
+## the two problem statements (from the sheets)
+
+**PS-1 — AI-Driven Performance Analysis and Regression Detection.** Ingest performance-test output and
+monitoring metrics; detect anomalies and regressions and surface actionable insight: ingest from
+JMeter/k6/Gatling + Prometheus/APM, detect latency/throughput/error-rate degradation, compare against
+historical baseline runs, report with charts and recommendations, answer natural-language questions
+grounded in the data.
+
+**PS-2 — Automated Load Test Script Generation from Production Traffic.** Generate realistic
+load-test scripts from production traffic (logs, traces, telemetry) to reduce manual scripting:
+identify user-behavior patterns, emit JMeter/k6/Gatling scripts, handle dynamic data and think-times.

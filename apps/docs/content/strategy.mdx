@@ -1,0 +1,50 @@
+---
+doc_type: strategy
+title: Strategy
+description: Judging signal, demo positioning, and presentation priorities.
+audience: human_team
+project: feuji-hackathon-2026
+purpose: judging signal and positioning
+note: kept out of agent-facing context.md to avoid design-to-rubric bias
+related_docs: [context.mdx, architecture.mdx]
+unconfirmed_assumptions: [mentors_are_judges]
+---
+
+Judging signal and positioning for the human team. Excluded from `context.mdx` so build agents design for the problem, not the rubric.
+
+## rubric_facts
+
+Source: the deck. Authoritative. Weights:
+
+- 25% Innovation & Originality: AI-driven performance-engineering novelty.
+- 25% Technical Feasibility: scalable architecture, implementation quality.
+- 20% Impact & Relevance: faster analysis with measurable impact.
+- 15% Scalability & Integration: enterprise integration and scalability readiness.
+- 15% Presentation & Communication: clear demo, technical storytelling.
+- Bonus Out-of-Box Thinking: autonomous, intelligent optimization.
+
+## rubric_math
+
+Innovation and Technical Feasibility are tied highest (25% each). Impact + Scalability + Presentation
+(20+15+15) = 50% rewards _demonstrating value_, not raw engineering — so a working, measurable demo
+matters as much as the architecture.
+
+## panel_facts
+
+Source: the deck. The deck lists six mentors, all QA roles: Director of QA Practice, Senior Test Architect, QA Architect, Senior QA Manager, QA Manager, Lead QA. The deck labels these people "mentors" and does not state who judges.
+
+## inferences
+
+Interpretation, not stated in the deck. Verify before relying on any single point.
+
+- Theme reading: "autonomous" is the load-bearing word; the organizers likely reward removing the human from a manual loop over incremental tooling.
+- Core question: both problem statements emphasize reducing manual effort, so the implied evaluation question is whether the solution measurably removes work a performance engineer does today.
+- Panel assumption: "mentors == judges" is unconfirmed. If the mentors do evaluate, they are QA practitioners likely to distrust a polished UI over mocked data, so credibility with real data beats polish.
+
+## positioning
+
+How to play the above:
+
+- Build a working AND novel vertical slice. A clever idea that does not run loses to a working system; a working-but-unoriginal system loses to a working novel one.
+- Quantify before/after: manual hours saved, time-to-script, time-to-root-cause, scripts generated per minute.
+- Show enterprise fit: integrate with at least one of CI/CD pipelines, APM tools, or observability platforms. (Note: QualiBrix is named in the source deck but is NOT available to this team — do not target it.) Integration is its own 15% bucket and reinforces feasibility and impact.

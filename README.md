@@ -1,6 +1,6 @@
-# shadcn/ui monorepo template
+# Cruize
 
-This is a Next.js monorepo template with shadcn/ui.
+AI-driven performance analysis and regression detection for existing test and observability data.
 
 ## Adding components
 
@@ -10,12 +10,12 @@ To add components to your app, run the following command at the root of your `we
 pnpm dlx shadcn@latest add button -c apps/web
 ```
 
-This will place the ui components in the `packages/ui/src/components` directory.
+This places UI components in `apps/web/components/ui`.
 
 ## Using components
 
-To use the components in your app, import them from the `ui` package.
+Use app-local imports from `apps/web`.
 
 ```tsx
-import { Button } from "@workspace/ui/components/button";
+import { Button } from "@/components/ui/button";
 ```
