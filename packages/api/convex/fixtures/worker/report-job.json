@@ -1,0 +1,8 @@
+{
+  "projectId": "projects:petclinic",
+  "runId": "runs:candidate",
+  "baselineRunIds": ["runs:baseline"],
+  "kind": "report",
+  "status": "queued",
+  "step": "detect"
+}

@@ -14,7 +14,12 @@
     "dev": "convex dev",
     "deploy": "convex deploy",
     "typecheck": "tsgo --noEmit",
-    "check": "ultracite check"
+    "check": "ultracite check",
+    "test": "vitest run",
+    "test:ingest": "vitest run convex/tests/ingest.test.ts",
+    "test:smoke": "vitest run convex/tests/grid.test.ts",
+    "test:integration": "vitest run convex/tests/grid.test.ts",
+    "validate:contracts": "tsx ../../scripts/check-api-contracts.ts"
   },
   "dependencies": {
     "convex": "1.39.1",
@@ -22,6 +27,9 @@
     "neverthrow": "^8.2.0"
   },
   "devDependencies": {
-    "typescript": "^6.0.3"
+    "@types/node": "^25.9.1",
+    "tsx": "^4.22.3",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.7"
   }
 }

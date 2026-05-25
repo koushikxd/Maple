@@ -1,0 +1,73 @@
+{
+  "ok": true,
+  "data": {
+    "run": {
+      "source": "prometheus",
+      "name": "prometheus-baseline.json",
+      "startedAt": 1779954904000,
+      "endedAt": 1779954949000,
+      "summary": {
+        "durationMs": 45000,
+        "requestCount": 0,
+        "errorRate": 0
+      }
+    },
+    "metrics": [
+      {
+        "name": "process_cpu_seconds_total",
+        "kind": "infra",
+        "unit": "percent",
+        "labels": {
+          "service": "petclinic",
+          "host": "app:8080"
+        },
+        "stats": {
+          "count": 2,
+          "mean": 0.91,
+          "max": 1.24
+        }
+      },
+      {
+        "name": "jvm_memory_used_bytes",
+        "kind": "infra",
+        "unit": "bytes",
+        "labels": {
+          "service": "petclinic",
+          "host": "app:8080",
+          "extra": {
+            "area": "heap"
+          }
+        },
+        "stats": {
+          "count": 2,
+          "mean": 93400320,
+          "max": 108934656
+        }
+      }
+    ],
+    "series": [
+      {
+        "metricIndex": 0,
+        "index": 0,
+        "points": [
+          {
+            "t": 1779954934000,
+            "v": 0.58
+          },
+          {
+            "t": 1779954949000,
+            "v": 1.24
+          }
+        ]
+      }
+    ],
+    "extracts": [
+      {
+        "kind": "json",
+        "text": "prometheus metric `process_cpu_seconds_total` labels {\"__name__\":\"process_cpu_seconds_total\",\"instance\":\"app:8080\",\"job\":\"petclinic\"} points 2",
+        "path": "process_cpu_seconds_total",
+        "index": 0
+      }
+    ]
+  }
+}

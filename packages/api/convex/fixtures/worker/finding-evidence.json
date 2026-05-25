@@ -1,0 +1,30 @@
+{
+  "metricId": "metrics:candidate-latency",
+  "artifactId": "artifacts:k6",
+  "type": "regression",
+  "severity": "high",
+  "title": "Owners endpoint latency regression",
+  "summary": "Candidate latency regressed with cited metric and raw artifact evidence.",
+  "evidence": [
+    {
+      "kind": "metric",
+      "id": "metrics:candidate-latency",
+      "label": "Candidate p95 latency",
+      "highlight": {
+        "kind": "time",
+        "start": 1779876060000,
+        "end": 1779876068000
+      }
+    },
+    {
+      "kind": "artifact",
+      "id": "artifacts:k6",
+      "label": "Captured k6 baseline artifact",
+      "highlight": {
+        "kind": "line",
+        "start": 3,
+        "end": 3
+      }
+    }
+  ]
+}

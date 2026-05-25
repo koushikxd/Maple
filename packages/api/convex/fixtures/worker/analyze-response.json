@@ -1,0 +1,64 @@
+{
+  "ok": true,
+  "data": {
+    "verdict": "failed",
+    "confidence": "high",
+    "primaryMetric": "http_req_duration",
+    "findings": [
+      {
+        "kind": "latency",
+        "title": "http_req_duration p50 regressed",
+        "severity": "high",
+        "metricName": "http_req_duration",
+        "candidateValue": 183.5,
+        "baselineValue": 120.33333333333333,
+        "effectSize": 0.5249307479224377,
+        "pValue": 0,
+        "reported": {
+          "name": "p95",
+          "candidateValue": 191.3,
+          "baselineValue": 122.33333333333333
+        },
+        "evidence": [
+          {
+            "metricName": "http_req_duration",
+            "endpoint": "GET /owners",
+            "windowStart": 1779876060000,
+            "windowEnd": 1779876068000,
+            "candidateValue": 183.5,
+            "baselineValue": 120.33333333333333,
+            "label": "candidate 183.5 vs baseline 120.33333333333333"
+          }
+        ]
+      }
+    ],
+    "changePoints": [
+      {
+        "timestamp": 1779876062000,
+        "metricName": "http_req_duration",
+        "windowStart": 1779876060000,
+        "windowEnd": 1779876067000,
+        "beforeValue": 120.5,
+        "afterValue": 186.16666666666666,
+        "effectSize": 0.5453665283532503,
+        "score": 0.5453665283532503
+      }
+    ],
+    "correlations": [
+      {
+        "metricName": "http_req_duration",
+        "relatedMetricName": "process_cpu_seconds_total",
+        "windowStart": 1779876060000,
+        "windowEnd": 1779876067000,
+        "score": 0.9944230767628346,
+        "label": "http_req_duration correlates with process_cpu_seconds_total"
+      }
+    ],
+    "guard": {
+      "pValue": 0.05,
+      "practicalEffect": 0.1,
+      "minSamples": 3,
+      "maxBaselineAgeMs": 1209600000
+    }
+  }
+}

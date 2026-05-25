@@ -1,0 +1,214 @@
+{
+  "baselines": [
+    {
+      "runId": "baseline_1",
+      "source": "k6",
+      "startedAt": 1779876000000,
+      "endedAt": 1779876006000,
+      "metrics": [
+        {
+          "name": "http_req_duration",
+          "kind": "latency",
+          "unit": "ms",
+          "labels": {
+            "endpoint": "GET /owners",
+            "method": "GET"
+          },
+          "stats": {
+            "count": 6,
+            "p50": 120,
+            "p95": 122,
+            "p99": 122,
+            "mean": 120
+          }
+        }
+      ],
+      "series": [
+        {
+          "metricIndex": 0,
+          "index": 0,
+          "points": [
+            {
+              "t": 1779876000000,
+              "v": 118
+            },
+            {
+              "t": 1779876001000,
+              "v": 121
+            },
+            {
+              "t": 1779876002000,
+              "v": 119
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "baseline_2",
+      "source": "k6",
+      "startedAt": 1779876001000,
+      "endedAt": 1779876007000,
+      "metrics": [
+        {
+          "name": "http_req_duration",
+          "kind": "latency",
+          "unit": "ms",
+          "labels": {
+            "endpoint": "GET /owners",
+            "method": "GET"
+          },
+          "stats": {
+            "count": 6,
+            "p50": 120,
+            "p95": 122,
+            "p99": 122,
+            "mean": 120
+          }
+        }
+      ],
+      "series": []
+    },
+    {
+      "runId": "baseline_3",
+      "source": "k6",
+      "startedAt": 1779876002000,
+      "endedAt": 1779876008000,
+      "metrics": [
+        {
+          "name": "http_req_duration",
+          "kind": "latency",
+          "unit": "ms",
+          "labels": {
+            "endpoint": "GET /owners",
+            "method": "GET"
+          },
+          "stats": {
+            "count": 6,
+            "p50": 121,
+            "p95": 123,
+            "p99": 123,
+            "mean": 121
+          }
+        }
+      ],
+      "series": []
+    }
+  ],
+  "candidate": {
+    "runId": "candidate",
+    "source": "k6",
+    "startedAt": 1779876060000,
+    "endedAt": 1779876068000,
+    "metrics": [
+      {
+        "name": "http_req_duration",
+        "kind": "latency",
+        "unit": "ms",
+        "labels": {
+          "endpoint": "GET /owners",
+          "method": "GET"
+        },
+        "stats": {
+          "count": 8,
+          "p50": 183.5,
+          "p95": 191.3,
+          "p99": 192,
+          "mean": 171
+        }
+      },
+      {
+        "name": "process_cpu_seconds_total",
+        "kind": "infra",
+        "unit": "percent",
+        "labels": {
+          "service": "petclinic",
+          "host": "app:8080"
+        },
+        "stats": {
+          "count": 8,
+          "mean": 47.25,
+          "max": 62
+        }
+      }
+    ],
+    "series": [
+      {
+        "metricIndex": 0,
+        "index": 0,
+        "points": [
+          {
+            "t": 1779876060000,
+            "v": 120
+          },
+          {
+            "t": 1779876061000,
+            "v": 121
+          },
+          {
+            "t": 1779876062000,
+            "v": 180
+          },
+          {
+            "t": 1779876063000,
+            "v": 182
+          },
+          {
+            "t": 1779876064000,
+            "v": 185
+          },
+          {
+            "t": 1779876065000,
+            "v": 188
+          },
+          {
+            "t": 1779876066000,
+            "v": 190
+          },
+          {
+            "t": 1779876067000,
+            "v": 192
+          }
+        ]
+      },
+      {
+        "metricIndex": 1,
+        "index": 0,
+        "points": [
+          {
+            "t": 1779876060000,
+            "v": 20
+          },
+          {
+            "t": 1779876061000,
+            "v": 21
+          },
+          {
+            "t": 1779876062000,
+            "v": 50
+          },
+          {
+            "t": 1779876063000,
+            "v": 52
+          },
+          {
+            "t": 1779876064000,
+            "v": 55
+          },
+          {
+            "t": 1779876065000,
+            "v": 58
+          },
+          {
+            "t": 1779876066000,
+            "v": 60
+          },
+          {
+            "t": 1779876067000,
+            "v": 62
+          }
+        ]
+      }
+    ]
+  }
+}

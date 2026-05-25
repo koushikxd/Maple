@@ -1,0 +1,82 @@
+{
+  "ok": true,
+  "data": {
+    "run": {
+      "source": "k6",
+      "name": "k6-baseline.jsonl",
+      "startedAt": 1779954935350,
+      "endedAt": 1779954939210,
+      "summary": {
+        "durationMs": 3860,
+        "requestCount": 1285,
+        "errorRate": 0,
+        "p95": 46.364283599999986
+      }
+    },
+    "metrics": [
+      {
+        "name": "http_req_duration",
+        "kind": "latency",
+        "unit": "ms",
+        "labels": {},
+        "stats": {
+          "count": 1285,
+          "p50": 12.985792,
+          "p95": 46.364283599999986,
+          "p99": 62.8745288400002,
+          "mean": 15.368100710505834
+        }
+      },
+      {
+        "name": "http_reqs",
+        "kind": "throughput",
+        "unit": "req/s",
+        "labels": {},
+        "stats": {
+          "count": 1285,
+          "rate": 332.9015544041451
+        }
+      },
+      {
+        "name": "http_req_failed",
+        "kind": "errorRate",
+        "unit": "ratio",
+        "labels": {},
+        "stats": {
+          "count": 1285,
+          "rate": 0
+        }
+      }
+    ],
+    "series": [
+      {
+        "metricIndex": 0,
+        "index": 0,
+        "points": [
+          {
+            "t": 1779954935350,
+            "v": 100.934208
+          },
+          {
+            "t": 1779954935370,
+            "v": 121.247125
+          },
+          {
+            "t": 1779954935377,
+            "v": 23.968834
+          }
+        ]
+      }
+    ],
+    "extracts": [
+      {
+        "kind": "json",
+        "text": "k6 metric `http_req_duration` type `trend` contains `time`",
+        "lineStart": 3,
+        "lineEnd": 3,
+        "path": "http_req_duration",
+        "index": 0
+      }
+    ]
+  }
+}
