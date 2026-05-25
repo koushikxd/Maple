@@ -1,0 +1,10 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": ["$TURBO_DEFAULT$", ".env", ".env.*"],
+      "env": ["NEXT_PUBLIC_CONVEX_URL"],
+      "outputs": [".next/**", "!.next/cache/**"]
+    }
+  }
+}
