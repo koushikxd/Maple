@@ -1,0 +1,43 @@
+//! Source adapter boundary types.
+
+use crate::schema::{IngestOutput, RunSource};
+
+/// Parser boundary implemented by each supported artifact source.
+pub trait SourceAdapter {
+    /// Returns the source handled by this adapter.
+    fn source(&self) -> RunSource;
+
+    /// Parses one source artifact into normalized ingest output.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`IngestError`] when the source is unsupported, malformed, unreachable, or still
+    /// scaffolded.
+    fn parse(&self, input: SourceInput<'_>) -> Result<IngestOutput, IngestError>;
+}
+
+/// Borrowed input passed to source adapters.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SourceInput<'a> {
+    /// Artifact bytes.
+    pub bytes: &'a [u8],
+    /// Stable artifact name for diagnostics and citations.
+    pub name: &'a str,
+}
+
+/// Errors produced while parsing source artifacts.
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum IngestError {
+    /// Source type is not supported by this adapter.
+    #[error("unsupported source")]
+    UnsupportedSource,
+    /// Artifact could not be parsed or validated.
+    #[error("invalid artifact: {0}")]
+    InvalidArtifact(String),
+    /// Remote source could not be reached by a network-backed adapter.
+    #[error("source is unreachable")]
+    SourceUnreachable,
+    /// Temporary scaffold marker for adapters that have not landed yet.
+    #[error("{0:?} adapter is not implemented")]
+    NotImplemented(RunSource),
+}
