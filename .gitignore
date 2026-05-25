@@ -1,36 +1,36 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# Node / TS
+node_modules/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.pnpm-store/
+dist/
+build/
+*.tsbuildinfo
+coverage/
+.turbo/
+.next
+target/
 
-# Dependencies
-node_modules
-.pnp
-.pnp.js
-
-# Local env files
+# Env / secrets
 .env
 .env.local
-.env.development.local
-.env.test.local
-.env.production.local
 
-# Testing
-coverage
+# Mastra
+.mastra/
+.mastra-output/
 
-# Turbo
-.turbo
+# here.now local publish state
+.herenow/
 
-# Vercel
-.vercel
-
-# Build Outputs
-.next/
-out/
-build
-dist
-
-
-# Debug
-npm-debug.log*
-
-# Misc
+# macOS / IDE
 .DS_Store
-*.pem
+.idea/
+.vscode/
+!.vscode/
+!.vscode/settings.json
+*.swp
+.context/
+.claude/hooks/
+.source
+.site

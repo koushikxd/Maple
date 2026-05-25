@@ -1,0 +1,28 @@
+pre-commit:
+  commands:
+    format:
+      glob: "*.{js,jsx,ts,tsx,mjs,cjs,json,jsonc,css,md,mdx,yml,yaml}"
+      run: pnpm dlx ultracite fix
+      stage_fixed: true
+    lint:
+      glob: "*.{js,jsx,ts,tsx,mjs,cjs,json,jsonc}"
+      run: |
+        if [ "$#" -gt 0 ]; then
+          pnpm dlx ultracite fix "$@"
+        fi
+      args: "{staged_files}"
+      stage_fixed: true
+
+commit-msg:
+  commands:
+    conventional:
+      run: |
+        msg=$(head -1 {1})
+        if ! echo "$msg" | grep -qE '^(feat|fix|chore|docs|ci|refactor|test|perf)(\([a-z0-9\-]+\))?!?: .+'; then
+          echo "Bad commit message: $msg"
+          echo ""
+          echo "Expected: type(scope)?: description"
+          echo "Types: feat | fix | chore | docs | ci | refactor | test | perf"
+          echo "Example: chore: add Oxfmt workspace configuration"
+          exit 1
+        fi
