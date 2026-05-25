@@ -1,5 +1,7 @@
 //! Regression gate entry point.
 
+use std::borrow::Cow;
+
 use cruize_ingest::{Labels, Metric, MetricKind, MetricStats, Point};
 
 use crate::{
@@ -427,7 +429,7 @@ fn stale_baseline(candidate: &NormalizedRun, baselines: &[NormalizedRun]) -> Opt
         .map(|baseline| baseline.run_id.clone())
 }
 
-fn points_for_metric(run: &NormalizedRun, metric_name: &str) -> Option<Vec<Point>> {
+fn points_for_metric<'a>(run: &'a NormalizedRun, metric_name: &str) -> Option<Cow<'a, [Point]>> {
     let metric_index = run
         .metrics
         .iter()
@@ -435,18 +437,28 @@ fn points_for_metric(run: &NormalizedRun, metric_name: &str) -> Option<Vec<Point
     points_for_metric_index(run, metric_index)
 }
 
-fn points_for_metric_index(run: &NormalizedRun, metric_index: u64) -> Option<Vec<Point>> {
-    let points = run
+fn points_for_metric_index(run: &NormalizedRun, metric_index: u64) -> Option<Cow<'_, [Point]>> {
+    let mut chunks = run
         .series
         .iter()
         .filter(|chunk| chunk.metric_index == metric_index)
-        .flat_map(|chunk| chunk.points.iter().cloned())
-        .collect::<Vec<_>>();
+        .map(|chunk| chunk.points.as_slice())
+        .filter(|points| !points.is_empty());
 
-    if points.is_empty() {
-        None
+    let first = chunks.next()?;
+
+    if let Some(second) = chunks.next() {
+        let mut points = Vec::with_capacity(first.len() + second.len());
+        points.extend_from_slice(first);
+        points.extend_from_slice(second);
+
+        for chunk in chunks {
+            points.extend_from_slice(chunk);
+        }
+
+        Some(Cow::Owned(points))
     } else {
-        Some(points)
+        Some(Cow::Borrowed(first))
     }
 }
 
