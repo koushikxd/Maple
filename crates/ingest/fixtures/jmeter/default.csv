@@ -1,0 +1,6 @@
+timeStamp,elapsed,label,responseCode,threadName,dataType,success,failureMessage
+1779876000000,118,GET /api/tools,200,Thread Group 1-1,text,true,
+1779876001000,125,GET /api/tools,200,Thread Group 1-1,text,true,
+1779876002000,141,GET /api/tools,200,Thread Group 1-1,text,true,
+1779876003000,421,POST /api/pizza,200,Thread Group 1-2,text,true,
+1779876004000,611,POST /api/pizza,500,Thread Group 1-2,text,false,Internal Server Error

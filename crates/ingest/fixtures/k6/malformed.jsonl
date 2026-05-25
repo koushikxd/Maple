@@ -1,0 +1,1 @@
+{"type":"Point","data":{"time":"not-a-time","value":"slow","tags":{"name":"GET /api/tools"}},"metric":"http_req_duration"}

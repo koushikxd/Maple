@@ -1,0 +1,12 @@
+{"type":"Metric","data":{"type":"trend","contains":"time","tainted":null,"thresholds":["p(95)<500"],"submetrics":null},"metric":"http_req_duration"}
+{"type":"Point","data":{"time":"2026-05-27T10:00:00Z","value":118.4,"tags":{"method":"GET","status":"200","url":"https://quickpizza.grafana.com/api/tools","name":"GET /api/tools"}},"metric":"http_req_duration"}
+{"type":"Point","data":{"time":"2026-05-27T10:00:01Z","value":124.7,"tags":{"method":"GET","status":"200","url":"https://quickpizza.grafana.com/api/tools","name":"GET /api/tools"}},"metric":"http_req_duration"}
+{"type":"Point","data":{"time":"2026-05-27T10:00:02Z","value":141.2,"tags":{"method":"GET","status":"200","url":"https://quickpizza.grafana.com/api/tools","name":"GET /api/tools"}},"metric":"http_req_duration"}
+{"type":"Point","data":{"time":"2026-05-27T10:00:03Z","value":420.9,"tags":{"method":"POST","status":"200","url":"https://quickpizza.grafana.com/api/pizza","name":"POST /api/pizza"}},"metric":"http_req_duration"}
+{"type":"Point","data":{"time":"2026-05-27T10:00:04Z","value":611.3,"tags":{"method":"POST","status":"500","url":"https://quickpizza.grafana.com/api/pizza","name":"POST /api/pizza"}},"metric":"http_req_duration"}
+{"type":"Metric","data":{"type":"rate","contains":"default","tainted":null,"thresholds":["rate<0.01"],"submetrics":null},"metric":"http_req_failed"}
+{"type":"Point","data":{"time":"2026-05-27T10:00:00Z","value":0,"tags":{"method":"GET","status":"200","url":"https://quickpizza.grafana.com/api/tools","name":"GET /api/tools"}},"metric":"http_req_failed"}
+{"type":"Point","data":{"time":"2026-05-27T10:00:04Z","value":1,"tags":{"method":"POST","status":"500","url":"https://quickpizza.grafana.com/api/pizza","name":"POST /api/pizza"}},"metric":"http_req_failed"}
+{"type":"Metric","data":{"type":"counter","contains":"default","tainted":null,"thresholds":[],"submetrics":null},"metric":"http_reqs"}
+{"type":"Point","data":{"time":"2026-05-27T10:00:00Z","value":1,"tags":{"method":"GET","status":"200","url":"https://quickpizza.grafana.com/api/tools","name":"GET /api/tools"}},"metric":"http_reqs"}
+{"type":"Point","data":{"time":"2026-05-27T10:00:04Z","value":1,"tags":{"method":"POST","status":"500","url":"https://quickpizza.grafana.com/api/pizza","name":"POST /api/pizza"}},"metric":"http_reqs"}
