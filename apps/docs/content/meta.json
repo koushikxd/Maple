@@ -1,4 +1,13 @@
 {
   "title": "Cruize",
-  "pages": ["index", "architecture", "database", "roster", "strategy"]
+  "pages": [
+    "index",
+    "architecture",
+    "database",
+    "roster",
+    "strategy",
+    "qa",
+    "glossary",
+    "semantic-retrieval"
+  ]
 }

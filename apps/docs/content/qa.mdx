@@ -1,0 +1,36 @@
+---
+title: QA Harness
+description: TypeScript smoke, integration, and custom validation commands.
+---
+
+The TypeScript harness covers the PS-1 API and web surface without running Cargo or the Rust worker.
+
+## Commands
+
+| Scope | Command |
+| --- | --- |
+| API smoke | `pnpm --filter @workspace/api test:smoke` |
+| API integration | `pnpm --filter @workspace/api test:integration` |
+| Web smoke | `pnpm --filter web test:smoke` |
+| Web integration | `pnpm --filter web test:integration` |
+| Smoke suite | `pnpm test:smoke` |
+| Integration suite | `pnpm test:integration` |
+| API contracts | `pnpm validate:contracts` |
+| Web import boundary | `pnpm validate:imports` |
+| Custom validation | `pnpm validate:custom` |
+
+Run the package gates before handing off TypeScript work:
+
+```bash
+pnpm --filter @workspace/api typecheck
+pnpm --filter @workspace/api check
+pnpm --filter @workspace/api test
+pnpm --filter web typecheck
+pnpm --filter web check
+pnpm --filter web test
+pnpm typecheck
+pnpm check
+```
+
+The web import-boundary check permits `@workspace/api/api` and `@workspace/api/model` only. It fails
+on imports from Convex generated internals or implementation modules.

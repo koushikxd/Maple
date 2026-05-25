@@ -1,0 +1,500 @@
+---
+title: Semantic Retrieval
+description: Future Cohere-backed retrieval design for assistant Q&A.
+---
+
+Status: Future work. Do not implement for PS-1.
+Audience: LLM agents and engineers extending Cruize Q&A.
+Source docs: `architecture.mdx`, `database.mdx`.
+
+## Decision
+
+Add Cohere-backed Semantic Retrieval later as one retrieval path behind `searchExtracts`.
+
+Do not build a separate RAG answerer. Do not make vectors, rerank scores, or generated summaries the
+source of truth.
+
+For a hackathon demo, Semantic Retrieval can be shown before proving production effectiveness. Label
+it as fuzzy evidence discovery, not as the system of record. Before enabling it as a product default,
+validate retrieval quality and latency with a fixed eval set.
+
+Decision record: Cruize answers questions from trusted performance evidence, not from a separate RAG
+answerer. Semantic Retrieval may use embeddings and rerankers to find fuzzy matches, but it must
+return the same Evidence Reference shape as structured, exact, and full-text tools so the assistant
+cites typed evidence instead of generated source text.
+
+Resolved stance:
+
+- Use "Semantic Retrieval" inside Cruize; use "RAG" only as external shorthand.
+- Index `extracts`, not raw artifacts.
+- Store first-version embeddings on `chunks`; split `vectors` later only if needed.
+- Use one active embedding config.
+- Use `rerank-v4.0-fast` by default.
+- Return `EvidenceRef` with retrieval provenance from every retrieval path.
+
+```mermaid
+flowchart TB
+    user["User question"]
+    assistant["Stateless assistant"]
+    seam["Search seam"]
+    tools["Structured tools<br/>runs, metrics, series, reports, findings"]
+    text["Convex full-text<br/>extracts"]
+    semantic["Optional semantic retrieval<br/>chunks with embeddings"]
+    rerank["Optional Cohere rerank"]
+    refs["EvidenceRef[]<br/>typed ids + highlights"]
+    answer["Answer with citations"]
+
+    user --> assistant
+    assistant --> seam
+    seam --> tools
+    seam --> text
+    seam --> semantic
+    semantic --> rerank
+    tools --> refs
+    text --> refs
+    rerank --> refs
+    refs --> answer
+```
+
+## Hard Rules
+
+- Canonical ingest creates truth. Semantic indexing creates a rebuildable index.
+- The lineage is `artifact -> extracts -> chunks with embeddings`.
+- Cohere is never in canonical ingest.
+- Rust computes parsing, summaries, series, statistics, regressions, and correlations.
+- LLMs narrate and decide which tools to call. They do not compute verdicts or metrics.
+- Assistant answers must cite `EvidenceRef` values returned by tools.
+- The search seam chooses retrieval paths. The final LLM does not call Cohere directly.
+- Semantic Retrieval may improve recall. It must not bypass project authorization or structured tools.
+- Structured evidence wins over Semantic Retrieval for metric, numeric, and verdict claims.
+- Rerank may reorder candidate evidence. It must not create, rewrite, or merge evidence.
+- If semantic indexing fails, exact search and structured Q&A must still work.
+- If canonical ingest fails, no trusted run/report evidence exists for that artifact.
+
+## Two Pipelines
+
+### 1. Canonical Ingest Pipeline
+
+Purpose: create source-of-truth performance evidence.
+
+```text
+upload or fetch source
+-> store raw artifact in Convex storage
+-> call Rust worker once
+-> Rust parses and validates source data
+-> Rust returns typed IngestOutput
+-> TypeScript validates worker JSON
+-> Convex persists artifacts, runs, metrics, series, extracts
+-> mark artifact and run ready
+```
+
+Outputs:
+
+```text
+artifacts  raw file or fetched snapshot
+runs       normalized run envelope
+metrics    queryable summaries
+series     bounded point windows
+extracts   bounded searchable citation fragments
+```
+
+Rules:
+
+- `extracts` are deterministic citation fragments.
+- `extracts` keep source coordinates: line, page, JSON path, or time window.
+- No embeddings are stored on `extracts`.
+- No LLM output creates canonical metrics, percentiles, series, extracts, reports, or verdicts.
+
+### 2. Semantic Index Pipeline
+
+Purpose: add fuzzy recall over already-trusted extracts.
+
+```text
+artifact/run ready
+-> enqueue semantic index job
+-> read extracts by artifactId or projectId
+-> create deterministic chunks
+-> apply redaction or skip policy when required
+-> hash chunk text + coordinates + model config
+-> call Cohere embed-v4.0
+-> write chunks with embeddings
+-> mark semantic index ready
+```
+
+Outputs:
+
+```text
+chunks   retrieval text derived from extracts
+```
+
+Rules:
+
+- `chunks` are indexes, not truth.
+- First corpus: text reports, summaries, docs, and safe parser diagnostic extracts.
+- Keep generic logs, stack traces, metrics, Prometheus ranges, and test JSON on structured filters,
+  exact search, full-text search, and bounded reads unless evals prove Semantic Retrieval adds recall.
+- Do not index source code, generated bundles, large raw JSON blobs, or binary artifacts in the first
+  implementation.
+- Rebuild chunks when chunking, redaction, model, dimensions, or source extract hash changes.
+- Indexing can run async after ingest.
+- A failed semantic index job only disables fuzzy retrieval for that scope.
+
+## Data Model
+
+Use existing `extracts` as the citation read model.
+
+Add these only when Semantic Retrieval starts:
+
+```text
+chunks
+  projectId
+  artifactId
+  extractId?
+  kind
+  text
+  hash
+  model
+  dimensions
+  embedding
+  lineStart?
+  lineEnd?
+  page?
+  path?
+  index
+  status
+  error?
+  updatedAt
+```
+
+Preferred vector index:
+
+```text
+chunks.by_embedding:
+  vectorField("embedding")
+  dimensions: chosen Cohere dimension
+  filterFields: ["projectId", "artifactId", "status", "model"]
+```
+
+Do not put embeddings on `extracts`. Split embeddings into a separate `vectors` table only if normal
+chunk reads become too heavy or multiple embeddings per chunk become necessary.
+
+## Cohere Use
+
+Use Cohere for:
+
+- `embed-v4.0` to embed chunks and fuzzy queries.
+- `rerank-v4.0-fast` as the default reranker.
+- `rerank-v4.0-pro` only for deep analysis, offline evals, or quality-sensitive flows where extra
+  latency is acceptable.
+
+Optional:
+
+- Command A family for final narration, only behind the existing Mastra/provider abstraction.
+
+Do not use Cohere for:
+
+- parsing artifacts
+- computing metrics
+- computing percentiles
+- computing regression verdicts
+- computing correlations
+- generating canonical citations
+
+Embedding inputs:
+
+```text
+documents:
+  model: embed-v4.0
+  input_type: search_document
+  embedding_types: ["float"]
+
+queries:
+  model: embed-v4.0
+  input_type: search_query
+  embedding_types: ["float"]
+```
+
+Use one active embedding config. Prefer a latency- and storage-biased config for the first version:
+`embed-v4.0` with `512` or `1024` dimensions. Verify quality and latency with evals before
+committing. Do not add multiple embedding models or dimensions per chunk until there is measured need.
+
+Rerank input should be compact and source-addressable:
+
+```yaml
+chunkId: chunks:...
+artifactId: artifacts:...
+kind: log
+path: $.checks[12]
+lineStart: 120
+lineEnd: 148
+text: |
+  ...
+```
+
+Rerank output is ranking metadata only. Convert selected candidates back to Cruize `EvidenceRef`.
+
+## Query Flow
+
+Demo mode may force Semantic Retrieval for selected Q&A prompts so the capability is visible. Product
+mode should trigger Semantic Retrieval only for fuzzy artifact discovery or when exact/full-text recall
+is weak.
+
+Routing rules:
+
+- Metric, numeric, verdict, and time-window questions use structured tools first.
+- Artifact context questions may use exact search, full-text search, and Semantic Retrieval.
+- Demo mode may force Semantic Retrieval for known prompts.
+- Product mode uses Semantic Retrieval only when the search seam decides recall needs it.
+- If Cohere is slow or fails, return exact and structured evidence.
+
+```text
+question + projectId
+-> assistant action
+-> validate project access
+-> call structured tools when the question needs metrics, runs, reports, findings, or series
+-> run Convex full-text search over extracts
+-> optionally run vector search over chunks for fuzzy artifact recall
+-> optionally rerank merged candidates with Cohere
+-> return EvidenceRef[] plus bounded snippets
+-> final LLM answers only from returned evidence
+```
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant A as Assistant
+    participant S as Search seam
+    participant C as Convex
+    participant E as Cohere Embed
+    participant V as Vector index
+    participant R as Cohere Rerank
+    participant L as LLM
+
+    U->>A: Ask Q&A question
+    A->>S: search(projectId, question)
+    S->>C: Verify project access
+    S->>C: Query structured tables and extracts
+    alt Fuzzy artifact recall needed
+        S->>E: Embed query
+        E-->>S: Query embedding
+        S->>V: Vector search with project filter
+        V-->>S: Candidate chunks
+        S->>R: Rerank candidates
+        R-->>S: Ranked candidates
+    end
+    S-->>A: EvidenceRef[] + snippets
+    A->>L: Generate answer from evidence only
+    L-->>A: Answer with citations
+    A-->>U: Cited answer
+```
+
+Default candidate limits:
+
+```text
+fullTextTopK: 20
+vectorTopK: 32
+rerankTopK: 8
+answerSnippetLimit: 5
+```
+
+Tune these with evals. Do not treat them as product requirements.
+
+## Evidence Contract
+
+Every retrieval result passed to the answer model must include:
+
+```text
+kind
+id
+label
+highlight
+retrievalSource
+score?
+reranked?
+```
+
+Allowed `retrievalSource` values:
+
+```text
+structured
+exact
+fullText
+semantic
+```
+
+Example:
+
+```json
+{
+  "kind": "extract",
+  "id": "extracts:...",
+  "label": "k6 log lines 120-148",
+  "highlight": {
+    "kind": "line",
+    "start": 120,
+    "end": 148
+  },
+  "retrievalSource": "semantic",
+  "score": 0.91,
+  "reranked": true
+}
+```
+
+The UI opens the stored artifact or extract span. It does not open a generated summary.
+
+Expose retrieval provenance on citation or evidence chips with simple labels: Structured, Exact,
+Full-text, Semantic, and Reranked. Do not show raw vector or rerank scores to normal users.
+
+## Rust Boundary
+
+Use Rust for:
+
+- source adapters
+- large artifact parsing
+- deterministic extract generation
+- coordinate preservation
+- stable hashing
+- redaction if redaction belongs in ingest
+- statistics, regression gates, change-points, and correlation
+
+Keep in TypeScript/Convex:
+
+- project authorization
+- Convex IDs
+- persistence
+- Cohere API calls
+- first-version chunking from existing extracts
+- semantic index job orchestration
+- query-time search seam
+- assistant tool contracts
+
+Reason: `packages/api` owns auth, persistence, secrets, and external model calls. Rust should not
+learn Convex IDs or project permissions.
+
+Move chunking into Rust only if evals or volume show that TypeScript chunking is not enough, or if
+chunking must depend on parser-owned coordinates.
+
+## Security Rules
+
+Cohere calls send artifact-derived text outside Cruize unless a private deployment is used.
+
+For controlled hackathon fixtures, redaction is not required if the data is known to be non-sensitive.
+For real user artifacts, hosted model processing requires explicit approval plus redaction or skip
+rules.
+
+Before enabling for real user artifacts:
+
+- confirm user-uploaded artifacts may be sent to Cohere
+- redact or skip known secret-bearing text before embedding and rerank
+- do not log Cohere request bodies
+- do not store raw Cohere responses
+- store only model metadata, hashes, scores, and evidence refs
+- gate the feature with an environment or project-level flag
+
+Never send:
+
+- raw credentials
+- auth headers
+- cookies
+- user agents
+- raw request headers
+- unbounded raw artifacts
+
+## Evaluation Gate
+
+Do not enable Semantic Retrieval as a product default without evals.
+
+It is acceptable to demo Semantic Retrieval earlier if:
+
+- every answer still cites `EvidenceRef` values
+- exact search and structured tools remain available
+- demo copy does not claim production-grade RAG effectiveness
+- failed or slow semantic calls fall back to exact/structured evidence
+
+Required query categories:
+
+```text
+exact metric question
+time-window question
+known synonym artifact question
+ambiguous question
+unanswerable question
+multi-hop metric + artifact question
+cross-project isolation attempt
+```
+
+Required metrics:
+
+```text
+recall@5
+citation precision
+answer faithfulness
+unanswerable refusal rate
+latency p50/p95
+Cohere cost per question
+rerank lift over no rerank
+```
+
+Hard fail if:
+
+- answer uses another project's evidence
+- answer cites no source for a factual claim
+- answer computes metrics in the LLM
+- answer claims proven causation
+- semantic retrieval overrides structured metric evidence
+
+Latency validation:
+
+- measure embed query latency
+- measure vector search latency
+- measure rerank latency
+- measure end-to-end assistant p50 and p95
+- keep exact/structured fallback behavior under semantic timeout
+
+## Rollout
+
+1. Keep PS-1 exact/structured only.
+2. Add eval fixtures and golden Q&A.
+3. Add `chunks` from existing `extracts`.
+4. Add chunk embeddings with a Cohere embedding job.
+5. Add vector candidates behind `searchExtracts`.
+6. Add Cohere rerank behind a feature flag.
+7. Add demo-mode Semantic Retrieval for selected prompts.
+8. Compare exact-only vs hybrid retrieval on evals.
+9. Enable product-mode Semantic Retrieval only for fuzzy artifact questions.
+10. Decide separately whether Cohere generation improves final narration.
+
+## Unknowns
+
+- Whether Cohere `embed-v4.0` improves retrieval over Convex full-text for Cruize artifacts.
+- Whether `512` or `1024` dimensions is the right latency/storage/quality tradeoff.
+- Whether Convex vector search is sufficient for expected corpus size and filter shape.
+- Whether logs and JSON benefit enough from embeddings to justify cost.
+- Whether Cohere cloud processing is acceptable for user-uploaded performance artifacts.
+- Whether rerank latency is acceptable for interactive assistant turns.
+- Whether Rust chunking is needed immediately or TypeScript chunking is enough.
+- Whether Cohere Command should ever be the answer model.
+
+## Implementation Prompt
+
+When implementing this later, preserve these invariants:
+
+```text
+canonical truth: artifacts, runs, metrics, series, extracts
+semantic index: chunks with embeddings
+retrieval API: searchExtracts-compatible EvidenceRef[]
+answer rule: answer only from evidence
+failure rule: semantic failure does not break exact/structured Q&A
+security rule: no secret-bearing or unbounded artifact text to Cohere
+rerank rule: reorder evidence only
+routing rule: structured evidence wins for metrics and verdicts
+```
+
+## References
+
+- Cohere model overview: https://docs.cohere.com/v2/docs/models
+- Cohere Embed API: https://docs.cohere.com/reference/embed
+- Cohere semantic search: https://docs.cohere.com/docs/semantic-search-embed
+- Cohere Rerank: https://docs.cohere.com/docs/rerank-overview
+- Convex vector search: https://docs.convex.dev/search/vector-search
+- LLM-ready docs pattern: https://llmstxt.org/

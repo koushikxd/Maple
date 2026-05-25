@@ -1,0 +1,46 @@
+---
+title: Glossary
+description: Product language for Cruize domain discussions.
+---
+
+Cruize explains performance regressions from trusted performance evidence. This glossary fixes the
+product language used in docs and implementation discussions.
+
+## Language
+
+**Semantic Retrieval**:
+An optional way to find fuzzy matches over trusted artifact extracts. It helps locate relevant
+evidence but does not create truth or generate answers.
+_Avoid_: RAG answerer, vector answerer, semantic truth
+
+**Artifact Extract**:
+A bounded, citation-safe fragment derived from an artifact. It is the text unit Cruize can search,
+read, cite, and later use for Semantic Retrieval.
+_Avoid_: raw chunk, document blob, vector source
+
+**Evidence Reference**:
+A typed pointer to trusted Cruize evidence, with source focus and retrieval provenance. It is the only
+object the assistant may use as factual grounding.
+_Avoid_: raw snippet, model citation, generated source
+
+## Flagged Ambiguities
+
+**RAG**:
+Use this only as external shorthand for retrieval-augmented generation patterns. Inside Cruize, say
+Semantic Retrieval unless discussing the broader industry category.
+
+## Example Dialogue
+
+Developer: "Should the assistant use RAG to answer this question?"
+
+Domain expert: "No. It can use Semantic Retrieval to find candidate evidence, but the answer still
+has to come from trusted evidence."
+
+Developer: "Can we index raw artifacts for Semantic Retrieval?"
+
+Domain expert: "No. Index Artifact Extracts so retrieved evidence stays bounded and citation-safe."
+
+Developer: "Should semantic and full-text results return different objects?"
+
+Domain expert: "No. They should return Evidence References with provenance tags such as semantic,
+full-text, exact, or structured."
