@@ -19,7 +19,7 @@
     "test:ingest": "vitest run convex/tests/ingest.test.ts",
     "test:smoke": "vitest run convex/tests/grid.test.ts",
     "test:integration": "vitest run convex/tests/grid.test.ts",
-    "validate:contracts": "tsx ../../scripts/check-api-contracts.ts"
+    "validate:contracts": "tsx ../../scripts/contract-e2e.ts"
   },
   "dependencies": {
     "convex": "1.39.1",

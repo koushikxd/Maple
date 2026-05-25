@@ -2,9 +2,10 @@ import { sleep } from "k6";
 import exec from "k6/execution";
 import http from "k6/http";
 
-const mode = __ENV.MODE || "baseline";
-const targetUrl = __ENV.PETCLINIC_URL || "http://localhost:8080";
-const iterations = Number(__ENV.K6_ITERATIONS || "1000");
+const env = globalThis.__ENV || {};
+const mode = env.MODE || "baseline";
+const targetUrl = env.PETCLINIC_URL || "http://localhost:8080";
+const iterations = Number(env.K6_ITERATIONS || "1000");
 const routes = [
   { method: "GET", path: "/owners?lastName=", name: "GET /owners", body: null },
   { method: "GET", path: "/owners/1", name: "GET /owners/{id}", body: null },

@@ -1,7 +1,12 @@
-const fs = require("node:fs");
-const path = require("node:path");
-
 const run = process.argv[2];
+const routeBase = {
+  "/owners": 120,
+  "/owners/1": 190,
+  "/owners/6": 175,
+  "/vets": 85,
+  "/pets/7/visits": 210,
+  "/visits": 260,
+};
 const routes = [
   ["GET", "/owners"],
   ["GET", "/owners/1"],
@@ -18,21 +23,13 @@ const total = 1800;
 const points = [];
 for (let i = 0; i < total; i += 1) {
   const [method, route] = routes[i % routes.length];
-  const phase = i < 300 ? "warmup" : i < 1500 ? "steady" : "burst";
-  const base =
-    route === "/owners"
-      ? 120
-      : route === "/owners/1"
-        ? 190
-        : route === "/owners/6"
-          ? 175
-          : route === "/vets"
-            ? 85
-            : route === "/pets/7/visits"
-              ? 210
-              : route === "/visits"
-                ? 260
-                : 145;
+  let phase = "burst";
+  if (i < 300) {
+    phase = "warmup";
+  } else if (i < 1500) {
+    phase = "steady";
+  }
+  const base = routeBase[route] ?? 145;
   const bump =
     run === "regression" &&
     (route === "/owners/1" || route === "/pets/7/visits")
@@ -104,4 +101,4 @@ points.unshift(
   })
 );
 
-process.stdout.write(points.join("\n") + "\n");
+process.stdout.write(`${points.join("\n")}\n`);
