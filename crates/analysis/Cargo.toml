@@ -11,8 +11,10 @@ path = "src/lib.rs"
 workspace = true
 
 [dependencies]
+cruize-ingest = { path = "../ingest" }
 ndarray.workspace = true
 ndarray-stats.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 statrs.workspace = true
 thiserror.workspace = true

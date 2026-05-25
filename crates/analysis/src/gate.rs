@@ -1,40 +1,1191 @@
 //! Regression gate entry point.
 
+use cruize_ingest::{Labels, Metric, MetricKind, MetricStats, Point};
+
 use crate::{
+    change, correlation,
     error::AnalysisError,
-    schema::{AnalysisOutput, AnalysisRequest},
+    math::{MathError, welch_t_test},
+    schema::{
+        AnalysisFinding, AnalysisOutput, AnalysisRequest, Confidence, Evidence, FindingKind, Guard,
+        NormalizedRun, ReportedValue, Severity, Verdict,
+    },
 };
+
+const P_VALUE_THRESHOLD: f64 = 0.05;
+const PRACTICAL_EFFECT_THRESHOLD: f64 = 0.10;
+const ERROR_RATE_ZERO_BASELINE_FLOOR: f64 = 0.02;
+const MIN_SAMPLES: u64 = 3;
+const MAX_BASELINE_AGE_MS: u64 = 14 * 24 * 60 * 60 * 1_000;
+
+#[derive(Clone, Copy, Debug)]
+struct MetricCandidate<'a> {
+    metric: &'a Metric,
+    value: f64,
+    count: u64,
+    p95: Option<f64>,
+}
+
+#[derive(Clone, Debug)]
+struct MetricComparison<'a> {
+    metric: &'a Metric,
+    kind: FindingKind,
+    candidate_value: f64,
+    baseline_value: f64,
+    baseline_values: Vec<f64>,
+    effect_size: f64,
+    p_value: Option<f64>,
+    p95: Option<(f64, f64)>,
+}
 
 /// Analyzes a candidate run against one or more baselines.
 ///
 /// # Errors
 ///
-/// Returns [`AnalysisError::NotEnoughBaseline`] when no baseline runs are provided.
-/// The deterministic gate itself is scaffolded and returns [`AnalysisError::NotImplemented`].
+/// Returns [`AnalysisError`] when no baseline runs are provided, a baseline is stale, or a required
+/// metric contains non-finite values.
 pub fn analyze(request: &AnalysisRequest) -> Result<AnalysisOutput, AnalysisError> {
-    if request.baseline_run_ids.is_empty() {
+    if request.baselines.is_empty() {
         return Err(AnalysisError::NotEnoughBaseline);
     }
 
-    Err(AnalysisError::NotImplemented("regression gate"))
+    let guard = Guard {
+        p_value: P_VALUE_THRESHOLD,
+        practical_effect: PRACTICAL_EFFECT_THRESHOLD,
+        min_samples: MIN_SAMPLES,
+        max_baseline_age_ms: MAX_BASELINE_AGE_MS,
+    };
+    let stale = stale_baseline(&request.candidate, &request.baselines);
+
+    if let Some(run_id) = stale {
+        return Ok(inconclusive_output(
+            guard,
+            "stale baseline",
+            format!("baseline `{run_id}` is older than the accepted window"),
+            "baseline",
+        ));
+    }
+
+    let mut findings = Vec::new();
+    let mut inconclusive = Vec::new();
+
+    for metric in &request.candidate.metrics {
+        match compare_metric(metric, request) {
+            Ok(Some(comparison)) => {
+                if is_regression(&comparison) {
+                    findings.push(finding_for_comparison(&comparison, &request.candidate));
+                }
+            }
+            Ok(None) => {}
+            Err(AnalysisError::InsufficientSamples(metric_name)) => {
+                inconclusive.push(baseline_finding(
+                    &metric_name,
+                    "insufficient samples",
+                    "metric did not have enough baseline or candidate samples",
+                    &request.candidate,
+                ));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+
+    if findings.is_empty() && !inconclusive.is_empty() {
+        return Ok(AnalysisOutput {
+            verdict: Verdict::Inconclusive,
+            confidence: Confidence::Low,
+            primary_metric: None,
+            findings: inconclusive,
+            change_points: Vec::new(),
+            correlations: Vec::new(),
+            guard,
+        });
+    }
+
+    let primary_metric = findings
+        .iter()
+        .max_by(|left, right| left.effect_size.total_cmp(&right.effect_size))
+        .map(|finding| finding.metric_name.clone());
+    let primary_points = primary_metric
+        .as_deref()
+        .and_then(|metric_name| points_for_metric(&request.candidate, metric_name));
+    let change_points = primary_metric
+        .as_deref()
+        .zip(primary_points.as_deref())
+        .and_then(|(metric_name, points)| change::detect(metric_name, points).ok().flatten())
+        .into_iter()
+        .collect::<Vec<_>>();
+    let correlations = primary_metric
+        .as_deref()
+        .zip(primary_points.as_deref())
+        .map(|(metric_name, points)| {
+            correlations_for_metric(metric_name, points, &request.candidate)
+        })
+        .unwrap_or_default();
+
+    Ok(AnalysisOutput {
+        verdict: if findings.is_empty() {
+            Verdict::Passed
+        } else {
+            Verdict::Failed
+        },
+        confidence: confidence_for(&findings, &change_points, &correlations),
+        primary_metric,
+        findings,
+        change_points,
+        correlations,
+        guard,
+    })
+}
+
+fn compare_metric<'a>(
+    metric: &'a Metric,
+    request: &AnalysisRequest,
+) -> Result<Option<MetricComparison<'a>>, AnalysisError> {
+    let Some(candidate) = metric_candidate(metric)? else {
+        return Ok(None);
+    };
+
+    if candidate.count < MIN_SAMPLES {
+        return Err(AnalysisError::InsufficientSamples(metric.name.clone()));
+    }
+
+    let mut baseline_values = Vec::with_capacity(request.baselines.len());
+    let mut baseline_p95_values = Vec::new();
+
+    for baseline in &request.baselines {
+        let Some(metric) = matching_metric(metric, baseline) else {
+            continue;
+        };
+        let Some(baseline_metric) = metric_candidate(metric)? else {
+            continue;
+        };
+
+        if baseline_metric.count < MIN_SAMPLES {
+            return Err(AnalysisError::InsufficientSamples(
+                candidate.metric.name.clone(),
+            ));
+        }
+
+        baseline_values.push(baseline_metric.value);
+
+        if let Some(p95) = baseline_metric.p95 {
+            baseline_p95_values.push(p95);
+        }
+    }
+
+    if baseline_values.len() < MIN_SAMPLES as usize {
+        return Err(AnalysisError::InsufficientSamples(
+            candidate.metric.name.clone(),
+        ));
+    }
+
+    let baseline_value = mean(&baseline_values)?;
+    let effect_size = effect_size(candidate.value, baseline_value, candidate.metric.kind);
+    let p_value = p_value_for(candidate.value, candidate.count, &baseline_values);
+    let p95 = candidate
+        .p95
+        .zip(mean(&baseline_p95_values).ok())
+        .filter(|_| candidate.metric.kind == MetricKind::Latency);
+
+    Ok(Some(MetricComparison {
+        metric: candidate.metric,
+        kind: finding_kind(candidate.metric.kind),
+        candidate_value: candidate.value,
+        baseline_value,
+        baseline_values,
+        effect_size,
+        p_value,
+        p95,
+    }))
+}
+
+fn metric_candidate(metric: &Metric) -> Result<Option<MetricCandidate<'_>>, AnalysisError> {
+    let candidate = match metric.stats {
+        MetricStats::Latency {
+            count,
+            p50: Some(value),
+            p95,
+            ..
+        } => MetricCandidate {
+            metric,
+            value,
+            count,
+            p95,
+        },
+        MetricStats::Latency { p50: None, .. } => return Ok(None),
+        MetricStats::Throughput { count, rate } => MetricCandidate {
+            metric,
+            value: rate,
+            count,
+            p95: None,
+        },
+        MetricStats::ErrorRate { count, rate } => MetricCandidate {
+            metric,
+            value: rate,
+            count,
+            p95: None,
+        },
+        MetricStats::Infra { .. } => return Ok(None),
+    };
+
+    if !candidate.value.is_finite() || candidate.p95.is_some_and(|value| !value.is_finite()) {
+        return Err(AnalysisError::NonFiniteMetric(metric.name.clone()));
+    }
+
+    Ok(Some(candidate))
+}
+
+fn matching_metric<'a>(candidate: &Metric, run: &'a NormalizedRun) -> Option<&'a Metric> {
+    run.metrics.iter().find(|metric| {
+        metric.name == candidate.name
+            && metric.kind == candidate.kind
+            && metric.labels == candidate.labels
+    })
+}
+
+fn is_regression(comparison: &MetricComparison<'_>) -> bool {
+    let significant = comparison
+        .p_value
+        .is_some_and(|p_value| p_value < P_VALUE_THRESHOLD);
+
+    has_practical_effect(comparison)
+        && (significant || comparison.baseline_values.len() >= MIN_SAMPLES as usize)
+}
+
+fn has_practical_effect(comparison: &MetricComparison<'_>) -> bool {
+    if comparison.metric.kind == MetricKind::ErrorRate
+        && comparison.baseline_value.abs() < f64::EPSILON
+    {
+        return comparison.candidate_value - comparison.baseline_value
+            >= ERROR_RATE_ZERO_BASELINE_FLOOR;
+    }
+
+    comparison.effect_size >= PRACTICAL_EFFECT_THRESHOLD
+}
+
+fn finding_for_comparison(
+    comparison: &MetricComparison<'_>,
+    candidate: &NormalizedRun,
+) -> AnalysisFinding {
+    let endpoint = endpoint(&comparison.metric.labels);
+    let metric_name = comparison.metric.name.clone();
+    let title = match comparison.kind {
+        FindingKind::Latency => format!("{metric_name} p50 regressed"),
+        FindingKind::Throughput => format!("{metric_name} throughput regressed"),
+        FindingKind::ErrorRate => format!("{metric_name} error rate regressed"),
+        FindingKind::Baseline => "baseline is incomplete".to_owned(),
+    };
+
+    AnalysisFinding {
+        kind: comparison.kind,
+        title,
+        severity: severity_for(comparison.effect_size),
+        metric_name: metric_name.clone(),
+        candidate_value: comparison.candidate_value,
+        baseline_value: comparison.baseline_value,
+        effect_size: comparison.effect_size,
+        p_value: comparison.p_value,
+        reported: comparison
+            .p95
+            .map(|(candidate_value, baseline_value)| ReportedValue {
+                name: "p95".to_owned(),
+                candidate_value,
+                baseline_value,
+            }),
+        evidence: vec![Evidence {
+            metric_name,
+            endpoint,
+            window_start: candidate.started_at,
+            window_end: candidate.ended_at,
+            candidate_value: comparison.candidate_value,
+            baseline_value: comparison.baseline_value,
+            label: format!(
+                "candidate {} vs baseline {}",
+                comparison.candidate_value, comparison.baseline_value
+            ),
+        }],
+    }
+}
+
+fn baseline_finding(
+    metric_name: &str,
+    title: &str,
+    detail: &str,
+    candidate: &NormalizedRun,
+) -> AnalysisFinding {
+    AnalysisFinding {
+        kind: FindingKind::Baseline,
+        title: title.to_owned(),
+        severity: Severity::Low,
+        metric_name: metric_name.to_owned(),
+        candidate_value: 0.0,
+        baseline_value: 0.0,
+        effect_size: 0.0,
+        p_value: None,
+        reported: None,
+        evidence: vec![Evidence {
+            metric_name: metric_name.to_owned(),
+            endpoint: None,
+            window_start: candidate.started_at,
+            window_end: candidate.ended_at,
+            candidate_value: 0.0,
+            baseline_value: 0.0,
+            label: detail.to_owned(),
+        }],
+    }
+}
+
+fn inconclusive_output(
+    guard: Guard,
+    title: &str,
+    detail: String,
+    metric_name: &str,
+) -> AnalysisOutput {
+    AnalysisOutput {
+        verdict: Verdict::Inconclusive,
+        confidence: Confidence::Low,
+        primary_metric: None,
+        findings: vec![AnalysisFinding {
+            kind: FindingKind::Baseline,
+            title: title.to_owned(),
+            severity: Severity::Low,
+            metric_name: metric_name.to_owned(),
+            candidate_value: 0.0,
+            baseline_value: 0.0,
+            effect_size: 0.0,
+            p_value: None,
+            reported: None,
+            evidence: vec![Evidence {
+                metric_name: metric_name.to_owned(),
+                endpoint: None,
+                window_start: 0,
+                window_end: 0,
+                candidate_value: 0.0,
+                baseline_value: 0.0,
+                label: detail,
+            }],
+        }],
+        change_points: Vec::new(),
+        correlations: Vec::new(),
+        guard,
+    }
+}
+
+fn p_value_for(candidate_value: f64, count: u64, baseline_values: &[f64]) -> Option<f64> {
+    let candidate_values = vec![candidate_value; count as usize];
+
+    match welch_t_test(&candidate_values, baseline_values) {
+        Ok(result) => Some(result.p_value),
+        Err(MathError::ZeroVariance) => {
+            if baseline_values
+                .iter()
+                .all(|baseline| (*baseline - candidate_value).abs() < f64::EPSILON)
+            {
+                Some(1.0)
+            } else {
+                Some(0.0)
+            }
+        }
+        Err(_) => None,
+    }
+}
+
+fn effect_size(candidate: f64, baseline: f64, kind: MetricKind) -> f64 {
+    if baseline.abs() < f64::EPSILON {
+        return candidate - baseline;
+    }
+
+    match kind {
+        MetricKind::Latency | MetricKind::ErrorRate | MetricKind::Infra => {
+            (candidate - baseline) / baseline.abs()
+        }
+        MetricKind::Throughput => (baseline - candidate) / baseline.abs(),
+    }
+}
+
+fn mean(values: &[f64]) -> Result<f64, AnalysisError> {
+    if values.is_empty() {
+        return Err(AnalysisError::InsufficientSamples("mean".to_owned()));
+    }
+
+    if values.iter().any(|value| !value.is_finite()) {
+        return Err(AnalysisError::NonFiniteMetric("mean".to_owned()));
+    }
+
+    Ok(values.iter().sum::<f64>() / values.len() as f64)
+}
+
+fn stale_baseline(candidate: &NormalizedRun, baselines: &[NormalizedRun]) -> Option<String> {
+    baselines
+        .iter()
+        .find(|baseline| {
+            candidate
+                .started_at
+                .checked_sub(baseline.ended_at)
+                .is_some_and(|age| age > MAX_BASELINE_AGE_MS)
+        })
+        .map(|baseline| baseline.run_id.clone())
+}
+
+fn points_for_metric(run: &NormalizedRun, metric_name: &str) -> Option<Vec<Point>> {
+    let metric_index = run
+        .metrics
+        .iter()
+        .position(|metric| metric.name == metric_name)? as u64;
+    points_for_metric_index(run, metric_index)
+}
+
+fn points_for_metric_index(run: &NormalizedRun, metric_index: u64) -> Option<Vec<Point>> {
+    let points = run
+        .series
+        .iter()
+        .filter(|chunk| chunk.metric_index == metric_index)
+        .flat_map(|chunk| chunk.points.iter().cloned())
+        .collect::<Vec<_>>();
+
+    if points.is_empty() {
+        None
+    } else {
+        Some(points)
+    }
+}
+
+fn correlations_for_metric(
+    metric_name: &str,
+    metric_points: &[Point],
+    candidate: &NormalizedRun,
+) -> Vec<crate::schema::Correlation> {
+    candidate
+        .metrics
+        .iter()
+        .enumerate()
+        .filter(|(_, metric)| metric.kind == MetricKind::Infra)
+        .filter_map(|(index, metric)| {
+            points_for_metric_index(candidate, index as u64).and_then(|points| {
+                correlation::correlate(metric_name, metric_points, &metric.name, &points)
+                    .ok()
+                    .flatten()
+            })
+        })
+        .collect()
+}
+
+fn confidence_for(
+    findings: &[AnalysisFinding],
+    change_points: &[crate::schema::ChangePoint],
+    correlations: &[crate::schema::Correlation],
+) -> Confidence {
+    if findings.is_empty() {
+        return Confidence::High;
+    }
+
+    if !change_points.is_empty() || !correlations.is_empty() {
+        Confidence::High
+    } else {
+        Confidence::Medium
+    }
+}
+
+fn severity_for(effect_size: f64) -> Severity {
+    if effect_size >= 1.0 {
+        Severity::Critical
+    } else if effect_size >= 0.5 {
+        Severity::High
+    } else if effect_size >= 0.2 {
+        Severity::Medium
+    } else {
+        Severity::Low
+    }
+}
+
+fn finding_kind(kind: MetricKind) -> FindingKind {
+    match kind {
+        MetricKind::Latency => FindingKind::Latency,
+        MetricKind::Throughput => FindingKind::Throughput,
+        MetricKind::ErrorRate => FindingKind::ErrorRate,
+        MetricKind::Infra => FindingKind::Baseline,
+    }
+}
+
+fn endpoint(labels: &Labels) -> Option<String> {
+    labels.endpoint.clone()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{AnalysisError, analyze};
-    use crate::schema::AnalysisRequest;
+    use cruize_ingest::{
+        K6Adapter, Labels, Metric, MetricKind, MetricStats, Point, PrometheusAdapter, RunSource,
+        Series, SourceAdapter, SourceInput,
+    };
 
-    mod analyze_tests {
-        use super::{AnalysisError, AnalysisRequest, analyze};
+    use super::{MAX_BASELINE_AGE_MS, analyze};
+    use crate::{
+        AnalysisError,
+        schema::{AnalysisRequest, Confidence, FindingKind, NormalizedRun, Severity, Verdict},
+    };
 
-        #[test]
-        fn returns_not_enough_baseline_when_baselines_are_absent() {
-            let request = AnalysisRequest {
-                candidate_run_id: "run_candidate".to_owned(),
-                baseline_run_ids: Vec::new(),
-            };
+    const BASE_TIME: u64 = 1_779_876_000_000;
+    const K6_FIXTURE: &[u8] = include_bytes!("../../ingest/fixtures/k6/quickpizza.jsonl");
+    const PROMETHEUS_FIXTURE: &[u8] =
+        include_bytes!("../../ingest/fixtures/prometheus/query-range.json");
 
-            assert_eq!(analyze(&request), Err(AnalysisError::NotEnoughBaseline));
+    #[test]
+    fn known_baseline_and_candidate_with_real_regression_fails()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let request = request_with_candidate(candidate_run(
+            "candidate",
+            BASE_TIME + 60_000,
+            &[120.0, 121.0, 180.0, 182.0, 185.0, 188.0, 190.0, 192.0],
+            8.0,
+            0.0,
+            Some(&[20.0, 21.0, 50.0, 52.0, 55.0, 58.0, 60.0, 62.0]),
+        ));
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Failed);
+        assert_eq!(output.confidence, Confidence::High);
+        assert_eq!(output.primary_metric.as_deref(), Some("http_req_duration"));
+        assert_eq!(output.findings[0].kind, FindingKind::Latency);
+        assert_eq!(output.findings[0].severity, Severity::High);
+        assert!(output.findings[0].effect_size > 0.4);
+        assert!(output.findings[0].p_value.is_some_and(|value| value < 0.05));
+        assert_eq!(
+            output.findings[0]
+                .reported
+                .as_ref()
+                .map(|value| value.name.as_str()),
+            Some("p95")
+        );
+        assert!(!output.change_points.is_empty());
+        assert!(!output.correlations.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn noisy_but_fine_input_passes() -> Result<(), Box<dyn std::error::Error>> {
+        let request = request_with_candidate(candidate_run(
+            "candidate",
+            BASE_TIME + 60_000,
+            &[118.0, 122.0, 119.0, 123.0, 121.0, 120.0],
+            9.8,
+            0.01,
+            None,
+        ));
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Passed);
+        assert!(output.findings.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn good_vs_good_input_passes() -> Result<(), Box<dyn std::error::Error>> {
+        let request = request_with_candidate(candidate_run(
+            "candidate",
+            BASE_TIME + 60_000,
+            &[120.0, 120.0, 120.0, 120.0, 120.0, 120.0],
+            10.0,
+            0.0,
+            None,
+        ));
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Passed);
+        assert_eq!(output.confidence, Confidence::High);
+        Ok(())
+    }
+
+    #[test]
+    fn insufficient_sample_size_is_inconclusive() -> Result<(), Box<dyn std::error::Error>> {
+        let request = AnalysisRequest {
+            baselines: vec![baseline_run("baseline_1", BASE_TIME, &[120.0], 10.0, 0.0)],
+            candidate: candidate_run(
+                "candidate",
+                BASE_TIME + 60_000,
+                &[200.0, 201.0],
+                4.0,
+                0.0,
+                None,
+            ),
+        };
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Inconclusive);
+        assert_eq!(output.findings[0].kind, FindingKind::Baseline);
+        Ok(())
+    }
+
+    #[test]
+    fn stale_baseline_is_inconclusive() -> Result<(), Box<dyn std::error::Error>> {
+        let request = AnalysisRequest {
+            baselines: vec![baseline_run(
+                "old",
+                BASE_TIME,
+                &[120.0, 121.0, 119.0],
+                10.0,
+                0.0,
+            )],
+            candidate: candidate_run(
+                "candidate",
+                BASE_TIME + MAX_BASELINE_AGE_MS + 1_000_000,
+                &[200.0, 201.0, 199.0],
+                4.0,
+                0.0,
+                None,
+            ),
+        };
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Inconclusive);
+        assert_eq!(output.findings[0].title, "stale baseline");
+        Ok(())
+    }
+
+    #[test]
+    fn latency_decides_on_p50_and_reports_p95() -> Result<(), Box<dyn std::error::Error>> {
+        let request = request_with_candidate(candidate_run(
+            "candidate",
+            BASE_TIME + 60_000,
+            &[135.0, 136.0, 134.0, 133.0, 137.0, 260.0],
+            8.0,
+            0.0,
+            None,
+        ));
+
+        let output = analyze(&request)?;
+        let finding = output
+            .findings
+            .iter()
+            .find(|finding| finding.kind == FindingKind::Latency)
+            .ok_or("missing latency finding")?;
+
+        assert!(finding.candidate_value < 140.0);
+        assert!(
+            finding
+                .reported
+                .as_ref()
+                .is_some_and(|value| value.candidate_value > 225.0)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn throughput_regression_fails() -> Result<(), Box<dyn std::error::Error>> {
+        let request = request_with_candidate(candidate_run(
+            "candidate",
+            BASE_TIME + 60_000,
+            &[120.0, 121.0, 119.0, 118.0, 122.0, 120.0],
+            6.0,
+            0.0,
+            None,
+        ));
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Failed);
+        assert!(
+            output
+                .findings
+                .iter()
+                .any(|finding| finding.kind == FindingKind::Throughput)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn error_rate_regression_fails() -> Result<(), Box<dyn std::error::Error>> {
+        let request = request_with_candidate(candidate_run(
+            "candidate",
+            BASE_TIME + 60_000,
+            &[120.0, 121.0, 119.0, 118.0, 122.0, 120.0],
+            10.0,
+            0.08,
+            None,
+        ));
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Failed);
+        assert!(
+            output
+                .findings
+                .iter()
+                .any(|finding| finding.kind == FindingKind::ErrorRate)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn cold_start_noise_does_not_trigger_regression() -> Result<(), Box<dyn std::error::Error>> {
+        let request = request_with_candidate(candidate_run(
+            "candidate",
+            BASE_TIME + 60_000,
+            &[1_200.0, 119.0, 120.0, 121.0, 122.0, 120.0],
+            10.0,
+            0.0,
+            None,
+        ));
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Passed);
+        assert_eq!(output.confidence, Confidence::High);
+        assert!(output.findings.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn error_cluster_cites_metric_evidence() -> Result<(), Box<dyn std::error::Error>> {
+        let request = request_with_candidate(candidate_run(
+            "candidate",
+            BASE_TIME + 60_000,
+            &[120.0, 121.0, 119.0, 118.0, 122.0, 120.0],
+            10.0,
+            0.08,
+            None,
+        ));
+
+        let output = analyze(&request)?;
+        let finding = output
+            .findings
+            .iter()
+            .find(|finding| finding.kind == FindingKind::ErrorRate)
+            .ok_or("missing error-rate finding")?;
+
+        assert_eq!(finding.severity, Severity::Low);
+        assert_eq!(finding.metric_name, "http_req_failed");
+        assert_eq!(finding.evidence[0].metric_name, "http_req_failed");
+        assert_eq!(finding.evidence[0].window_start, BASE_TIME + 60_000);
+        assert!(finding.evidence[0].label.contains("candidate 0.08"));
+        Ok(())
+    }
+
+    #[test]
+    fn db_latency_spike_correlates_without_causal_language()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let request = request_with_candidate(candidate_run_with_infra_metric(
+            "candidate",
+            BASE_TIME + 60_000,
+            &[120.0, 121.0, 180.0, 182.0, 185.0, 188.0, 190.0, 192.0],
+            8.0,
+            0.0,
+            "jdbc_connections_active",
+            &[1.0, 1.0, 6.0, 7.0, 8.0, 9.0, 9.0, 10.0],
+        ));
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Failed);
+        assert!(output.correlations.iter().any(|correlation| {
+            correlation.related_metric_name == "jdbc_connections_active"
+                && correlation.label.contains("correlates")
+                && !correlation.label.contains("caused")
+        }));
+        Ok(())
+    }
+
+    #[test]
+    fn memory_pressure_appears_as_correlated_evidence() -> Result<(), Box<dyn std::error::Error>> {
+        let request = request_with_candidate(candidate_run_with_infra_metric(
+            "candidate",
+            BASE_TIME + 60_000,
+            &[120.0, 121.0, 180.0, 182.0, 185.0, 188.0, 190.0, 192.0],
+            8.0,
+            0.0,
+            "jvm_memory_used_bytes",
+            &[
+                73_400_320.0,
+                74_448_896.0,
+                88_118_912.0,
+                90_934_656.0,
+                95_934_656.0,
+                99_934_656.0,
+                103_934_656.0,
+                108_934_656.0,
+            ],
+        ));
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Failed);
+        assert!(
+            output
+                .correlations
+                .iter()
+                .any(|correlation| { correlation.related_metric_name == "jvm_memory_used_bytes" })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn cpu_pressure_appears_as_correlated_evidence() -> Result<(), Box<dyn std::error::Error>> {
+        let request = request_with_candidate(candidate_run(
+            "candidate",
+            BASE_TIME + 60_000,
+            &[120.0, 121.0, 180.0, 182.0, 185.0, 188.0, 190.0, 192.0],
+            8.0,
+            0.0,
+            Some(&[20.0, 21.0, 50.0, 52.0, 55.0, 58.0, 60.0, 62.0]),
+        ));
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Failed);
+        assert!(
+            output.correlations.iter().any(|correlation| {
+                correlation.related_metric_name == "process_cpu_seconds_total"
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn missing_prometheus_degrades_to_k6_only_verdict() -> Result<(), Box<dyn std::error::Error>> {
+        let request = request_with_candidate(candidate_run(
+            "candidate",
+            BASE_TIME + 60_000,
+            &[120.0, 121.0, 180.0, 182.0, 185.0, 188.0, 190.0, 192.0],
+            8.0,
+            0.0,
+            None,
+        ));
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Failed);
+        assert_eq!(output.confidence, Confidence::High);
+        assert!(output.primary_metric.is_some());
+        assert!(output.correlations.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn partial_k6_returns_bounded_inconclusive_verdict() -> Result<(), Box<dyn std::error::Error>> {
+        let request = AnalysisRequest {
+            baselines: vec![baseline_run("baseline_1", BASE_TIME, &[120.0], 10.0, 0.0)],
+            candidate: candidate_run(
+                "candidate",
+                BASE_TIME + 60_000,
+                &[200.0, 201.0],
+                4.0,
+                0.0,
+                None,
+            ),
+        };
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Inconclusive);
+        assert_eq!(output.confidence, Confidence::Low);
+        assert!(output.findings.len() <= 3);
+        assert!(
+            output
+                .findings
+                .iter()
+                .all(|finding| finding.kind == FindingKind::Baseline)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn sparse_series_does_not_panic_or_fabricate_evidence() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let mut candidate = candidate_run(
+            "candidate",
+            BASE_TIME + 60_000,
+            &[120.0, 121.0, 180.0, 182.0, 185.0, 188.0],
+            8.0,
+            0.0,
+            None,
+        );
+        candidate.series.clear();
+        let request = request_with_candidate(candidate);
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Failed);
+        assert!(output.change_points.is_empty());
+        assert!(output.correlations.is_empty());
+        assert!(!output.findings[0].evidence.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn missing_baseline_returns_error() {
+        let request = AnalysisRequest {
+            baselines: Vec::new(),
+            candidate: candidate_run(
+                "candidate",
+                BASE_TIME,
+                &[120.0, 121.0, 119.0],
+                10.0,
+                0.0,
+                None,
+            ),
+        };
+
+        assert_eq!(analyze(&request), Err(AnalysisError::NotEnoughBaseline));
+    }
+
+    #[test]
+    fn serialized_analysis_output_uses_api_contract_shape() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let request = request_with_candidate(candidate_run(
+            "candidate",
+            BASE_TIME + 60_000,
+            &[120.0, 121.0, 180.0, 182.0, 185.0, 188.0, 190.0, 192.0],
+            8.0,
+            0.0,
+            Some(&[20.0, 21.0, 50.0, 52.0, 55.0, 58.0, 60.0, 62.0]),
+        ));
+        let output = analyze(&request)?;
+        let value = serde_json::to_value(output)?;
+
+        assert_eq!(value["verdict"], "failed");
+        assert_eq!(value["confidence"], "high");
+        assert_eq!(value["primaryMetric"], "http_req_duration");
+        assert!(value["guard"]["practicalEffect"].is_number());
+        assert!(value["findings"][0]["evidence"][0]["windowStart"].is_number());
+        assert!(value["changePoints"][0]["metricName"].is_string());
+        assert!(value["correlations"][0]["relatedMetricName"].is_string());
+        Ok(())
+    }
+
+    #[test]
+    fn ingest_fixture_output_feeds_analysis_contract() -> Result<(), Box<dyn std::error::Error>> {
+        let ingest = K6Adapter.parse(SourceInput {
+            bytes: K6_FIXTURE,
+            name: "quickpizza.jsonl",
+        })?;
+        let infra = PrometheusAdapter.parse(SourceInput {
+            bytes: PROMETHEUS_FIXTURE,
+            name: "query-range.json",
+        })?;
+        let candidate = NormalizedRun {
+            run_id: "candidate".to_owned(),
+            source: ingest.run.source,
+            started_at: ingest.run.started_at,
+            ended_at: ingest.run.ended_at,
+            metrics: ingest.metrics.into_iter().chain(infra.metrics).collect(),
+            series: ingest.series.into_iter().chain(infra.series).collect(),
+        };
+        let baseline = baseline_run(
+            "baseline_1",
+            candidate.started_at.saturating_sub(60_000),
+            &[120.0, 124.0, 141.0, 150.0, 151.0],
+            1.5,
+            0.0,
+        );
+        let output = analyze(&AnalysisRequest {
+            baselines: vec![
+                baseline.clone(),
+                baseline_run(
+                    "baseline_2",
+                    baseline.started_at + 1_000,
+                    &[118.0, 125.0, 140.0, 151.0, 153.0],
+                    1.45,
+                    0.0,
+                ),
+                baseline_run(
+                    "baseline_3",
+                    baseline.started_at + 2_000,
+                    &[119.0, 126.0, 142.0, 152.0, 154.0],
+                    1.4,
+                    0.0,
+                ),
+            ],
+            candidate,
+        })?;
+
+        assert_eq!(output.verdict, Verdict::Failed);
+        assert!(output.primary_metric.is_some());
+        Ok(())
+    }
+
+    fn request_with_candidate(candidate: NormalizedRun) -> AnalysisRequest {
+        AnalysisRequest {
+            baselines: vec![
+                baseline_run(
+                    "baseline_1",
+                    BASE_TIME,
+                    &[118.0, 121.0, 119.0, 122.0, 120.0, 121.0],
+                    10.0,
+                    0.0,
+                ),
+                baseline_run(
+                    "baseline_2",
+                    BASE_TIME + 1_000,
+                    &[119.0, 120.0, 118.0, 121.0, 122.0, 120.0],
+                    10.2,
+                    0.0,
+                ),
+                baseline_run(
+                    "baseline_3",
+                    BASE_TIME + 2_000,
+                    &[120.0, 122.0, 119.0, 121.0, 118.0, 120.0],
+                    9.9,
+                    0.0,
+                ),
+            ],
+            candidate,
         }
+    }
+
+    fn baseline_run(
+        run_id: &str,
+        started_at: u64,
+        latencies: &[f64],
+        throughput: f64,
+        error_rate: f64,
+    ) -> NormalizedRun {
+        candidate_run(run_id, started_at, latencies, throughput, error_rate, None)
+    }
+
+    fn candidate_run(
+        run_id: &str,
+        started_at: u64,
+        latencies: &[f64],
+        throughput: f64,
+        error_rate: f64,
+        infra: Option<&[f64]>,
+    ) -> NormalizedRun {
+        let mut metrics = vec![
+            latency_metric(latencies),
+            throughput_metric(latencies.len() as u64, throughput),
+            error_rate_metric(latencies.len() as u64, error_rate),
+        ];
+        let mut series = vec![Series {
+            metric_index: 0,
+            index: 0,
+            points: points(started_at, latencies),
+        }];
+
+        if let Some(values) = infra {
+            metrics.push(infra_metric(values));
+            series.push(Series {
+                metric_index: 3,
+                index: 0,
+                points: points(started_at, values),
+            });
+        }
+
+        NormalizedRun {
+            run_id: run_id.to_owned(),
+            source: RunSource::K6,
+            started_at,
+            ended_at: started_at + latencies.len() as u64 * 1_000,
+            metrics,
+            series,
+        }
+    }
+
+    fn candidate_run_with_infra_metric(
+        run_id: &str,
+        started_at: u64,
+        latencies: &[f64],
+        throughput: f64,
+        error_rate: f64,
+        infra_name: &str,
+        infra: &[f64],
+    ) -> NormalizedRun {
+        let mut run = candidate_run(run_id, started_at, latencies, throughput, error_rate, None);
+        run.metrics.push(named_infra_metric(infra_name, infra));
+        run.series.push(Series {
+            metric_index: 3,
+            index: 0,
+            points: points(started_at, infra),
+        });
+        run
+    }
+
+    fn latency_metric(values: &[f64]) -> Metric {
+        Metric {
+            name: "http_req_duration".to_owned(),
+            kind: MetricKind::Latency,
+            unit: "ms".to_owned(),
+            labels: Labels::default(),
+            stats: MetricStats::Latency {
+                count: values.len() as u64,
+                p50: percentile(values, 50.0),
+                p95: percentile(values, 95.0),
+                p99: percentile(values, 99.0),
+                mean: mean(values),
+            },
+        }
+    }
+
+    fn throughput_metric(count: u64, rate: f64) -> Metric {
+        Metric {
+            name: "http_reqs".to_owned(),
+            kind: MetricKind::Throughput,
+            unit: "req/s".to_owned(),
+            labels: Labels::default(),
+            stats: MetricStats::Throughput { count, rate },
+        }
+    }
+
+    fn error_rate_metric(count: u64, rate: f64) -> Metric {
+        Metric {
+            name: "http_req_failed".to_owned(),
+            kind: MetricKind::ErrorRate,
+            unit: "ratio".to_owned(),
+            labels: Labels::default(),
+            stats: MetricStats::ErrorRate { count, rate },
+        }
+    }
+
+    fn infra_metric(values: &[f64]) -> Metric {
+        named_infra_metric("process_cpu_seconds_total", values)
+    }
+
+    fn named_infra_metric(name: &str, values: &[f64]) -> Metric {
+        Metric {
+            name: name.to_owned(),
+            kind: MetricKind::Infra,
+            unit: if name.ends_with("_bytes") {
+                "bytes".to_owned()
+            } else {
+                "count".to_owned()
+            },
+            labels: Labels {
+                service: Some("petclinic".to_owned()),
+                ..Labels::default()
+            },
+            stats: MetricStats::Infra {
+                count: values.len() as u64,
+                mean: mean(values).unwrap_or_default(),
+                max: values.iter().copied().max_by(f64::total_cmp),
+            },
+        }
+    }
+
+    fn points(started_at: u64, values: &[f64]) -> Vec<Point> {
+        values
+            .iter()
+            .enumerate()
+            .map(|(index, value)| Point {
+                t: started_at + index as u64 * 1_000,
+                v: *value,
+            })
+            .collect()
+    }
+
+    fn mean(values: &[f64]) -> Option<f64> {
+        if values.is_empty() {
+            return None;
+        }
+
+        Some(values.iter().sum::<f64>() / values.len() as f64)
+    }
+
+    fn percentile(values: &[f64], percentile: f64) -> Option<f64> {
+        crate::stats::percentile(values, percentile)
+            .ok()
+            .map(|statistic| statistic.value)
     }
 }

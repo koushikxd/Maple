@@ -11,10 +11,13 @@ pub mod math;
 pub mod schema;
 pub mod stats;
 
-pub use change::{ChangePoint, detect};
-pub use correlation::{Correlation, correlate};
+pub use change::detect;
+pub use correlation::correlate;
 pub use error::AnalysisError;
 pub use gate::analyze;
 pub use math::{MathError, WelchTTest, pearson_correlation, welch_t_test};
-pub use schema::{AnalysisFinding, AnalysisOutput, AnalysisRequest, Severity, Verdict};
+pub use schema::{
+    AnalysisFinding, AnalysisOutput, AnalysisRequest, ChangePoint, Confidence, Correlation,
+    Evidence, FindingKind, Guard, NormalizedRun, ReportedValue, Severity, Verdict,
+};
 pub use stats::{PercentileError, Statistic, percentile};
