@@ -31,6 +31,22 @@ pub enum IngestError {
     /// Source type is not supported by this adapter.
     #[error("unsupported source")]
     UnsupportedSource,
+    /// Artifact syntax could not be parsed.
+    #[error("{source_kind:?} parse error: {detail}")]
+    ParseError {
+        /// Source adapter that produced the error.
+        source_kind: RunSource,
+        /// Safe, user-facing detail.
+        detail: String,
+    },
+    /// Artifact parsed but failed source-specific validation.
+    #[error("{source_kind:?} schema error: {detail}")]
+    SchemaError {
+        /// Source adapter that produced the error.
+        source_kind: RunSource,
+        /// Safe, user-facing detail.
+        detail: String,
+    },
     /// Artifact could not be parsed or validated.
     #[error("invalid artifact: {0}")]
     InvalidArtifact(String),

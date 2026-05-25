@@ -1,6 +1,16 @@
 //! Prometheus source adapter.
 
-use crate::{IngestError, IngestOutput, RunSource, SourceAdapter, SourceInput};
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+
+use crate::{
+    Extract, ExtractKind, IngestError, IngestOutput, Labels, Metric, MetricKind, MetricStats,
+    Point, Run, RunSource, RunSummary, SourceAdapter, SourceInput,
+    summary::{build_series, mean, push_extract, truncate_text},
+};
+
+const SECONDS_TO_MILLIS: f64 = 1_000.0;
 
 /// Converts Prometheus snapshots into normalized ingest output.
 #[derive(Clone, Copy, Debug, Default)]
@@ -11,7 +21,184 @@ impl SourceAdapter for PrometheusAdapter {
         RunSource::Prometheus
     }
 
-    fn parse(&self, _input: SourceInput<'_>) -> Result<IngestOutput, IngestError> {
-        Err(IngestError::NotImplemented(self.source()))
+    fn parse(&self, input: SourceInput<'_>) -> Result<IngestOutput, IngestError> {
+        parse_prometheus(input)
     }
+}
+
+#[derive(Debug, Deserialize)]
+struct PrometheusResponse {
+    status: String,
+    data: PrometheusData,
+}
+
+#[derive(Debug, Deserialize)]
+struct PrometheusData {
+    #[serde(rename = "resultType")]
+    result_type: String,
+    result: Vec<PrometheusSeries>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PrometheusSeries {
+    metric: BTreeMap<String, String>,
+    values: Vec<(f64, String)>,
+}
+
+/// Parses a recorded Prometheus `query_range` matrix response into normalized ingest output.
+///
+/// # Errors
+///
+/// Returns [`IngestError`] when the response is invalid JSON, not a success matrix, or has no samples.
+pub fn parse_prometheus(input: SourceInput<'_>) -> Result<IngestOutput, IngestError> {
+    let response = serde_json::from_slice::<PrometheusResponse>(input.bytes).map_err(|error| {
+        IngestError::ParseError {
+            source_kind: RunSource::Prometheus,
+            detail: error.to_string(),
+        }
+    })?;
+
+    if response.status != "success" {
+        return Err(IngestError::SchemaError {
+            source_kind: RunSource::Prometheus,
+            detail: "response status is not success".to_owned(),
+        });
+    }
+
+    if response.data.result_type != "matrix" {
+        return Err(IngestError::SchemaError {
+            source_kind: RunSource::Prometheus,
+            detail: "response resultType is not matrix".to_owned(),
+        });
+    }
+
+    let mut metrics = Vec::new();
+    let mut series = Vec::new();
+    let mut extracts = Vec::new();
+    let mut started_at = u64::MAX;
+    let mut ended_at = 0_u64;
+
+    for result in response.data.result {
+        if result.values.is_empty() {
+            continue;
+        }
+
+        let metric_index = metrics.len() as u64;
+        let name = result
+            .metric
+            .get("__name__")
+            .cloned()
+            .unwrap_or_else(|| "prometheus_metric".to_owned());
+        let points = parse_values(&result.values)?;
+
+        for point in &points {
+            started_at = started_at.min(point.t);
+            ended_at = ended_at.max(point.t);
+        }
+
+        let values = points.iter().map(|point| point.v).collect::<Vec<_>>();
+        let unit = unit_for_metric(&name);
+        let labels = labels_for_metric(&result.metric);
+        let extract_index = extracts.len() as u64;
+
+        push_extract(
+            &mut extracts,
+            Extract {
+                kind: ExtractKind::Json,
+                text: truncate_text(&format!(
+                    "prometheus metric `{name}` labels {:?} points {}",
+                    result.metric,
+                    points.len()
+                )),
+                line_start: None,
+                line_end: None,
+                path: Some(name.clone()),
+                index: extract_index,
+            },
+        );
+
+        metrics.push(Metric {
+            name,
+            kind: MetricKind::Infra,
+            unit,
+            labels,
+            stats: MetricStats::Infra {
+                count: values.len() as u64,
+                mean: mean(&values).unwrap_or(0.0),
+                max: values.into_iter().reduce(f64::max),
+            },
+        });
+        series.extend(build_series(metric_index, points));
+    }
+
+    if metrics.is_empty() || started_at == u64::MAX {
+        return Err(IngestError::SchemaError {
+            source_kind: RunSource::Prometheus,
+            detail: "response has no matrix samples".to_owned(),
+        });
+    }
+
+    Ok(IngestOutput {
+        run: Run {
+            source: RunSource::Prometheus,
+            name: input.name.to_owned(),
+            started_at,
+            ended_at,
+            summary: RunSummary {
+                duration_ms: ended_at.saturating_sub(started_at),
+                request_count: 0,
+                error_rate: 0.0,
+                p95: None,
+            },
+        },
+        metrics,
+        series,
+        extracts,
+    })
+}
+
+fn parse_values(values: &[(f64, String)]) -> Result<Vec<Point>, IngestError> {
+    values
+        .iter()
+        .map(|(timestamp, value)| {
+            let sample = value
+                .parse::<f64>()
+                .map_err(|error| IngestError::ParseError {
+                    source_kind: RunSource::Prometheus,
+                    detail: error.to_string(),
+                })?;
+
+            Ok(Point {
+                t: (*timestamp * SECONDS_TO_MILLIS) as u64,
+                v: sample,
+            })
+        })
+        .collect()
+}
+
+fn labels_for_metric(metric: &BTreeMap<String, String>) -> Labels {
+    let mut extra = metric.clone();
+    let service = extra.remove("job");
+    let host = extra.remove("instance");
+    extra.remove("__name__");
+
+    Labels {
+        endpoint: None,
+        method: None,
+        service,
+        host,
+        extra: if extra.is_empty() { None } else { Some(extra) },
+    }
+}
+
+fn unit_for_metric(name: &str) -> String {
+    if name.ends_with("_bytes") {
+        return "bytes".to_owned();
+    }
+
+    if name.contains("cpu") || name.ends_with("_ratio") || name.ends_with("_percent") {
+        return "percent".to_owned();
+    }
+
+    "count".to_owned()
 }
