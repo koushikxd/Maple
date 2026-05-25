@@ -1,0 +1,19 @@
+{
+  "name": "@workspace/engine",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "cargo build --manifest-path ../../crates/Cargo.toml --workspace --locked",
+    "dev": "cargo run --manifest-path ../../crates/Cargo.toml -p cruize-worker",
+    "test": "cargo test --manifest-path ../../crates/Cargo.toml --workspace --locked",
+    "typecheck": "tsgo --noEmit",
+    "check": "ultracite check"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3"
+  }
+}

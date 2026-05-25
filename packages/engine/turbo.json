@@ -1,0 +1,15 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/crates/Cargo.lock",
+        "$TURBO_ROOT$/crates/Cargo.toml",
+        "$TURBO_ROOT$/crates/*/Cargo.toml",
+        "$TURBO_ROOT$/crates/*/src/**/*.rs"
+      ],
+      "outputs": ["$TURBO_ROOT$/crates/target/**"]
+    }
+  }
+}
