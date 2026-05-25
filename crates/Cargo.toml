@@ -1,0 +1,39 @@
+[workspace]
+members = ["analysis", "ingest", "worker"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+license = "UNLICENSED"
+version = "0.0.0"
+
+[workspace.dependencies]
+axum = "0.8.7"
+ndarray = "0.17.2"
+ndarray-stats = "0.7.0"
+serde = { version = "1.0.228", features = ["derive"] }
+statrs = { version = "0.18.0", default-features = false }
+thiserror = "2.0.17"
+tokio = { version = "1.48.0", features = ["macros", "rt-multi-thread"] }
+
+[workspace.lints.rust]
+future-incompatible = { level = "warn", priority = -2 }
+missing_docs = "deny"
+nonstandard_style = { level = "deny", priority = -1 }
+unsafe_code = "deny"
+
+[workspace.lints.rustdoc]
+bare_urls = "deny"
+broken_intra_doc_links = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+expect_used = "deny"
+large_enum_variant = "deny"
+manual_ok_or = "deny"
+needless_collect = "deny"
+panic = "deny"
+redundant_clone = "deny"
+todo = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"

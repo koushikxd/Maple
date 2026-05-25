@@ -1,0 +1,18 @@
+[package]
+name = "cruize-analysis"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+ndarray.workspace = true
+ndarray-stats.workspace = true
+serde.workspace = true
+statrs.workspace = true
+thiserror.workspace = true
