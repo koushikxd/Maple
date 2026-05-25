@@ -117,7 +117,7 @@ These rules are load-bearing. Follow them before local preference, generated def
 
 ## Package Management and Commands
 
-- Package manager: `pnpm@10.33.4`. Do not use npm or yarn.
+- Package manager: `pnpm@11.4.0`. Do not use npm or yarn.
 - Do not manually edit `package.json` to add dependencies. Use the package manager command that updates the lockfile.
 - Install dependencies: `pnpm install`.
 - Dev server: `pnpm dev`.
