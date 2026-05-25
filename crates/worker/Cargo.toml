@@ -1,0 +1,22 @@
+[package]
+name = "cruize-worker"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "cruize-worker"
+path = "src/main.rs"
+
+[lib]
+path = "src/lib.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+cruize-analysis = { path = "../analysis" }
+cruize-ingest = { path = "../ingest" }
+serde.workspace = true
+tokio.workspace = true
