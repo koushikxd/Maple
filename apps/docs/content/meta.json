@@ -1,4 +1,4 @@
 {
   "title": "Cruize",
-  "pages": ["context", "architecture", "database", "roster", "strategy"]
+  "pages": ["index", "architecture", "database", "roster", "strategy"]
 }
