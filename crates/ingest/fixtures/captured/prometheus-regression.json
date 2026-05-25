@@ -1,0 +1,1770 @@
+{
+  "status": "success",
+  "data": {
+    "resultType": "matrix",
+    "result": [
+      {
+        "metric": {
+          "__name__": "application_ready_time_seconds",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "main_application_class": "org.springframework.samples.petclinic.PetClinicApplication"
+        },
+        "values": [
+          [1779954934, "3.426"],
+          [1779954949, "3.426"],
+          [1779954964, "3.426"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "application_started_time_seconds",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "main_application_class": "org.springframework.samples.petclinic.PetClinicApplication"
+        },
+        "values": [
+          [1779954934, "3.404"],
+          [1779954949, "3.404"],
+          [1779954964, "3.404"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "disk_free_bytes",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "path": "/workspace/."
+        },
+        "values": [
+          [1779954934, "499047149568"],
+          [1779954949, "498891841536"],
+          [1779954964, "498892238848"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "disk_total_bytes",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "path": "/workspace/."
+        },
+        "values": [
+          [1779954934, "994662584320"],
+          [1779954949, "994662584320"],
+          [1779954964, "994662584320"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "executor_active_threads",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "name": "applicationTaskExecutor"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "executor_completed_tasks_total",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "name": "applicationTaskExecutor"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "executor_pool_core_threads",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "name": "applicationTaskExecutor"
+        },
+        "values": [[1779954934, "8"], [1779954949, "8"], [1779954964, "8"]]
+      },
+      {
+        "metric": {
+          "__name__": "executor_pool_max_threads",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "name": "applicationTaskExecutor"
+        },
+        "values": [
+          [1779954934, "2147483647"],
+          [1779954949, "2147483647"],
+          [1779954964, "2147483647"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "executor_pool_size_threads",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "name": "applicationTaskExecutor"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "executor_queue_remaining_tasks",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "name": "applicationTaskExecutor"
+        },
+        "values": [
+          [1779954934, "2147483647"],
+          [1779954949, "2147483647"],
+          [1779954964, "2147483647"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "executor_queued_tasks",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "name": "applicationTaskExecutor"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "hikaricp_connections",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "HikariPool-1"
+        },
+        "values": [[1779954934, "10"], [1779954949, "10"], [1779954964, "10"]]
+      },
+      {
+        "metric": {
+          "__name__": "hikaricp_connections_acquire_seconds_count",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "HikariPool-1"
+        },
+        "values": [
+          [1779954934, "0"],
+          [1779954949, "2001"],
+          [1779954964, "3999"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "hikaricp_connections_acquire_seconds_max",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "HikariPool-1"
+        },
+        "values": [
+          [1779954934, "0"],
+          [1779954949, "0.000081125"],
+          [1779954964, "0.000139708"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "hikaricp_connections_acquire_seconds_sum",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "HikariPool-1"
+        },
+        "values": [
+          [1779954934, "0"],
+          [1779954949, "0.003162521"],
+          [1779954964, "0.005336381"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "hikaricp_connections_active",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "HikariPool-1"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "hikaricp_connections_creation_seconds_count",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "HikariPool-1"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "hikaricp_connections_creation_seconds_max",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "HikariPool-1"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "hikaricp_connections_creation_seconds_sum",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "HikariPool-1"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "hikaricp_connections_idle",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "HikariPool-1"
+        },
+        "values": [[1779954934, "10"], [1779954949, "10"], [1779954964, "10"]]
+      },
+      {
+        "metric": {
+          "__name__": "hikaricp_connections_max",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "HikariPool-1"
+        },
+        "values": [[1779954934, "10"], [1779954949, "10"], [1779954964, "10"]]
+      },
+      {
+        "metric": {
+          "__name__": "hikaricp_connections_min",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "HikariPool-1"
+        },
+        "values": [[1779954934, "10"], [1779954949, "10"], [1779954964, "10"]]
+      },
+      {
+        "metric": {
+          "__name__": "hikaricp_connections_pending",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "HikariPool-1"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "hikaricp_connections_timeout_total",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "HikariPool-1"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "hikaricp_connections_usage_seconds_count",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "HikariPool-1"
+        },
+        "values": [
+          [1779954934, "0"],
+          [1779954949, "2001"],
+          [1779954964, "3999"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "hikaricp_connections_usage_seconds_max",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "HikariPool-1"
+        },
+        "values": [
+          [1779954934, "0"],
+          [1779954949, "0.08"],
+          [1779954964, "0.08"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "hikaricp_connections_usage_seconds_sum",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "HikariPool-1"
+        },
+        "values": [
+          [1779954934, "0"],
+          [1779954949, "0.7"],
+          [1779954964, "0.929"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_active_seconds_count",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "UNKNOWN"
+        },
+        "values": [[1779954934, "1"], [1779954949, "1"], [1779954964, "1"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_active_seconds_count",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "POST",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "UNKNOWN"
+        },
+        "values": [[1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_active_seconds_max",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "UNKNOWN"
+        },
+        "values": [
+          [1779954934, "0.045563666"],
+          [1779954949, "0.005236833"],
+          [1779954964, "0.004074041"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_active_seconds_max",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "POST",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "UNKNOWN"
+        },
+        "values": [[1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_active_seconds_sum",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "UNKNOWN"
+        },
+        "values": [
+          [1779954934, "0.045395041"],
+          [1779954949, "0.005228458"],
+          [1779954964, "0.004065958"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_active_seconds_sum",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "POST",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "UNKNOWN"
+        },
+        "values": [[1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_count",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/actuator/health"
+        },
+        "values": [[1779954949, "1"], [1779954964, "1"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_count",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/actuator/prometheus"
+        },
+        "values": [[1779954949, "4"], [1779954964, "7"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_count",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/owners"
+        },
+        "values": [[1779954949, "143"], [1779954964, "286"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_count",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/owners/{ownerId}"
+        },
+        "values": [[1779954949, "571"], [1779954964, "1142"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_count",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/owners/{ownerId}/pets/{petId}/visits/new"
+        },
+        "values": [[1779954949, "143"], [1779954964, "286"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_count",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/vets"
+        },
+        "values": [[1779954949, "143"], [1779954964, "286"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_count",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "POST",
+          "outcome": "REDIRECTION",
+          "status": "302",
+          "uri": "/owners/new"
+        },
+        "values": [[1779954949, "143"], [1779954964, "286"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_count",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "POST",
+          "outcome": "REDIRECTION",
+          "status": "302",
+          "uri": "/owners/{ownerId}/pets/{petId}/visits/new"
+        },
+        "values": [[1779954949, "142"], [1779954964, "284"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_max",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/actuator/health"
+        },
+        "values": [[1779954949, "0.052910208"], [1779954964, "0.052910208"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_max",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/actuator/prometheus"
+        },
+        "values": [[1779954949, "0.059478083"], [1779954964, "0.059478083"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_max",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/owners"
+        },
+        "values": [[1779954949, "0.365555083"], [1779954964, "0.365555083"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_max",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/owners/{ownerId}"
+        },
+        "values": [[1779954949, "0.351841334"], [1779954964, "0.351841334"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_max",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/owners/{ownerId}/pets/{petId}/visits/new"
+        },
+        "values": [[1779954949, "0.361516542"], [1779954964, "0.361516542"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_max",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/vets"
+        },
+        "values": [[1779954949, "0.0993655"], [1779954964, "0.0993655"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_max",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "POST",
+          "outcome": "REDIRECTION",
+          "status": "302",
+          "uri": "/owners/new"
+        },
+        "values": [[1779954949, "0.119856792"], [1779954964, "0.119856792"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_max",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "POST",
+          "outcome": "REDIRECTION",
+          "status": "302",
+          "uri": "/owners/{ownerId}/pets/{petId}/visits/new"
+        },
+        "values": [[1779954949, "0.023089875"], [1779954964, "0.023089875"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_sum",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/actuator/health"
+        },
+        "values": [[1779954949, "0.052910208"], [1779954964, "0.052910208"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_sum",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/actuator/prometheus"
+        },
+        "values": [[1779954949, "0.075474708"], [1779954964, "0.088017292"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_sum",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/owners"
+        },
+        "values": [[1779954949, "6.650361879"], [1779954964, "37.378851218"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_sum",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/owners/{ownerId}"
+        },
+        "values": [[1779954949, "8.977979959"], [1779954964, "25.639177851"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_sum",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/owners/{ownerId}/pets/{petId}/visits/new"
+        },
+        "values": [[1779954949, "2.599985842"], [1779954964, "7.318030593"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_sum",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "GET",
+          "outcome": "SUCCESS",
+          "status": "200",
+          "uri": "/vets"
+        },
+        "values": [[1779954949, "0.1842925"], [1779954964, "0.257037125"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_sum",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "POST",
+          "outcome": "REDIRECTION",
+          "status": "302",
+          "uri": "/owners/new"
+        },
+        "values": [[1779954949, "0.346615543"], [1779954964, "0.520216293"]]
+      },
+      {
+        "metric": {
+          "__name__": "http_server_requests_seconds_sum",
+          "error": "none",
+          "exception": "none",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "POST",
+          "outcome": "REDIRECTION",
+          "status": "302",
+          "uri": "/owners/{ownerId}/pets/{petId}/visits/new"
+        },
+        "values": [[1779954949, "0.469229705"], [1779954964, "0.936576578"]]
+      },
+      {
+        "metric": {
+          "__name__": "jdbc_connections_active",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "name": "dataSource"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "jdbc_connections_idle",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "name": "dataSource"
+        },
+        "values": [[1779954934, "10"], [1779954949, "10"], [1779954964, "10"]]
+      },
+      {
+        "metric": {
+          "__name__": "jdbc_connections_max",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "name": "dataSource"
+        },
+        "values": [[1779954934, "10"], [1779954949, "10"], [1779954964, "10"]]
+      },
+      {
+        "metric": {
+          "__name__": "jdbc_connections_min",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "name": "dataSource"
+        },
+        "values": [[1779954934, "10"], [1779954949, "10"], [1779954964, "10"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_buffer_count_buffers",
+          "id": "direct",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "1"], [1779954949, "10"], [1779954964, "11"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_buffer_count_buffers",
+          "id": "mapped",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_buffer_count_buffers",
+          "id": "mapped - 'non-volatile memory'",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_buffer_memory_used_bytes",
+          "id": "direct",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "8192"],
+          [1779954949, "81920"],
+          [1779954964, "90112"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_buffer_memory_used_bytes",
+          "id": "mapped",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_buffer_memory_used_bytes",
+          "id": "mapped - 'non-volatile memory'",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_buffer_total_capacity_bytes",
+          "id": "direct",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "8192"],
+          [1779954949, "81920"],
+          [1779954964, "90112"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_buffer_total_capacity_bytes",
+          "id": "mapped",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_buffer_total_capacity_bytes",
+          "id": "mapped - 'non-volatile memory'",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_classes_loaded_classes",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "17781"],
+          [1779954949, "19725"],
+          [1779954964, "19727"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_classes_loaded_count_classes_total",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "17781"],
+          [1779954949, "19725"],
+          [1779954964, "19727"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_classes_unloaded_classes_total",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_compilation_time_ms_total",
+          "compiler": "HotSpot 64-Bit Tiered Compilers",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "907"],
+          [1779954949, "2808"],
+          [1779954964, "3016"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_gc_live_data_size_bytes",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_gc_max_data_size_bytes",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "4188012544"],
+          [1779954949, "4188012544"],
+          [1779954964, "4188012544"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_gc_memory_allocated_bytes_total",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "0"],
+          [1779954949, "1245708288"],
+          [1779954964, "3013607424"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_gc_memory_promoted_bytes_total",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "0"],
+          [1779954949, "17456640"],
+          [1779954964, "18781184"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_gc_overhead",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "0"],
+          [1779954949, "0.0028684649802957094"],
+          [1779954964, "0.002735486499899335"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_gc_pause_seconds_count",
+          "action": "end of minor GC",
+          "cause": "G1 Evacuation Pause",
+          "gc": "G1 Young Generation",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954949, "12"], [1779954964, "24"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_gc_pause_seconds_count",
+          "action": "end of minor GC",
+          "cause": "GCLocker Initiated GC",
+          "gc": "G1 Young Generation",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954964, "1"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_gc_pause_seconds_max",
+          "action": "end of minor GC",
+          "cause": "G1 Evacuation Pause",
+          "gc": "G1 Young Generation",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954949, "0.006"], [1779954964, "0.006"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_gc_pause_seconds_max",
+          "action": "end of minor GC",
+          "cause": "GCLocker Initiated GC",
+          "gc": "G1 Young Generation",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954964, "0.002"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_gc_pause_seconds_sum",
+          "action": "end of minor GC",
+          "cause": "G1 Evacuation Pause",
+          "gc": "G1 Young Generation",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954949, "0.044"], [1779954964, "0.081"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_gc_pause_seconds_sum",
+          "action": "end of minor GC",
+          "cause": "GCLocker Initiated GC",
+          "gc": "G1 Young Generation",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954964, "0.002"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_info",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "runtime": "OpenJDK Runtime Environment",
+          "vendor": "Eclipse Adoptium",
+          "version": "17.0.17+10"
+        },
+        "values": [[1779954934, "1"], [1779954949, "1"], [1779954964, "1"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_committed_bytes",
+          "area": "heap",
+          "id": "G1 Eden Space",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "100663296"],
+          [1779954949, "132120576"],
+          [1779954964, "157286400"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_committed_bytes",
+          "area": "heap",
+          "id": "G1 Old Gen",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "67108864"],
+          [1779954949, "77594624"],
+          [1779954964, "96468992"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_committed_bytes",
+          "area": "heap",
+          "id": "G1 Survivor Space",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "10485760"],
+          [1779954949, "4194304"],
+          [1779954964, "4194304"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_committed_bytes",
+          "area": "nonheap",
+          "id": "CodeCache",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "13434880"],
+          [1779954949, "27590656"],
+          [1779954964, "28311552"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_committed_bytes",
+          "area": "nonheap",
+          "id": "Compressed Class Space",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "13107200"],
+          [1779954949, "14548992"],
+          [1779954964, "14548992"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_committed_bytes",
+          "area": "nonheap",
+          "id": "Metaspace",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "84082688"],
+          [1779954949, "94240768"],
+          [1779954964, "94240768"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_max_bytes",
+          "area": "heap",
+          "id": "G1 Eden Space",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "-1"], [1779954949, "-1"], [1779954964, "-1"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_max_bytes",
+          "area": "heap",
+          "id": "G1 Old Gen",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "4188012544"],
+          [1779954949, "4188012544"],
+          [1779954964, "4188012544"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_max_bytes",
+          "area": "heap",
+          "id": "G1 Survivor Space",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "-1"], [1779954949, "-1"], [1779954964, "-1"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_max_bytes",
+          "area": "nonheap",
+          "id": "CodeCache",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "50331648"],
+          [1779954949, "50331648"],
+          [1779954964, "50331648"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_max_bytes",
+          "area": "nonheap",
+          "id": "Compressed Class Space",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "1073741824"],
+          [1779954949, "1073741824"],
+          [1779954964, "1073741824"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_max_bytes",
+          "area": "nonheap",
+          "id": "Metaspace",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "-1"], [1779954949, "-1"], [1779954964, "-1"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_usage_after_gc",
+          "area": "heap",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "pool": "long-lived"
+        },
+        "values": [
+          [1779954934, "0"],
+          [1779954949, "0.010349997652729094"],
+          [1779954964, "0.010666267956622434"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_used_bytes",
+          "area": "heap",
+          "id": "G1 Eden Space",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "39845888"],
+          [1779954949, "12582912"],
+          [1779954964, "83886080"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_used_bytes",
+          "area": "heap",
+          "id": "G1 Old Gen",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "25889280"],
+          [1779954949, "43345920"],
+          [1779954964, "44670464"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_used_bytes",
+          "area": "heap",
+          "id": "G1 Survivor Space",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "10485760"],
+          [1779954949, "2224712"],
+          [1779954964, "2473184"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_used_bytes",
+          "area": "nonheap",
+          "id": "CodeCache",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "13074816"],
+          [1779954949, "27090560"],
+          [1779954964, "26581376"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_used_bytes",
+          "area": "nonheap",
+          "id": "Compressed Class Space",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "12745824"],
+          [1779954949, "14168032"],
+          [1779954964, "14170648"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_memory_used_bytes",
+          "area": "nonheap",
+          "id": "Metaspace",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "83344368"],
+          [1779954949, "93383440"],
+          [1779954964, "93388872"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_threads_daemon_threads",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "21"], [1779954949, "20"], [1779954964, "21"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_threads_live_threads",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "25"], [1779954949, "24"], [1779954964, "25"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_threads_peak_threads",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "27"], [1779954949, "27"], [1779954964, "27"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_threads_started_threads_total",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "31"], [1779954949, "31"], [1779954964, "32"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_threads_states_threads",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "state": "blocked"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_threads_states_threads",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "state": "new"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_threads_states_threads",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "state": "runnable"
+        },
+        "values": [[1779954934, "7"], [1779954949, "7"], [1779954964, "7"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_threads_states_threads",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "state": "terminated"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_threads_states_threads",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "state": "timed-waiting"
+        },
+        "values": [[1779954934, "7"], [1779954949, "6"], [1779954964, "16"]]
+      },
+      {
+        "metric": {
+          "__name__": "jvm_threads_states_threads",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "state": "waiting"
+        },
+        "values": [[1779954934, "11"], [1779954949, "11"], [1779954964, "2"]]
+      },
+      {
+        "metric": {
+          "__name__": "logback_events_total",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "level": "debug"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "logback_events_total",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "level": "error"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "logback_events_total",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "level": "info"
+        },
+        "values": [[1779954934, "5"], [1779954949, "5"], [1779954964, "5"]]
+      },
+      {
+        "metric": {
+          "__name__": "logback_events_total",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "level": "trace"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "logback_events_total",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "level": "warn"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "process_cpu_time_ns_total",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "4710000000"],
+          [1779954949, "15770000000"],
+          [1779954964, "31680000000"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "process_cpu_usage",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "0"],
+          [1779954949, "0.0008019246190858059"],
+          [1779954964, "0.0008014425966740132"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "process_files_max_files",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "1048576"],
+          [1779954949, "1048576"],
+          [1779954964, "1048576"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "process_files_open_files",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "113"],
+          [1779954949, "113"],
+          [1779954964, "113"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "process_start_time_seconds",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "1779954929.005"],
+          [1779954949, "1779954929.005"],
+          [1779954964, "1779954929.005"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "process_uptime_seconds",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "3.975"],
+          [1779954949, "18.88"],
+          [1779954964, "33.883"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "scrape_duration_seconds",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954919, "0.001977458"],
+          [1779954934, "0.114909916"],
+          [1779954949, "0.007638875"],
+          [1779954964, "0.006170375"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "scrape_samples_post_metric_relabeling",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954919, "0"],
+          [1779954934, "102"],
+          [1779954949, "144"],
+          [1779954964, "147"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "scrape_samples_scraped",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954919, "0"],
+          [1779954934, "102"],
+          [1779954949, "144"],
+          [1779954964, "147"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "scrape_series_added",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954919, "0"],
+          [1779954934, "102"],
+          [1779954949, "0"],
+          [1779954964, "0"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "spring_data_repository_invocations_seconds_count",
+          "exception": "None",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "findAll",
+          "repository": "VetRepository",
+          "state": "SUCCESS"
+        },
+        "values": [[1779954949, "1"], [1779954964, "1"]]
+      },
+      {
+        "metric": {
+          "__name__": "spring_data_repository_invocations_seconds_count",
+          "exception": "None",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "findById",
+          "repository": "OwnerRepository",
+          "state": "SUCCESS"
+        },
+        "values": [[1779954949, "1427"], [1779954964, "2854"]]
+      },
+      {
+        "metric": {
+          "__name__": "spring_data_repository_invocations_seconds_count",
+          "exception": "None",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "findByLastNameStartingWith",
+          "repository": "OwnerRepository",
+          "state": "SUCCESS"
+        },
+        "values": [[1779954949, "143"], [1779954964, "286"]]
+      },
+      {
+        "metric": {
+          "__name__": "spring_data_repository_invocations_seconds_count",
+          "exception": "None",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "save",
+          "repository": "OwnerRepository",
+          "state": "SUCCESS"
+        },
+        "values": [[1779954949, "285"], [1779954964, "570"]]
+      },
+      {
+        "metric": {
+          "__name__": "spring_data_repository_invocations_seconds_max",
+          "exception": "None",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "findAll",
+          "repository": "VetRepository",
+          "state": "SUCCESS"
+        },
+        "values": [[1779954949, "0.075324792"], [1779954964, "0.075324792"]]
+      },
+      {
+        "metric": {
+          "__name__": "spring_data_repository_invocations_seconds_max",
+          "exception": "None",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "findById",
+          "repository": "OwnerRepository",
+          "state": "SUCCESS"
+        },
+        "values": [[1779954949, "0.07510275"], [1779954964, "0.07510275"]]
+      },
+      {
+        "metric": {
+          "__name__": "spring_data_repository_invocations_seconds_max",
+          "exception": "None",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "findByLastNameStartingWith",
+          "repository": "OwnerRepository",
+          "state": "SUCCESS"
+        },
+        "values": [[1779954949, "0.102337416"], [1779954964, "0.102337416"]]
+      },
+      {
+        "metric": {
+          "__name__": "spring_data_repository_invocations_seconds_max",
+          "exception": "None",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "save",
+          "repository": "OwnerRepository",
+          "state": "SUCCESS"
+        },
+        "values": [[1779954949, "0.049875791"], [1779954964, "0.049875791"]]
+      },
+      {
+        "metric": {
+          "__name__": "spring_data_repository_invocations_seconds_sum",
+          "exception": "None",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "findAll",
+          "repository": "VetRepository",
+          "state": "SUCCESS"
+        },
+        "values": [[1779954949, "0.075324792"], [1779954964, "0.075324792"]]
+      },
+      {
+        "metric": {
+          "__name__": "spring_data_repository_invocations_seconds_sum",
+          "exception": "None",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "findById",
+          "repository": "OwnerRepository",
+          "state": "SUCCESS"
+        },
+        "values": [[1779954949, "0.650436054"], [1779954964, "1.231078519"]]
+      },
+      {
+        "metric": {
+          "__name__": "spring_data_repository_invocations_seconds_sum",
+          "exception": "None",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "findByLastNameStartingWith",
+          "repository": "OwnerRepository",
+          "state": "SUCCESS"
+        },
+        "values": [[1779954949, "0.290405165"], [1779954964, "0.426761955"]]
+      },
+      {
+        "metric": {
+          "__name__": "spring_data_repository_invocations_seconds_sum",
+          "exception": "None",
+          "instance": "app:8080",
+          "job": "petclinic",
+          "method": "save",
+          "repository": "OwnerRepository",
+          "state": "SUCCESS"
+        },
+        "values": [[1779954949, "0.286989501"], [1779954964, "0.525066665"]]
+      },
+      {
+        "metric": {
+          "__name__": "system_cpu_count",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "10"], [1779954949, "10"], [1779954964, "10"]]
+      },
+      {
+        "metric": {
+          "__name__": "system_cpu_usage",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "0"],
+          [1779954949, "0.004812838528462547"],
+          [1779954964, "0.0032048224771212335"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "system_load_average_1m",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954934, "1.1591796875"],
+          [1779954949, "1.498046875"],
+          [1779954964, "2.03271484375"]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "tomcat_sessions_active_current_sessions",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "0"], [1779954949, "285"], [1779954964, "570"]]
+      },
+      {
+        "metric": {
+          "__name__": "tomcat_sessions_active_max_sessions",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "0"], [1779954949, "285"], [1779954964, "570"]]
+      },
+      {
+        "metric": {
+          "__name__": "tomcat_sessions_alive_max_seconds",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "tomcat_sessions_created_sessions_total",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "0"], [1779954949, "285"], [1779954964, "570"]]
+      },
+      {
+        "metric": {
+          "__name__": "tomcat_sessions_expired_sessions_total",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "tomcat_sessions_rejected_sessions_total",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [[1779954934, "0"], [1779954949, "0"], [1779954964, "0"]]
+      },
+      {
+        "metric": {
+          "__name__": "up",
+          "instance": "app:8080",
+          "job": "petclinic"
+        },
+        "values": [
+          [1779954919, "0"],
+          [1779954934, "1"],
+          [1779954949, "1"],
+          [1779954964, "1"]
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,55 @@
+services:
+  db:
+    image: postgres:18.3
+    environment:
+      POSTGRES_USER: petclinic
+      POSTGRES_PASSWORD: petclinic
+      POSTGRES_DB: petclinic
+    ports:
+      - "${PETCLINIC_POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U petclinic -d petclinic"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  prometheus:
+    image: prom/prometheus:v3.6.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+    volumes:
+      - ./scripts/capture/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "${PETCLINIC_PROMETHEUS_PORT:-9090}:9090"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    image: maven:3.9.11-eclipse-temurin-17
+    working_dir: /workspace
+    command:
+      - /bin/sh
+      - -lc
+      - ./mvnw -q -DskipTests -Dspring.profiles.active=postgres spring-boot:run
+    environment:
+      POSTGRES_URL: jdbc:postgresql://db:5432/petclinic
+      POSTGRES_USER: petclinic
+      POSTGRES_PASS: petclinic
+    volumes:
+      - ${PETCLINIC_DIR:-/tmp/spring-petclinic}:/workspace
+    ports:
+      - "${PETCLINIC_APP_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  k6:
+    image: grafana/k6:latest
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    depends_on:
+      - app
