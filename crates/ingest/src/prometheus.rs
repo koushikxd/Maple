@@ -7,7 +7,7 @@ use serde::Deserialize;
 use crate::{
     Extract, ExtractKind, IngestError, IngestOutput, Labels, Metric, MetricKind, MetricStats,
     Point, Run, RunSource, RunSummary, SourceAdapter, SourceInput,
-    summary::{build_series, mean, push_extract, truncate_text},
+    summary::{build_series, push_extract, truncate_text},
 };
 
 const SECONDS_TO_MILLIS: f64 = 1_000.0;
@@ -43,6 +43,13 @@ struct PrometheusData {
 struct PrometheusSeries {
     metric: BTreeMap<String, String>,
     values: Vec<(f64, String)>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct PointStats {
+    count: u64,
+    mean: f64,
+    max: Option<f64>,
 }
 
 /// Parses a recorded Prometheus `query_range` matrix response into normalized ingest output.
@@ -96,7 +103,7 @@ pub fn parse_prometheus(input: SourceInput<'_>) -> Result<IngestOutput, IngestEr
             ended_at = ended_at.max(point.t);
         }
 
-        let values = points.iter().map(|point| point.v).collect::<Vec<_>>();
+        let stats = point_stats(&points);
         let unit = unit_for_metric(&name);
         let labels = labels_for_metric(&result.metric);
         let extract_index = extracts.len() as u64;
@@ -123,9 +130,9 @@ pub fn parse_prometheus(input: SourceInput<'_>) -> Result<IngestOutput, IngestEr
             unit,
             labels,
             stats: MetricStats::Infra {
-                count: values.len() as u64,
-                mean: mean(&values).unwrap_or(0.0),
-                max: values.into_iter().reduce(f64::max),
+                count: stats.count,
+                mean: stats.mean,
+                max: stats.max,
             },
         });
         series.extend(build_series(metric_index, points));
@@ -155,6 +162,21 @@ pub fn parse_prometheus(input: SourceInput<'_>) -> Result<IngestOutput, IngestEr
         series,
         extracts,
     })
+}
+
+fn point_stats(points: &[Point]) -> PointStats {
+    let mut sum = 0.0;
+    let mut max = None;
+
+    for point in points {
+        sum += point.v;
+        max = Some(max.map_or(point.v, |value: f64| value.max(point.v)));
+    }
+
+    let count = points.len() as u64;
+    let mean = if count == 0 { 0.0 } else { sum / count as f64 };
+
+    PointStats { count, mean, max }
 }
 
 fn parse_values(values: &[(f64, String)]) -> Result<Vec<Point>, IngestError> {

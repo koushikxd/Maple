@@ -73,7 +73,7 @@ pub fn parse_k6(input: SourceInput<'_>) -> Result<IngestOutput, IngestError> {
     })?;
     let mut requests = Vec::new();
     let mut extracts = Vec::new();
-    let mut all_points = Vec::new();
+    let mut ended_at = 0_u64;
 
     for (line, raw) in text.lines().enumerate() {
         let trimmed = raw.trim();
@@ -88,7 +88,7 @@ pub fn parse_k6(input: SourceInput<'_>) -> Result<IngestOutput, IngestError> {
             K6RecordKind::Metric => push_metric_extract(&mut extracts, line + 1, &record),
             K6RecordKind::Point => {
                 let point = parse_point(&record, line + 1)?;
-                all_points.push(point.t);
+                ended_at = ended_at.max(point.t);
 
                 if record.metric == "http_req_duration" {
                     let failed = record.data.tags.as_ref().is_some_and(is_failed);
@@ -124,14 +124,31 @@ pub fn parse_k6(input: SourceInput<'_>) -> Result<IngestOutput, IngestError> {
                 source_kind: RunSource::K6,
                 detail: "missing start timestamp".to_owned(),
             })?;
-    let ended_at = all_points.iter().copied().max().unwrap_or(started_at);
     let duration_ms = ended_at.saturating_sub(started_at);
-    let latencies = requests
-        .iter()
-        .map(|point| point.latency)
-        .collect::<Vec<_>>();
     let request_count = requests.len() as u64;
-    let failed_count = requests.iter().filter(|point| point.failed).count() as u64;
+    let mut failed_count = 0_u64;
+    let mut latencies = Vec::with_capacity(requests.len());
+    let mut latency_points = Vec::with_capacity(requests.len());
+    let mut throughput_points = Vec::with_capacity(requests.len());
+    let mut error_points = Vec::with_capacity(requests.len());
+
+    for point in &requests {
+        if point.failed {
+            failed_count += 1;
+        }
+
+        latencies.push(point.latency);
+        latency_points.push(Point {
+            t: point.t,
+            v: point.latency,
+        });
+        throughput_points.push(Point { t: point.t, v: 1.0 });
+        error_points.push(Point {
+            t: point.t,
+            v: if point.failed { 1.0 } else { 0.0 },
+        });
+    }
+
     let error_rate = failed_count as f64 / request_count as f64;
     let p50 = percentile(&latencies, 50.0);
     let p95 = percentile(&latencies, 95.0);
@@ -139,24 +156,6 @@ pub fn parse_k6(input: SourceInput<'_>) -> Result<IngestOutput, IngestError> {
     let mean = mean(&latencies);
     let duration_seconds = f64::max(duration_ms as f64 / MILLISECONDS_PER_SECOND, 0.001);
     let throughput = request_count as f64 / duration_seconds;
-    let latency_points = requests
-        .iter()
-        .map(|point| Point {
-            t: point.t,
-            v: point.latency,
-        })
-        .collect::<Vec<_>>();
-    let throughput_points = requests
-        .iter()
-        .map(|point| Point { t: point.t, v: 1.0 })
-        .collect::<Vec<_>>();
-    let error_points = requests
-        .iter()
-        .map(|point| Point {
-            t: point.t,
-            v: if point.failed { 1.0 } else { 0.0 },
-        })
-        .collect::<Vec<_>>();
     let mut series = Vec::new();
     series.extend(build_series(LATENCY_METRIC_INDEX, latency_points));
     series.extend(build_series(THROUGHPUT_METRIC_INDEX, throughput_points));
