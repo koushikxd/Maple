@@ -95,7 +95,7 @@ const main = async () => {
     api,
     "packages/api/package.json",
     "validate:contracts",
-    "tsx ../../scripts/check-api-contracts.ts"
+    "tsx ../../scripts/contract-e2e.ts"
   );
   requireExport(api, "packages/api/package.json", "./api");
   requireExport(api, "packages/api/package.json", "./model");
