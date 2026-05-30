@@ -1,6 +1,6 @@
-import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
-import { requireProjectForAuth } from "../access/auth.access";
+import type { Doc, Id } from "@/_generated/dataModel";
+import type { MutationCtx } from "@/_generated/server";
+import { requireProjectForAuth } from "@/access/auth.access";
 import type {
   IngestExtract,
   IngestMetric,
@@ -8,8 +8,8 @@ import type {
   IngestSeries,
   PersistIngestArgs,
   PersistIngestResult,
-} from "../ingest";
-import { createArtifact, createExtract } from "../model/artifacts.model";
+} from "@/ingest";
+import { createArtifact, createExtract } from "@/model/artifacts.model";
 import {
   createErrorRateMetric,
   createInfraMetric,
@@ -17,7 +17,7 @@ import {
   createRun,
   createSeries,
   createThroughputMetric,
-} from "../model/runs.model";
+} from "@/model/runs.model";
 
 export const MAX_EXTRACT_TEXT = 2048;
 export const MAX_EXTRACTS = 8;

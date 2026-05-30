@@ -1,13 +1,13 @@
 import { type Infer, v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
+import type { Doc, Id } from "@/_generated/dataModel";
+import type { QueryCtx } from "@/_generated/server";
 import {
   artifactView,
   extractView,
   findingView,
   reportView,
   runView,
-} from "../access/view.access";
+} from "@/access/view.access";
 import {
   errorStats,
   evidence,
@@ -21,7 +21,7 @@ import {
   stepKind,
   stepStatus,
   throughputStats,
-} from "../tables/validators.table";
+} from "@/tables/validators.table";
 
 const MAX_RUNS = 20;
 const MAX_METRICS = 20;

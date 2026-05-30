@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
-import type { Doc, Id, TableNames } from "../_generated/dataModel";
-import { k6Quickpizza } from "../fixtures/ingest.fixture";
+import type { Doc, Id, TableNames } from "@/_generated/dataModel";
+import { k6Quickpizza } from "@/fixtures/ingest.fixture";
 import type {
   IngestOutput,
   PersistIngestArgs,
   PersistIngestResult,
-} from "../ingest";
-import { persist } from "../ingest";
+} from "@/ingest";
+import { persist } from "@/ingest";
 import {
   MAX_EXTRACT_TEXT,
   MAX_EXTRACTS,
   MAX_SERIES_POINTS,
-} from "../report/ingest.report";
+} from "@/report/ingest.report";
 
 type UserDoc = Doc<"users">;
 type ProjectDoc = Doc<"projects">;

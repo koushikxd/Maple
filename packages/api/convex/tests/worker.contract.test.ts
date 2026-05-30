@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { type IngestOutput, persist } from "@/ingest";
+import { assertIngestOutput } from "@/report/ingest.report";
 import {
   assertAnalysisContract,
   exportAnalysisFixture,
 } from "../../../../scripts/check-analysis-contract";
 import { readFixture } from "../../tests/support/fixture";
-import { type IngestOutput, persist } from "../ingest";
-import { assertIngestOutput } from "../report/ingest.report";
 
 type Fields = Record<
   string,

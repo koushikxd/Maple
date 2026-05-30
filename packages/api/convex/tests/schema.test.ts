@@ -2,7 +2,7 @@ import { api } from "@workspace/api/api";
 import type { Doc, Id, TableNames } from "@workspace/api/model";
 import type { ValidatorJSON } from "convex/values";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { tables } from "../tables/schema.table";
+import { tables } from "@/tables/schema.table";
 
 type Field = {
   fieldType: ValidatorJSON;

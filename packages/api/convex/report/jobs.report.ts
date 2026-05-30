@@ -1,12 +1,12 @@
-import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
-import { createFinding } from "../model/findings.model";
+import type { Doc, Id } from "@/_generated/dataModel";
+import type { MutationCtx } from "@/_generated/server";
+import { createFinding } from "@/model/findings.model";
 import {
   createReport,
   updateReportFailed,
   updateReportReady,
-} from "../model/reports.model";
-import { getRun } from "../model/runs.model";
+} from "@/model/reports.model";
+import { getRun } from "@/model/runs.model";
 import type {
   AnalysisFinding,
   AnalysisResult,
@@ -14,7 +14,7 @@ import type {
   FailReportArgs,
   ReportStartArgs,
   ReportStartResult,
-} from "../reports";
+} from "@/reports";
 
 export const MAX_REPORT_STEPS = 16;
 export const MAX_REPORT_FINDINGS = 12;

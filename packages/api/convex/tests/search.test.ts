@@ -1,9 +1,9 @@
 import { type FunctionReference, getFunctionName } from "convex/server";
 import { describe, expect, it } from "vitest";
-import type { Doc, Id, TableNames } from "../_generated/dataModel";
-import { ask } from "../assistant";
-import { require as requireProjectQuery } from "../projects";
-import { searchFunctionNames } from "../report/assistant.report";
+import type { Doc, Id, TableNames } from "@/_generated/dataModel";
+import { ask } from "@/assistant";
+import { require as requireProjectQuery } from "@/projects";
+import { searchFunctionNames } from "@/report/assistant.report";
 import {
   getReport,
   getRun,
@@ -16,7 +16,7 @@ import {
   readSteps,
   searchExtracts,
   searchMetrics,
-} from "../search";
+} from "@/search";
 
 type UserDoc = Doc<"users">;
 type ProjectDoc = Doc<"projects">;

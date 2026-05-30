@@ -1,14 +1,14 @@
 import { v } from "convex/values";
-import { query } from "./_generated/server";
-import { requireProject } from "./access/auth.access";
-import { runView } from "./access/view.access";
+import { query } from "@/_generated/server";
+import { requireProject } from "@/access/auth.access";
+import { runView } from "@/access/view.access";
 import {
   getMetric,
   getRun,
   listRecentRuns,
   listRunMetrics,
   listSeriesChunks,
-} from "./model/runs.model";
+} from "@/model/runs.model";
 import {
   errorStats,
   infraStats,
@@ -17,7 +17,7 @@ import {
   metricKind,
   point,
   throughputStats,
-} from "./tables/validators.table";
+} from "@/tables/validators.table";
 
 const metricView = v.union(
   v.object({

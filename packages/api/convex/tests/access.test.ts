@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Doc, Id, TableNames } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
-import { requireProject, requireUser } from "../access/auth.access";
-import { toConnectionView, toProjectView } from "../access/view.access";
-import { list as listConnections } from "../connections";
-import { create as createProject, list as listProjects } from "../projects";
-import { listRecent } from "../runs";
+import type { Doc, Id, TableNames } from "@/_generated/dataModel";
+import type { QueryCtx } from "@/_generated/server";
+import { requireProject, requireUser } from "@/access/auth.access";
+import { toConnectionView, toProjectView } from "@/access/view.access";
+import { list as listConnections } from "@/connections";
+import { create as createProject, list as listProjects } from "@/projects";
+import { listRecent } from "@/runs";
 
 type UserDoc = Doc<"users">;
 type ProjectDoc = Doc<"projects">;

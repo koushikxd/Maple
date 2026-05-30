@@ -1,6 +1,6 @@
 import { v } from "convex/values";
-import { internalQuery, mutation, query } from "./_generated/server";
-import { requireProject, requireUser } from "./access/auth.access";
+import { internalQuery, mutation, query } from "@/_generated/server";
+import { requireProject, requireUser } from "@/access/auth.access";
 import {
   connectionView,
   findingView,
@@ -9,16 +9,16 @@ import {
   runView,
   toConnectionView,
   toProjectView,
-} from "./access/view.access";
-import { listConnections } from "./model/connections.model";
-import { listOpenFindings } from "./model/findings.model";
+} from "@/access/view.access";
+import { listConnections } from "@/model/connections.model";
+import { listOpenFindings } from "@/model/findings.model";
 import {
   archiveProject,
   createProject,
   listProjects,
-} from "./model/projects.model";
-import { listReports } from "./model/reports.model";
-import { listRecentRuns } from "./model/runs.model";
+} from "@/model/projects.model";
+import { listReports } from "@/model/reports.model";
+import { listRecentRuns } from "@/model/runs.model";
 
 const overviewView = v.object({
   project: projectView,

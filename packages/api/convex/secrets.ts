@@ -1,5 +1,5 @@
-import { internalQuery } from "./_generated/server";
-import { getSecret } from "./model/secrets.model";
+import { internalQuery } from "@/_generated/server";
+import { getSecret } from "@/model/secrets.model";
 
 export const get = internalQuery({
   args: {},

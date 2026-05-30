@@ -1,7 +1,7 @@
 import { v } from "convex/values";
-import { internalMutation, query } from "./_generated/server";
-import { requireProject } from "./access/auth.access";
-import { appendJobStep } from "./report/jobs.report";
+import { internalMutation, query } from "@/_generated/server";
+import { requireProject } from "@/access/auth.access";
+import { appendJobStep } from "@/report/jobs.report";
 import {
   error,
   evidence,
@@ -11,7 +11,7 @@ import {
   stepAgent,
   stepKind,
   stepStatus,
-} from "./tables/validators.table";
+} from "@/tables/validators.table";
 
 const jobView = v.object({
   _id: v.id("jobs"),

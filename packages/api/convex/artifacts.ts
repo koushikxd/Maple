@@ -1,8 +1,8 @@
 import { v } from "convex/values";
-import { query } from "./_generated/server";
-import { requireProject } from "./access/auth.access";
-import { artifactView } from "./access/view.access";
-import { getArtifact, listArtifacts } from "./model/artifacts.model";
+import { query } from "@/_generated/server";
+import { requireProject } from "@/access/auth.access";
+import { artifactView } from "@/access/view.access";
+import { getArtifact, listArtifacts } from "@/model/artifacts.model";
 
 const detailView = v.object({
   artifact: artifactView,

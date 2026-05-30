@@ -1,14 +1,14 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
-import { requireProject } from "./access/auth.access";
-import { findingView } from "./access/view.access";
+import { mutation, query } from "@/_generated/server";
+import { requireProject } from "@/access/auth.access";
+import { findingView } from "@/access/view.access";
 import {
   getFinding,
   listFindingsByStatus,
   listOpenFindings,
   updateFindingStatus,
-} from "./model/findings.model";
-import { findingStatus } from "./tables/validators.table";
+} from "@/model/findings.model";
+import { findingStatus } from "@/tables/validators.table";
 
 export const listOpen = query({
   args: {
