@@ -1,5 +1,5 @@
-import type { Id } from "../_generated/dataModel";
-import type { AnalysisResult } from "../reports";
+import type { Id } from "@/_generated/dataModel";
+import type { AnalysisResult } from "@/reports";
 
 export const latencyRegressionReport = {
   verdict: "failed",

@@ -1,9 +1,9 @@
 import { makeFunctionReference } from "convex/server";
 import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
-import { action } from "./_generated/server";
-import { assistantView } from "./access/view.access";
-import { askAssistant } from "./report/assistant.report";
+import type { Id } from "@/_generated/dataModel";
+import { action } from "@/_generated/server";
+import { assistantView } from "@/access/view.access";
+import { askAssistant } from "@/report/assistant.report";
 
 type RequireProjectArgs = {
   projectId: Id<"projects">;

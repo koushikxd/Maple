@@ -1,7 +1,7 @@
 import { type Infer, v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
-import { internalMutation } from "./_generated/server";
-import { persistIngest } from "./report/ingest.report";
+import type { Id } from "@/_generated/dataModel";
+import { internalMutation } from "@/_generated/server";
+import { persistIngest } from "@/report/ingest.report";
 import {
   artifactKind,
   error,
@@ -14,7 +14,7 @@ import {
   runSource,
   runSummary,
   throughputStats,
-} from "./tables/validators.table";
+} from "@/tables/validators.table";
 
 const runInput = v.object({
   source: runSource,

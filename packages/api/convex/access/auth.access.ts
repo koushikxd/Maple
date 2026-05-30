@@ -1,5 +1,5 @@
-import type { Doc, Id } from "../_generated/dataModel";
-import type { DatabaseReader, QueryCtx } from "../_generated/server";
+import type { Doc, Id } from "@/_generated/dataModel";
+import type { DatabaseReader, QueryCtx } from "@/_generated/server";
 
 export type AccessCtx = {
   auth: QueryCtx["auth"];

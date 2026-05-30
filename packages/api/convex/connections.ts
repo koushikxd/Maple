@@ -1,15 +1,15 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
-import { requireProject } from "./access/auth.access";
-import { connectionView, toConnectionView } from "./access/view.access";
+import { mutation, query } from "@/_generated/server";
+import { requireProject } from "@/access/auth.access";
+import { connectionView, toConnectionView } from "@/access/view.access";
 import {
   createConnection,
   disableConnection,
   getConnection,
   listConnections,
   updateConnection,
-} from "./model/connections.model";
-import { connectionConfig, connectionKind } from "./tables/validators.table";
+} from "@/model/connections.model";
+import { connectionConfig, connectionKind } from "@/tables/validators.table";
 
 const writeArgs = {
   kind: connectionKind,

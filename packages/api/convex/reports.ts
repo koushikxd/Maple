@@ -1,19 +1,19 @@
 import { makeFunctionReference } from "convex/server";
 import { type Infer, v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
-import { action, internalMutation, mutation, query } from "./_generated/server";
-import { requireProject } from "./access/auth.access";
-import { findingView, reportView } from "./access/view.access";
+import type { Id } from "@/_generated/dataModel";
+import { action, internalMutation, mutation, query } from "@/_generated/server";
+import { requireProject } from "@/access/auth.access";
+import { findingView, reportView } from "@/access/view.access";
 import {
   getReport,
   listReportFindings,
   listReports,
-} from "./model/reports.model";
+} from "@/model/reports.model";
 import {
   completeReportJob,
   failReportJob,
   startReportJob,
-} from "./report/jobs.report";
+} from "@/report/jobs.report";
 import {
   error,
   evidence,
@@ -24,7 +24,7 @@ import {
   stepKind,
   stepStatus,
   verdict,
-} from "./tables/validators.table";
+} from "@/tables/validators.table";
 
 const reportStartArgs = v.object({
   projectId: v.id("projects"),

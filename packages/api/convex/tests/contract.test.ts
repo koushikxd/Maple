@@ -1,10 +1,10 @@
 import type { ValidatorJSON } from "convex/values";
 import { describe, expect, it } from "vitest";
+import { latencyRegressionReport } from "@/fixtures/report.fixture";
+import { type IngestOutput, persist } from "@/ingest";
+import { assertIngestOutput } from "@/report/ingest.report";
+import { complete } from "@/reports";
 import { readFixture } from "../../tests/support/fixture";
-import { latencyRegressionReport } from "../fixtures/report.fixture";
-import { type IngestOutput, persist } from "../ingest";
-import { assertIngestOutput } from "../report/ingest.report";
-import { complete } from "../reports";
 
 type Field = {
   fieldType: ValidatorJSON;

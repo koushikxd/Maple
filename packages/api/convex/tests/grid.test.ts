@@ -1,26 +1,26 @@
 import { describe, expect, it } from "vitest";
-import type { Doc, Id, TableNames } from "../_generated/dataModel";
-import { get as getArtifact, list as listArtifacts } from "../artifacts";
+import type { Doc, Id, TableNames } from "@/_generated/dataModel";
+import { get as getArtifact, list as listArtifacts } from "@/artifacts";
 import {
   create as createConnection,
   disable as disableConnection,
   get as getConnection,
   list as listConnections,
   update as updateConnection,
-} from "../connections";
+} from "@/connections";
 import {
   get as getFinding,
   list as listFindings,
   updateStatus,
-} from "../findings";
-import { trace } from "../jobs";
+} from "@/findings";
+import { trace } from "@/jobs";
 import {
   archive as archiveProject,
   get as getProject,
   overview,
-} from "../projects";
-import { get as getReport, status as getReportStatus } from "../reports";
-import { get as getRun, listSeries } from "../runs";
+} from "@/projects";
+import { get as getReport, status as getReportStatus } from "@/reports";
+import { get as getRun, listSeries } from "@/runs";
 
 type UserDoc = Doc<"users">;
 type ProjectDoc = Doc<"projects">;

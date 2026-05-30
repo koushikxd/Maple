@@ -5,6 +5,7 @@
     "declarationMap": true,
     "esModuleInterop": true,
     "paths": {
+      "@/*": ["./convex/*"],
       "*": ["./*"]
     },
     "strictNullChecks": true

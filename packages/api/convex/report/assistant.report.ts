@@ -1,7 +1,7 @@
 import { getFunctionName, makeFunctionReference } from "convex/server";
 import type { Infer } from "convex/values";
-import type { Id } from "../_generated/dataModel";
-import type { ActionCtx } from "../_generated/server";
+import type { Id } from "@/_generated/dataModel";
+import type { ActionCtx } from "@/_generated/server";
 import type {
   prometheusResultView,
   searchExtractView,
@@ -9,8 +9,8 @@ import type {
   searchMetricView,
   searchReportView,
   searchRunView,
-} from "../model/search.model";
-import type { evidence } from "../tables/validators.table";
+} from "@/model/search.model";
+import type { evidence } from "@/tables/validators.table";
 
 type AskArgs = {
   projectId: Id<"projects">;

@@ -1,6 +1,6 @@
 import { v } from "convex/values";
-import { query } from "./_generated/server";
-import { requireProject } from "./access/auth.access";
+import { query } from "@/_generated/server";
+import { requireProject } from "@/access/auth.access";
 import {
   getReport as getReportResult,
   getRun as getRunResult,
@@ -26,7 +26,7 @@ import {
   searchRunView,
   searchSeriesView,
   searchStepsView,
-} from "./model/search.model";
+} from "@/model/search.model";
 
 export const listRuns = query({
   args: {

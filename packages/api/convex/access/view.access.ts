@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import type { Doc } from "../_generated/dataModel";
+import type { Doc } from "@/_generated/dataModel";
 import {
   artifactKind,
   artifactStatus,
@@ -19,7 +19,7 @@ import {
   runSummary,
   severity,
   verdict,
-} from "../tables/validators.table";
+} from "@/tables/validators.table";
 
 export const projectView = v.object({
   _id: v.id("projects"),
