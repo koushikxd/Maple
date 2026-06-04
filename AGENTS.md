@@ -150,10 +150,10 @@ These rules are load-bearing. Follow them before local preference, generated def
 ## Ownership
 
 - `crates/analysis`, `crates/ingest`, `crates/worker`, first Convex schema/API seams, and base package wiring are Bharath-owned.
-- `apps/web`, Better Auth screens, dashboard, upload flow, report/finding surfaces, assistant UI, and shadcn/Recharts composition are Kaushik-owned.
+- `apps/web`, Better Auth screens, dashboard, upload flow, report/finding surfaces, assistant UI, and shadcn/Recharts composition are Koushik-owned.
 - Fixtures, presentational support components, QA notes, docs, and small typed API consumers are Nandu-owned.
 - Generated Convex files are API-owner territory. Do not create formatting churn there unless the task owns generation.
-- Any task touching secrets, schema, or report verdicts needs Bharath review before merge. Any user-facing flow change needs Kaushik review before merge.
+- Any task touching secrets, schema, or report verdicts needs Bharath review before merge. Any user-facing flow change needs Koushik review before merge.
 
 ## Agent Workflow
 
