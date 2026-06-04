@@ -1,6 +1,6 @@
 //! Public analysis request and response shapes.
 
-use cruize_ingest::{Metric, RunSource, Series};
+use maple_ingest::{Metric, RunSource, Series};
 use serde::{Deserialize, Serialize};
 
 /// Input required to compare one candidate run against known baselines.

@@ -1,6 +1,6 @@
 //! Change-point detection contracts.
 
-use cruize_ingest::Point;
+use maple_ingest::Point;
 
 use crate::{error::AnalysisError, schema::ChangePoint};
 
@@ -67,7 +67,7 @@ fn relative_change(candidate: f64, baseline: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use cruize_ingest::Point;
+    use maple_ingest::Point;
 
     use super::detect;
 

@@ -3,8 +3,8 @@ use axum::{
     extract::DefaultBodyLimit,
     routing::{get, post},
 };
-use cruize_analysis::{AnalysisOutput, AnalysisRequest, analyze as analyze_run};
-use cruize_ingest::{
+use maple_analysis::{AnalysisOutput, AnalysisRequest, analyze as analyze_run};
+use maple_ingest::{
     GatlingAdapter, IngestOutput, JmeterAdapter, K6Adapter, OtlpAdapter, PrometheusAdapter,
     RunSource, SourceAdapter, SourceInput,
 };

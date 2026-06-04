@@ -1,11 +1,11 @@
 [package]
-name = "cruize-worker"
+name = "maple-worker"
 edition.workspace = true
 license.workspace = true
 version.workspace = true
 
 [[bin]]
-name = "cruize-worker"
+name = "maple-worker"
 path = "src/main.rs"
 
 [lib]
@@ -16,8 +16,8 @@ workspace = true
 
 [dependencies]
 axum.workspace = true
-cruize-analysis = { path = "../analysis" }
-cruize-ingest = { path = "../ingest" }
+maple-analysis = { path = "../analysis" }
+maple-ingest = { path = "../ingest" }
 reqwest = { version = "0.13.4", default-features = false, features = ["rustls"] }
 serde.workspace = true
 tokio.workspace = true

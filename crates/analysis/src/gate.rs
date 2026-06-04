@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use cruize_ingest::{Labels, Metric, MetricKind, MetricStats, Point};
+use maple_ingest::{Labels, Metric, MetricKind, MetricStats, Point};
 
 use crate::{
     change, correlation,
@@ -525,7 +525,7 @@ fn endpoint(labels: &Labels) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use cruize_ingest::{
+    use maple_ingest::{
         K6Adapter, Labels, Metric, MetricKind, MetricStats, Point, PrometheusAdapter, RunSource,
         Series, SourceAdapter, SourceInput,
     };

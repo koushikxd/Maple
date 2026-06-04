@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use cruize_ingest::{
+use maple_ingest::{
     ExtractKind, GatlingAdapter, IngestError, JmeterAdapter, K6Adapter, MetricKind, MetricStats,
     OtlpAdapter, PrometheusAdapter, RunSource, SourceAdapter, SourceInput,
 };

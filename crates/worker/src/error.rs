@@ -3,8 +3,8 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use cruize_analysis::AnalysisError;
-use cruize_ingest::IngestError;
+use maple_analysis::AnalysisError;
+use maple_ingest::IngestError;
 use serde::Serialize;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]

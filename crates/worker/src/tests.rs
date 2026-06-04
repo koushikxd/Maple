@@ -3,8 +3,8 @@ use axum::{
     http::{Request, StatusCode, header::CONTENT_TYPE},
     response::Response,
 };
-use cruize_analysis::AnalysisRequest;
-use cruize_ingest::{Labels, Metric, MetricKind, MetricStats, Point, RunSource, Series};
+use maple_analysis::AnalysisRequest;
+use maple_ingest::{Labels, Metric, MetricKind, MetricStats, Point, RunSource, Series};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -218,7 +218,7 @@ async fn json_body(response: Response) -> Result<Value, Box<dyn std::error::Erro
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-fn baselines() -> Vec<cruize_analysis::NormalizedRun> {
+fn baselines() -> Vec<maple_analysis::NormalizedRun> {
     vec![
         run(
             "baseline_1",
@@ -250,8 +250,8 @@ fn run(
     latencies: &[f64],
     throughput: f64,
     error_rate: f64,
-) -> cruize_analysis::NormalizedRun {
-    cruize_analysis::NormalizedRun {
+) -> maple_analysis::NormalizedRun {
+    maple_analysis::NormalizedRun {
         run_id: run_id.to_owned(),
         source: RunSource::K6,
         started_at,
@@ -325,7 +325,7 @@ fn mean(values: &[f64]) -> Option<f64> {
 }
 
 fn percentile(values: &[f64], percentile: f64) -> Option<f64> {
-    cruize_analysis::percentile(values, percentile)
+    maple_analysis::percentile(values, percentile)
         .ok()
         .map(|statistic| statistic.value)
 }

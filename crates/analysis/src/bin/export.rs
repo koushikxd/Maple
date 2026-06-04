@@ -2,8 +2,8 @@
 
 use std::process::ExitCode;
 
-use cruize_analysis::{AnalysisRequest, NormalizedRun, analyze};
-use cruize_ingest::{Labels, Metric, MetricKind, MetricStats, Point, RunSource, Series};
+use maple_analysis::{AnalysisRequest, NormalizedRun, analyze};
+use maple_ingest::{Labels, Metric, MetricKind, MetricStats, Point, RunSource, Series};
 
 const BASE_TIME: u64 = 1_779_876_000_000;
 
@@ -198,7 +198,7 @@ fn mean(values: &[f64]) -> Option<f64> {
 }
 
 fn percentile(values: &[f64], percentile: f64) -> Option<f64> {
-    cruize_analysis::percentile(values, percentile)
+    maple_analysis::percentile(values, percentile)
         .ok()
         .map(|statistic| statistic.value)
 }
