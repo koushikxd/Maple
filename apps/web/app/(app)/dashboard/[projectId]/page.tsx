@@ -1,4 +1,5 @@
 import { Overview } from "@/components/dashboard/overview";
+import { UploadCard } from "@/components/upload/card";
 
 const Page = () => (
   <section className="grid w-full gap-6">
@@ -11,6 +12,7 @@ const Page = () => (
       </p>
     </header>
     <Overview />
+    <UploadCard />
   </section>
 );
 
