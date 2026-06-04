@@ -1,14 +1,14 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Page } from "./page";
+import Page from "./page";
 
 describe("Page", () => {
-  it("renders the scaffold landing content", () => {
+  it("renders the upload landing content", () => {
     render(<Page />);
 
     expect(
-      screen.getByRole("heading", { name: "Project ready!" })
+      screen.getByRole("heading", { name: "Upload File" })
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Button" })).toBeInTheDocument();
+    expect(screen.getByText("Choose file")).toBeInTheDocument();
   });
 });

@@ -103,3 +103,32 @@ Convex deployment and storage URL topology.
 
 API smoke and integration currently target the same grid test file, and web smoke and integration
 currently target the same scaffold page test. Broaden these targets as product flows land.
+
+## Demo path (Slice 1)
+
+Manual smoke pass for the home upload + dashboard:
+
+- **Shell** — sidebar visible, collapsed by default on `/`, expanded on `/dashboard`. Press `b` to
+  toggle. Resize to 375 px width — sidebar collapses to a sheet. Press `d` to flip light/dark.
+- **Home** (`/`) — upload card renders with drop zone, hint, status row, dashboard CTA.
+  - Drop a `.txt` file: red status row, sonner error toast, and `File rejected` message.
+  - Drop an oversized `.json` (> 25 MB): same rejection path, message names the cap.
+  - Drop a valid `.json` / `.jtl` / `.log`: status progresses to `Uploading`, then settles on
+    `Failed` with the inline placeholder alert. This is expected until the UI calls
+    `ingest.generateUploadUrl` and `ingest.upload`.
+- **Dashboard** (`/dashboard`) — `Demo view` banner above three card placeholders that render the
+  empty states from `components/empty/*`. Authenticated project data lands with Better Auth screens.
+- **Breadcrumb** reflects the active route. **User menu** offers theme toggle and a disabled
+  sign-out placeholder until Better Auth screens land.
+
+## Slice 2 — Chat
+
+Manual smoke pass for `/chat`:
+
+- Sidebar shows **Chat** entry with `MessageSquare` icon under Workspace.
+- Greeting renders "How can I help you today?"
+- Empty textarea: send button disabled. Typing enables it. `Enter` submits, `Shift+Enter` newlines.
+- After send: submitted message appears below the input.
+- `+` button opens file picker. Selected images render previews, other files render file cards. No network
+  upload happens until the chat backend lands.
+- Theme toggle (`d`) flips bubbles + container via shadcn tokens. 375 px width fits cleanly.
