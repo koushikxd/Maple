@@ -140,7 +140,7 @@ type ArtifactServer = {
 
 const exec = promisify(execFile);
 const ROOT = new URL("..", import.meta.url).pathname;
-const MAX_ARTIFACT_BYTES = 25 * 1024 * 1024;
+const MAX_ARTIFACT_BYTES = 250 * 1024 * 1024;
 const SECRET_STRINGS = [
   "signed_url",
   "token=abc123",
