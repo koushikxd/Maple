@@ -1,4 +1,4 @@
-# Cruize
+# Maple
 
 AI-driven performance analysis and regression detection for existing test and observability data.
 

@@ -24,7 +24,7 @@ const sidebarBanner = (
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <DocsLayout
-      containerProps={{ className: "cruize-docs-shell" }}
+      containerProps={{ className: "maple-docs-shell" }}
       sidebar={{
         banner: sidebarBanner,
         defaultOpenLevel: 1,

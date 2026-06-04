@@ -271,7 +271,7 @@ query Prometheus
 -> authorize project and active Prometheus connection
 -> load encrypted stored secret
 -> decrypt inside a Node action
--> require exact hostname match in CRUIZE_PROMETHEUS_ALLOWED_HOSTS
+-> require exact hostname match in MAPLE_PROMETHEUS_ALLOWED_HOSTS
 -> fetch bounded query_range window
 -> return connection evidence or safe failure
 ```
@@ -283,7 +283,7 @@ basic, and header method changes do not leave stale union fields behind.
 
 ### `monitors`
 
-Deferred until Cruize can see fresh data from a pull-capable source or CI-pushed artifacts. A monitor
+Deferred until Maple can see fresh data from a pull-capable source or CI-pushed artifacts. A monitor
 does not create performance data by itself.
 
 ### `chunks`

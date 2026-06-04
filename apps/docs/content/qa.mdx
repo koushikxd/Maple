@@ -1,6 +1,6 @@
 ---
 title: QA and verification
-description: Current checks and required gates for Cruize.
+description: Current checks and required gates for Maple.
 icon: CircleCheckBig
 ---
 
@@ -89,7 +89,7 @@ pnpm --filter @workspace/api exec tsx ../../scripts/upload-ingest-e2e.ts
 ```
 
 The live Convex storage smoke is opt-in. It needs `CONVEX_URL`, `CONVEX_ADMIN_KEY`, and a
-deployment-visible `CRUIZE_WORKER_URL`:
+deployment-visible `MAPLE_WORKER_URL`:
 
 ```bash
 pnpm --filter @workspace/api exec tsx ../../scripts/upload-ingest-live.ts
