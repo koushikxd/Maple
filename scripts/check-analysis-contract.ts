@@ -80,7 +80,7 @@ export const exportAnalysisFixture = async () => {
       "--manifest-path",
       "crates/Cargo.toml",
       "-p",
-      "cruize-analysis",
+      "maple-analysis",
       "--bin",
       "export",
     ],

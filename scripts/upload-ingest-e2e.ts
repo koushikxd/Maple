@@ -391,7 +391,7 @@ const startWorker = async () => {
       "--manifest-path",
       "crates/Cargo.toml",
       "-p",
-      "cruize-worker",
+      "maple-worker",
     ],
     { cwd: ROOT }
   );
@@ -404,13 +404,13 @@ const startWorker = async () => {
       "--manifest-path",
       "crates/Cargo.toml",
       "-p",
-      "cruize-worker",
+      "maple-worker",
     ],
     {
       cwd: ROOT,
       env: {
         ...process.env,
-        CRUIZE_WORKER_ADDR: addr,
+        MAPLE_WORKER_ADDR: addr,
       },
       stdio: "ignore",
     }
@@ -509,17 +509,17 @@ const assertSafeStore = (store: DbDoc[]) => {
 };
 
 const setWorkerUrl = async <T>(url: string, run: () => Promise<T>) => {
-  const previous = process.env.CRUIZE_WORKER_URL;
+  const previous = process.env.MAPLE_WORKER_URL;
 
-  process.env.CRUIZE_WORKER_URL = url;
+  process.env.MAPLE_WORKER_URL = url;
 
   try {
     return await run();
   } finally {
     if (previous === undefined) {
-      delete process.env.CRUIZE_WORKER_URL;
+      delete process.env.MAPLE_WORKER_URL;
     } else {
-      process.env.CRUIZE_WORKER_URL = previous;
+      process.env.MAPLE_WORKER_URL = previous;
     }
   }
 };

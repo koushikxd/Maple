@@ -75,7 +75,7 @@ const main = async () => {
       "--manifest-path",
       "crates/Cargo.toml",
       "-p",
-      "cruize-worker",
+      "maple-worker",
     ],
     { cwd: ROOT }
   );
@@ -88,13 +88,13 @@ const main = async () => {
       "--manifest-path",
       "crates/Cargo.toml",
       "-p",
-      "cruize-worker",
+      "maple-worker",
     ],
     {
       cwd: ROOT,
       env: {
         ...process.env,
-        CRUIZE_WORKER_ADDR: ADDR,
+        MAPLE_WORKER_ADDR: ADDR,
       },
       stdio: "ignore",
     }
@@ -117,7 +117,7 @@ const main = async () => {
             "--manifest-path",
             "crates/Cargo.toml",
             "-p",
-            "cruize-analysis",
+            "maple-analysis",
             "--bin",
             "export",
           ],

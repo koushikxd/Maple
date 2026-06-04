@@ -34,7 +34,7 @@ const exportFixture = async (item: (typeof EXPORTS)[number]) => {
       "--manifest-path",
       "crates/Cargo.toml",
       "-p",
-      "cruize-ingest",
+      "maple-ingest",
       "--bin",
       "export",
       "--",

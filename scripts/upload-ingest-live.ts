@@ -24,7 +24,7 @@ const ROOT = new URL("..", import.meta.url).pathname;
 const REQUIRED_ENV = [
   "CONVEX_URL",
   "CONVEX_ADMIN_KEY",
-  "CRUIZE_WORKER_URL",
+  "MAPLE_WORKER_URL",
 ] as const;
 const adapterCreate = makeFunctionReference("adapter:create");
 
