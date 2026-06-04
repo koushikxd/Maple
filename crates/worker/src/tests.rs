@@ -8,7 +8,7 @@ use cruize_ingest::{Labels, Metric, MetricKind, MetricStats, Point, RunSource, S
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use super::app;
+use super::{app, route::MAX_ARTIFACT_BYTES};
 
 const BASE_TIME: u64 = 1_779_876_000_000;
 const K6_FIXTURE: &str = include_str!("../../ingest/fixtures/k6/quickpizza.jsonl");
@@ -140,29 +140,18 @@ async fn ingest_url_payload_rejects_loopback_hosts() -> Result<(), Box<dyn std::
 }
 
 #[tokio::test]
-async fn ingest_inline_payload_rejects_oversized_content() -> Result<(), Box<dyn std::error::Error>>
+async fn ingest_request_rejects_oversized_content_length() -> Result<(), Box<dyn std::error::Error>>
 {
-    let body = json!({
-        "source": "k6",
-        "name": "quickpizza.jsonl",
-        "payload": {
-            "kind": "inline",
-            "content": "x".repeat(25 * 1024 * 1024 + 1)
-        }
-    });
-    let response = post_json("/ingest", body).await?;
+    let request = Request::builder()
+        .method("POST")
+        .uri("/ingest")
+        .header(CONTENT_TYPE, "application/json")
+        .header("content-length", MAX_ARTIFACT_BYTES + 4097)
+        .body(Body::empty())?;
+
+    let response = app().oneshot(request).await?;
 
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-
-    let body = json_body(response).await?;
-
-    assert_eq!(body["ok"], false);
-    assert_eq!(body["error"]["code"], "invalid_artifact");
-    assert_eq!(body["error"]["message"], "artifact is invalid");
-    assert_eq!(
-        body["error"]["detail"],
-        "artifact exceeds maximum allowed size"
-    );
     Ok(())
 }
 

@@ -19,7 +19,7 @@ use std::{
 };
 
 const FETCH_TIMEOUT_SECONDS: u64 = 30;
-const MAX_ARTIFACT_BYTES: u64 = 25 * 1024 * 1024;
+pub(crate) const MAX_ARTIFACT_BYTES: u64 = 250 * 1024 * 1024;
 const MAX_REQUEST_BYTES: usize = 2 * MAX_ARTIFACT_BYTES as usize + 4096;
 const DEFAULT_HTTP_PORT: u16 = 80;
 const DEFAULT_HTTPS_PORT: u16 = 443;
