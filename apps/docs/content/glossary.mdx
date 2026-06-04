@@ -1,6 +1,7 @@
 ---
 title: Glossary
 description: Product language for Cruize domain discussions.
+icon: BookOpen
 ---
 
 Cruize explains performance regressions from trusted performance evidence. This glossary fixes the
@@ -8,22 +9,22 @@ product language used in docs and implementation discussions.
 
 ## Language
 
-**Semantic Retrieval**:
+**Semantic retrieval**:
 An optional way to find fuzzy matches over trusted artifact extracts. It helps locate relevant
 evidence but does not create truth or generate answers.
 _Avoid_: RAG answerer, vector answerer, semantic truth
 
-**Artifact Extract**:
+**Artifact extract**:
 A bounded, citation-safe fragment derived from an artifact. It is the text unit Cruize can search,
 read, cite, and later use for Semantic Retrieval.
 _Avoid_: raw chunk, document blob, vector source
 
-**Evidence Reference**:
+**Evidence reference**:
 A typed pointer to trusted Cruize evidence, with source focus and retrieval provenance. It is the only
 object the assistant may use as factual grounding.
 _Avoid_: raw snippet, model citation, generated source
 
-## Flagged Ambiguities
+## Flagged ambiguities
 
 **RAG**:
 Use this only as external shorthand for retrieval-augmented generation patterns. Inside Cruize, say

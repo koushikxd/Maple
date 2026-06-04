@@ -2,12 +2,13 @@
   "title": "Cruize",
   "pages": [
     "index",
+    "context",
     "architecture",
     "database",
     "backend-gaps",
+    "qa",
     "roster",
     "strategy",
-    "qa",
     "glossary",
     "semantic-retrieval"
   ]

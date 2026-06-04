@@ -1,3 +1,4 @@
+import { Banner } from "fumadocs-ui/components/banner";
 import { RootProvider } from "fumadocs-ui/provider/next";
 import { Inter } from "next/font/google";
 import type { ReactNode } from "react";
@@ -15,6 +16,13 @@ export default function Layout({ children }: { children: ReactNode }) {
         <RootProvider
           search={{ enabled: true, hotKey: [{ display: "K", key: "k" }] }}
         >
+          <Banner
+            className="border-fd-border border-b bg-fd-secondary/90 text-fd-secondary-foreground"
+            id="ps1-boundary"
+            variant="normal"
+          >
+            PS-1 only: uploaded evidence, deterministic analysis, cited reports.
+          </Banner>
           {children}
         </RootProvider>
       </body>

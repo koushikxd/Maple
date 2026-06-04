@@ -1,58 +1,54 @@
 ---
-title: Backend Gaps
-description: Verified backend completion status, gaps, and priority work for the PS-1 vertical slice.
+title: Backend gaps
+description: Verified implementation gaps between the intended PS-1 design and current backend code.
+icon: TriangleAlert
 ---
 
-> [!NOTE]
-> This document is backend-only. It tracks the gap between the intended PS-1 backend in
-> `architecture.mdx` and `database.mdx` and the verified implementation under `packages/api` and
-> `crates`.
+This page is an implementation audit. `/docs/architecture` and `/docs/database` remain the intended
+PS-1 design.
 
-## Audit Summary
+Verified against code on 2026-05-28.
+
+## Summary
 
 | Field | Value |
 | --- | --- |
-| Last audited | 2026-05-28 |
-| Estimated backend completion | **60-65%** |
 | Target slice | Uploaded k6 artifact to deterministic cited report |
-| Primary blocker | Convex does not yet call the Rust worker for ingest or analysis |
-| Non-blocking breadth | JMeter, Gatling, OTLP, live Prometheus, monitors, semantic chunks |
+| Backend status | Partially implemented |
+| Primary blocker | Convex does not call the Rust worker for ingest or analysis |
+| Keep deferred | JMeter, Gatling, OTLP, live Prometheus fetches, monitors, semantic chunks |
 
-## Verified Backend State
-
-### Implemented
+## Implemented
 
 | Area | Verified state |
 | --- | --- |
-| Analysis | `crates/analysis` computes deterministic regression, effect size, stale-baseline checks, sample-size checks, change-point output, and correlation evidence. |
+| Analysis | `crates/analysis` computes deterministic verdicts, confidence, findings, change points, correlations, and guard thresholds. |
 | Worker shell | `crates/worker` exposes `/health`, `/ingest`, and `/analyze`. |
-| Ingest parsing | k6 and recorded Prometheus parsing are implemented and tested. |
-| Unsupported adapters | JMeter, Gatling, and OTLP adapters exist as explicit stubs returning `NotImplemented`. |
-| Convex schema | First-slice tables exist: `users`, `projects`, `connections`, `secrets`, `artifacts`, `extracts`, `runs`, `metrics`, `series`, `jobs`, `reports`, `findings`, and `steps`. |
-| Ingest persistence | Convex can persist a validated worker-shaped ingest result into artifact, run, metric, series, and extract rows. |
-| Report persistence | Convex has helpers for report, finding, job, and step state. |
-| Search tools | Stored-evidence reads are bounded and cover runs, metrics, series, reports, findings, extracts, artifacts, steps, and unsupported Prometheus queries. |
+| k6 ingest | `crates/ingest` parses k6 JSONL into run, metric, series, and extract output. |
+| Prometheus ingest | `crates/ingest` parses recorded Prometheus `query_range` matrix JSON into infra metrics. |
+| Unsupported adapters | JMeter, Gatling, and OTLP adapters exist and return `NotImplemented`. |
+| Convex schema | First-slice tables and indexes exist for users, projects, connections, secrets, artifacts, extracts, runs, metrics, series, jobs, reports, findings, and steps. |
+| Ingest persistence | `internal.ingest.persist` validates worker-shaped output and writes artifact, run, metric, series, and extract rows. |
+| Report persistence | report start, completion, failure, finding, job, and step helpers exist. |
+| Search tools | Stored-evidence reads are bounded across runs, metrics, series, reports, findings, extracts, artifacts, and steps. |
+| Assistant | `assistant.ask` is stateless and deterministic over stored evidence. |
 
-### Not Implemented
+## Not wired yet
 
 | Gap | Evidence |
 | --- | --- |
-| Convex-to-worker client | No `packages/api` client calls worker `/ingest` or `/analyze`. |
-| Uploaded artifact ingest action | No public or internal Convex action accepts a storage id, reads or signs the artifact, calls worker `/ingest`, then persists the result. |
-| Worker `FileUrl` ingest | The worker schema accepts `FileUrl`, but the route returns `source_unreachable`. |
-| Completed report generation | `reports.generate` starts queued report/job state, but does not call analysis or complete reports. |
-| Analysis request mapping | No code maps stored runs, metrics, and series into the Rust `AnalysisRequest`. |
-| Analysis output mapping | No code maps worker `AnalysisOutput` into Convex report, findings, evidence, and trace steps. |
-| Better Auth user sync | Convex access expects `users.by_authId`, but no verified backend sync path creates that local user row on first sign-in. |
-| Callable secrets | `secrets.get` is a placeholder and no encryption/decryption path is wired for provider calls. |
-| Live Prometheus | `queryPrometheus` returns an explicit unsupported response and does not fetch provider data. |
-| Mastra orchestration | No verified production Mastra agent team is wired into report generation. |
+| Worker client in `packages/api` | No API code fetches the Rust worker or validates a live worker response. |
+| Uploaded artifact ingest action | No public action accepts a storage id, calls `/ingest`, then persists output. |
+| Worker `fileUrl` ingest | Worker schema accepts `fileUrl`, but the route returns `source_unreachable`. |
+| Completed report generation | `reports.generate` starts report/job state only. |
+| Analysis request mapping | No code maps stored runs, metrics, and series into Rust `AnalysisRequest`. |
+| Analysis output mapping | No code maps Rust `AnalysisOutput` into Convex reports, findings, evidence, and steps. |
+| Better Auth sync | Public functions expect `users.by_authId`, but no first-sign-in local user sync is implemented. |
+| Callable secrets | Secret table shapes exist, but encryption/decryption and callable secret reads are placeholders. |
+| Live Prometheus | `queryPrometheus` returns an explicit unsupported result and fetches no provider data. |
+| Mastra orchestration | No production Mastra team or LLM provider is wired into report generation. |
 
-## Backend Flow Target
-
-The first complete backend slice should keep Convex as the owner of auth, authorization,
-persistence, report jobs, and worker response validation. Rust should own parsing and deterministic
-analysis only.
+## Backend target
 
 ```mermaid
 flowchart LR
@@ -62,7 +58,7 @@ flowchart LR
     WorkerIngest["Rust worker /ingest"]
     Persist["Convex ingest persistence"]
     Generate["reports.generate"]
-    LoadEvidence["Load candidate + baselines"]
+    LoadEvidence["Load candidate and baselines"]
     WorkerAnalyze["Rust worker /analyze"]
     Complete["Persist report, findings, and steps"]
 
@@ -76,92 +72,63 @@ flowchart LR
     WorkerAnalyze --> Complete
 ```
 
-## Priority Backlog
+## Priority backlog
 
-### P0: Add a Worker Client in `packages/api`
+### P0: Add a worker client in `packages/api`
 
-**Why:** Ingest and report generation both need one validated Convex-to-worker boundary.
-
-**Done when:**
+Done when:
 
 - Worker URL configuration is validated.
 - `/ingest` and `/analyze` responses are runtime-validated before persistence.
 - Worker errors map to safe API errors.
 - Tests cover success, unavailable worker, invalid worker JSON, and sanitized failures.
 
-### P0: Wire Uploaded k6 Ingest End to End
+### P0: Wire uploaded k6 ingest end to end
 
-**Why:** This is the first path that turns user data into queryable backend evidence.
-
-**Done when:**
+Done when:
 
 - Backend can create or consume a Convex upload artifact for k6 data.
-- Convex calls worker `/ingest` for that artifact.
-- Worker output is validated and persisted into `artifacts`, `runs`, `metrics`, `series`, and `extracts`.
+- Convex calls worker `/ingest`.
+- Worker output is validated and persisted into `artifacts`, `runs`, `metrics`, `series`, and
+  `extracts`.
 - Failed parses persist safe failed state without raw payloads, headers, user agents, or credentials.
 
-### P0: Make `reports.generate` Produce Ready Reports
+### P0: Make `reports.generate` produce ready reports
 
-**Why:** This is the core PS-1 backend loop: candidate plus baselines becomes a deterministic cited
-report.
-
-**Done when:**
+Done when:
 
 - `reports.generate` starts a job and appends deterministic steps.
 - It loads an authorized candidate run and baselines from stored Convex rows.
 - It builds an `AnalysisRequest` and calls worker `/analyze`.
 - It maps `AnalysisOutput` into report summary, recommendation, evidence, steps, and findings.
-- Success marks report/job ready or done.
-- Failure marks report/job failed with safe errors.
+- Success marks report and job ready or done.
+- Failure marks report and job failed with safe errors.
 - Tests cover candidate plus baseline producing a ready report with an open cited finding.
 
-### P1: Produce Deterministic Reports Before Mastra
+### P1: Add Better Auth user synchronization
 
-**Why:** The verdict contract must work before LLM narration is added.
-
-**Done when:**
-
-- Rust analysis output can create a complete cited report without Mastra.
-- Any later Mastra path can narrate or challenge evidence, but cannot mutate deterministic verdict fields.
-
-### P1: Add Better Auth User Synchronization
-
-**Why:** Public Convex functions resolve `ctx.auth.getUserIdentity()` to `users.by_authId`; real users
-need local rows before they can own projects.
-
-**Done when:**
+Done when:
 
 - First sign-in creates or updates a local `users` row.
 - Project creation works for a real authenticated user.
 - Tests cover first sync, missing local user behavior, and non-owner rejection.
 
-### P2: Add Callable Secrets and Live Prometheus Only if Needed
+### P2: Add callable secrets and live Prometheus only if needed
 
-**Why:** Uploaded k6 is the shortest complete PS-1 demo path. Live Prometheus adds encryption,
-network failures, provider limits, and more security surface.
+Uploaded k6 is the shortest complete PS-1 demo path. Live Prometheus adds encryption, network
+failures, provider limits, and more security surface.
 
-**Done when:**
+Done when:
 
 - Secret write/read paths encrypt callable credentials and expose only safe fingerprints.
 - Live Prometheus validates ownership, reads a connection, decrypts internally, fetches a bounded
   window, and returns cited evidence.
 
-## Deferred Backend Work
-
-These should not precede the uploaded k6 report path unless the demo scope changes:
-
-- JMeter parser.
-- Gatling parser.
-- OTLP parser.
-- Monitors or cron checks.
-- Semantic chunks or vector search.
-- Additional report deduplication policy.
-
-## LLM Instructions
+## LLM instructions
 
 When using this document as implementation context:
 
-1. Treat `architecture.mdx`, `database.mdx`, and current code as higher authority than this audit.
+1. Treat `/docs/architecture`, `/docs/database`, and current code as higher authority than this audit.
 2. Start with P0 tasks in order.
 3. Do not implement deferred backend work while the k6 report path is incomplete.
 4. Keep verdict logic in Rust and persistence/auth/report orchestration in Convex.

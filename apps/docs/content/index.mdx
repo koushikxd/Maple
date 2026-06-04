@@ -1,57 +1,165 @@
 ---
-doc_type: project_context
-title: Context
-description: Project problem definition, constraints, and domain framing.
-audience: llm
-project: feuji-hackathon-2026
-theme: autonomous performance engineering
-deadline: 2026-06-01
-deliverables: [github_repo_code, demo_video_max_5min]
-team_size: 3
-related_docs: [architecture.mdx, strategy.mdx]
+title: Start here
+description: Source-of-truth map, implementation status, and developer setup for Cruize.
+icon: House
 ---
 
-The problem definition and constraints. What we're building and why is in
-`architecture.mdx`.
+import {
+  BookOpen,
+  CircleCheckBig,
+  Database,
+  GitBranch,
+  ShieldCheck,
+  TriangleAlert,
+} from "lucide-react";
 
-> Naming: the two problem sheets are referred to by their printed numbers. **PS-1 = AI-Driven
-> Performance Analysis & Regression Detection** (what we're building). **PS-2 = Automated Load Test
-> Script Generation.** The deck numbers these inversely (its "UC1/UC2" are swapped) — we ignore the
-> deck numbering and use the sheet numbers everywhere.
+Cruize is a PS-1 hackathon project: ingest existing performance evidence, detect regressions
+deterministically, correlate likely causes, and explain findings with cited evidence.
 
-## what we're building
+PS-2 load-test generation is later scope. It is not part of the first slice.
 
-PS-1: AI-driven performance analysis & regression detection. Build it first; PS-2 (load-test script
-generation) is a later extension. Full design: `architecture.mdx`.
+<Callout title="PS-1 boundary" type="info">
+  Architecture and database pages describe the intended PS-1 design. Backend gap pages describe the
+  verified current implementation state.
+</Callout>
 
-## team
+<Cards>
+  <Card
+    description="Problem framing, constraints, and non-negotiables."
+    href="/docs/context"
+    icon={<ShieldCheck />}
+    title="Context"
+  />
+  <Card
+    description="Planned PS-1 system design with implementation status."
+    href="/docs/architecture"
+    icon={<GitBranch />}
+    title="Architecture"
+  />
+  <Card
+    description="Convex schema plan, access paths, and live table status."
+    href="/docs/database"
+    icon={<Database />}
+    title="Database"
+  />
+  <Card
+    description="Verified backend seams that still need wiring."
+    href="/docs/backend-gaps"
+    icon={<TriangleAlert />}
+    title="Backend gaps"
+  />
+  <Card
+    description="Required gates, known broken commands, and handoff checks."
+    href="/docs/qa"
+    icon={<CircleCheckBig />}
+    title="QA"
+  />
+  <Card
+    description="Product vocabulary for humans and LLM agents."
+    href="/docs/glossary"
+    icon={<BookOpen />}
+    title="Glossary"
+  />
+</Cards>
 
-Three people: two full-stack + AI engineers (one frontend-focused), one junior frontend (support).
-Strong on AI and frontend; new to the QA/performance-testing domain (a research need, not a blocker).
+## Source order
 
-## constraints
+Use this order when docs and code disagree:
 
-- Deadline 2026-06-01. Roughly one build week.
-- Ship one working end-to-end vertical slice, not broad partial scope.
-- Deliverables: code + setup guide in a GitHub repo; a demo video, max 5 minutes.
-- QualiBrix is not available — do not propose it as an integration target.
-- APIs, LLMs, and tooling are chosen by the team.
+<Steps>
+  <Step>
+    `AGENTS.md` defines repo rules and product boundaries.
+  </Step>
+  <Step>
+    `/docs/context` frames the problem, constraints, and non-negotiables.
+  </Step>
+  <Step>
+    `/docs/architecture` and `/docs/database` describe the intended PS-1 design.
+  </Step>
+  <Step>
+    `/docs/backend-gaps` states implementation status against current code.
+  </Step>
+  <Step>
+    Live code and tests under `apps`, `packages`, `crates`, and `scripts` settle current behavior.
+  </Step>
+</Steps>
 
-## design principles
+`architecture.mdx` and `database.mdx` describe the planned PS-1 design. They are not a claim that
+every flow is already wired.
 
-- **Measurable impact.** Emit a concrete number (time-to-detect, manual effort removed), not just
-  qualitative output.
-- **Enterprise integration.** Integrate with at least one of CI/CD, APM, or observability, using
-  standard formats.
+## Status snapshot
 
-## the two problem statements (from the sheets)
+Verified against code on 2026-05-28.
 
-**PS-1 — AI-Driven Performance Analysis and Regression Detection.** Ingest performance-test output and
-monitoring metrics; detect anomalies and regressions and surface actionable insight: ingest from
-JMeter/k6/Gatling + Prometheus/APM, detect latency/throughput/error-rate degradation, compare against
-historical baseline runs, report with charts and recommendations, answer natural-language questions
-grounded in the data.
+| Area | Status | Code evidence |
+| --- | --- | --- |
+| Docs platform | Implemented | `apps/docs` is a Fumadocs app with content in `apps/docs/content`. |
+| Rust analysis | Implemented | `crates/analysis` returns deterministic verdicts, findings, change points, correlations, and guard thresholds. |
+| Rust ingest | Partially implemented | k6 JSONL and recorded Prometheus `query_range` parse. JMeter, Gatling, and OTLP return `NotImplemented`. |
+| Rust worker | Partially implemented | `/health`, `/ingest`, and `/analyze` exist. `fileUrl` ingest returns `source_unreachable`. |
+| Convex schema | Implemented for first slice | Product tables, indexes, validators, and generated API exports exist under `packages/api/convex`. |
+| Convex ingest persistence | Partially implemented | `internal.ingest.persist` validates worker-shaped output and writes artifacts, runs, metrics, series, and extracts. No upload action calls the worker yet. |
+| Report generation | Partially implemented | report start, completion, failure, findings, and steps helpers exist. `reports.generate` only starts queued state. |
+| Search and assistant | Partially implemented | stored-evidence search and deterministic stateless assistant exist. No Mastra or LLM provider is wired. |
+| Web app | Scaffold | Convex provider and shadcn shell exist. Dashboard, upload, report, finding, assistant, and auth screens are not implemented. |
+| CLI and skill | Deferred | No `packages/cli` or project skill exists. Keep any future skill thin around the API/report contract. |
 
-**PS-2 — Automated Load Test Script Generation from Production Traffic.** Generate realistic
-load-test scripts from production traffic (logs, traces, telemetry) to reduce manual scripting:
-identify user-behavior patterns, emit JMeter/k6/Gatling scripts, handle dynamic data and think-times.
+## PS-1 path
+
+The target first slice is uploaded k6 evidence to a deterministic cited report.
+
+```mermaid
+flowchart LR
+    Artifact["Uploaded k6 artifact"]
+    Worker["Rust worker ingest"]
+    Persist["Convex ingest persistence"]
+    Analyze["Rust analysis"]
+    Report["Convex report, findings, and steps"]
+    UI["Web report surface"]
+
+    Artifact --> Worker
+    Worker --> Persist
+    Persist --> Analyze
+    Analyze --> Report
+    Report --> UI
+```
+
+Current gap: the Rust and Convex pieces exist separately, but Convex does not yet call the worker for
+uploaded ingest or report analysis.
+
+## Developer setup
+
+Use pnpm 11.4.0 and Node 22 or newer.
+
+```bash tab="Dev servers"
+pnpm install
+pnpm dev:docs
+pnpm dev:web
+pnpm dev:api
+pnpm dev:worker
+```
+
+Required completion gates after docs or TypeScript changes:
+
+```bash tab="Required gates"
+pnpm typecheck
+pnpm check
+```
+
+Rust changes also need the Cargo gates from `AGENTS.md`.
+
+```bash tab="Rust gates"
+cargo fmt --all --check --manifest-path crates/Cargo.toml
+cargo clippy --manifest-path crates/Cargo.toml --all-targets --all-features --locked -- -D warnings
+cargo check --manifest-path crates/Cargo.toml
+cargo test --manifest-path crates/Cargo.toml --all-targets --all-features --locked
+```
+
+## Next actions
+
+- Backend: wire Convex to the Rust worker for uploaded k6 ingest, then map analysis output into ready
+  reports and findings.
+- Frontend: replace the scaffold with project, upload, overview, report, finding, and assistant
+  screens backed by typed Convex APIs.
+- DX: fix or remove the broken web smoke/integration commands before treating root smoke or
+  integration suites as reliable.

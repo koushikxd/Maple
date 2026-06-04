@@ -1,7 +1,42 @@
 @import "tailwindcss";
-@import "fumadocs-ui/css/solar.css";
+@import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
+
+:root {
+  --color-fd-primary: hsl(173 76% 28%);
+  --color-fd-primary-foreground: hsl(0 0% 100%);
+  --color-fd-ring: hsl(173 76% 36%);
+  --color-fd-secondary: hsl(210 22% 96%);
+  --color-fd-accent: hsl(174 44% 92%);
+  --color-fd-card: hsl(0 0% 99%);
+  --color-fd-border: hsl(210 16% 86%);
+  letter-spacing: 0;
+}
+
+.dark {
+  --color-fd-primary: hsl(173 68% 46%);
+  --color-fd-primary-foreground: hsl(180 24% 8%);
+  --color-fd-ring: hsl(173 68% 46%);
+  --color-fd-secondary: hsl(210 17% 16%);
+  --color-fd-accent: hsl(174 30% 18%);
+  --color-fd-card: hsl(210 19% 10%);
+  --color-fd-border: hsl(210 15% 24%);
+}
 
 html {
   scrollbar-gutter: stable;
+}
+
+body {
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in oklab, var(--color-fd-primary) 7%, transparent),
+      transparent 36rem
+    ),
+    var(--color-fd-background);
+}
+
+.cruize-docs-shell {
+  --fd-layout-width: 104rem;
 }
