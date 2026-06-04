@@ -43,7 +43,7 @@ Verified against code on 2026-05-29.
 
 | Gap | Evidence |
 | --- | --- |
-| Production upload hardening | Uploaded k6 works by passing a Convex storage URL to `/ingest`. The worker enforces HTTP/S, no redirects, a 30s timeout, a 25MB cap, and UTF-8 validation, but deployed URL lifetime and very large artifacts still need review. |
+| Production upload hardening | Uploaded k6 works by passing a Convex storage URL to `/ingest`. The worker enforces HTTP/S, no redirects, a 30s timeout, a 250MB cap, and UTF-8 validation, but deployed URL lifetime and very large artifacts still need review. |
 | Broad live-provider coverage | Only guarded Prometheus `query_range` is wired. JMeter, Gatling, and OTLP remain deferred. |
 | Production Mastra team | No production Mastra team is wired. Report narration is optional provider-backed behavior, not required for deterministic verdicts. |
 | Product UI | The web app remains scaffold-level and still needs screens for project, upload, overview, report, finding, assistant, and auth workflows. |

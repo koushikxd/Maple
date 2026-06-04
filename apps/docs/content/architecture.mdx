@@ -154,7 +154,7 @@ Implementation status:
 | JMeter JTL | Deferred | Adapter exists and returns `NotImplemented`. |
 | Gatling | Deferred | Adapter exists and returns `NotImplemented`. |
 | OTLP | Deferred | Adapter exists and returns `NotImplemented`. |
-| Worker URL payload | Implemented for PS-1 | Fetches HTTP/S artifacts with no redirects, 30s timeout, 25MB cap, and UTF-8 validation. |
+| Worker URL payload | Implemented for PS-1 | Fetches HTTP/S artifacts with no redirects, 30s timeout, 250MB cap, and UTF-8 validation. |
 
 LLM extraction is not part of canonical ingest. No model creates metrics, percentiles, series,
 extracts, or verdicts.
@@ -270,7 +270,7 @@ complete.
 The next backend work is production hardening, not first wiring:
 
 1. Review Convex storage URL lifetime against deployed worker topology.
-2. Tune large-artifact limits and streaming strategy beyond the current 25MB worker cap.
+2. Tune streaming strategy before accepting artifacts beyond the current 250MB worker cap.
 3. Replace the optional report-provider hook with a production Mastra team if needed.
 4. Add non-demo live providers only after Prometheus and uploaded k6 remain stable.
 5. Keep the web app on typed Convex APIs without importing implementation modules.

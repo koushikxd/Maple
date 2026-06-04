@@ -112,7 +112,7 @@ Manual smoke pass for the home upload + dashboard:
   toggle. Resize to 375 px width — sidebar collapses to a sheet. Press `d` to flip light/dark.
 - **Home** (`/`) — upload card renders with drop zone, hint, status row, dashboard CTA.
   - Drop a `.txt` file: red status row, sonner error toast, and `File rejected` message.
-  - Drop an oversized `.json` (> 25 MB): same rejection path, message names the cap.
+  - Drop an oversized `.json` (> 250 MB): same rejection path, message names the cap.
   - Drop a valid `.json` / `.jtl` / `.log`: status progresses to `Uploading`, then settles on
     `Failed` with the inline placeholder alert. This is expected until the UI calls
     `ingest.generateUploadUrl` and `ingest.upload`.
