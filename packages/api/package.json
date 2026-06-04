@@ -22,6 +22,8 @@
     "validate:contracts": "tsx ../../scripts/contract-e2e.ts"
   },
   "dependencies": {
+    "@convex-dev/better-auth": "^0.12.2",
+    "better-auth": "^1.6.11",
     "convex": "1.39.1",
     "evlog": "^2.18.1",
     "neverthrow": "^8.2.0"

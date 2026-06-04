@@ -2,6 +2,7 @@ import { api } from "@workspace/api/api";
 import type { Doc, Id, TableNames } from "@workspace/api/model";
 import type { ValidatorJSON } from "convex/values";
 import { describe, expect, expectTypeOf, it } from "vitest";
+import { tables as authTables } from "@/auth/schema";
 import { tables } from "@/tables/schema.table";
 
 type Field = {
@@ -33,8 +34,12 @@ type IndexContract = Record<
   Record<string, readonly string[]>
 >;
 
+type AuthIndexContract = Record<
+  keyof typeof authTables,
+  Record<string, readonly string[]>
+>;
+
 const EXPECTED_TABLES = [
-  "users",
   "projects",
   "connections",
   "secrets",
@@ -50,10 +55,6 @@ const EXPECTED_TABLES = [
 ] as const satisfies ReadonlyArray<keyof typeof tables>;
 
 const EXPECTED_INDEXES = {
-  users: {
-    by_authId: ["authId"],
-    by_email: ["email"],
-  },
   projects: {
     by_userId: ["userId"],
     by_userId_slug: ["userId", "slug"],
@@ -101,8 +102,58 @@ const EXPECTED_INDEXES = {
   },
 } as const satisfies IndexContract;
 
+const EXPECTED_AUTH_INDEXES = {
+  user: {
+    email_name: ["email", "name"],
+    name: ["name"],
+    userId: ["userId"],
+    username: ["username"],
+    phoneNumber: ["phoneNumber"],
+  },
+  session: {
+    expiresAt: ["expiresAt"],
+    expiresAt_userId: ["expiresAt", "userId"],
+    token: ["token"],
+    userId: ["userId"],
+  },
+  account: {
+    accountId: ["accountId"],
+    accountId_providerId: ["accountId", "providerId"],
+    providerId_userId: ["providerId", "userId"],
+    userId: ["userId"],
+  },
+  verification: {
+    expiresAt: ["expiresAt"],
+    identifier: ["identifier"],
+  },
+  twoFactor: {
+    userId: ["userId"],
+  },
+  oauthApplication: {
+    clientId: ["clientId"],
+    userId: ["userId"],
+  },
+  oauthAccessToken: {
+    accessToken: ["accessToken"],
+    refreshToken: ["refreshToken"],
+    clientId: ["clientId"],
+    userId: ["userId"],
+  },
+  oauthConsent: {
+    clientId_userId: ["clientId", "userId"],
+    userId: ["userId"],
+  },
+  jwks: {},
+  rateLimit: {
+    key: ["key"],
+  },
+} as const satisfies AuthIndexContract;
+
 const exportTable = (name: keyof typeof tables) =>
   (tables[name] as unknown as ExportableTable).export();
+
+const exportAuthTable = (name: keyof typeof authTables) =>
+  (authTables[name] as unknown as ExportableTable).export();
 
 const getFields = (table: keyof typeof tables) => {
   const document = exportTable(table).documentType;
@@ -181,6 +232,24 @@ const getIndexes = (table: keyof typeof tables) =>
     ])
   );
 
+const getAuthIndexes = (table: keyof typeof authTables) =>
+  Object.fromEntries(
+    exportAuthTable(table).indexes.map((index) => [
+      index.indexDescriptor,
+      index.fields,
+    ])
+  );
+
+const getAuthFields = (table: keyof typeof authTables) => {
+  const document = exportAuthTable(table).documentType;
+
+  if (document.type !== "object") {
+    throw new Error(`${table} must use an object validator`);
+  }
+
+  return document.value;
+};
+
 const getIdTable = (validator: ValidatorJSON) => {
   if (validator.type !== "id") {
     throw new Error("validator must be an id");
@@ -221,6 +290,7 @@ const getEvidenceContracts = (table: "reports" | "findings" | "steps") => {
 describe("Convex schema contracts", () => {
   it("keeps the PS-1 product tables registered", () => {
     expect(Object.keys(tables)).toEqual(EXPECTED_TABLES);
+    expect(Object.keys(tables)).not.toContain("users");
     expect(Object.keys(tables)).not.toContain("chunks");
     expect(Object.keys(tables)).not.toContain("monitors");
   });
@@ -228,6 +298,33 @@ describe("Convex schema contracts", () => {
   it("keeps documented indexes and query-order fields exact", () => {
     for (const table of EXPECTED_TABLES) {
       expect(getIndexes(table)).toEqual(EXPECTED_INDEXES[table]);
+    }
+  });
+
+  it("keeps Better Auth user relationships indexed inside the component schema", () => {
+    for (const table of Object.keys(
+      authTables
+    ) as (keyof typeof authTables)[]) {
+      expect(getAuthIndexes(table)).toEqual(EXPECTED_AUTH_INDEXES[table]);
+    }
+
+    for (const table of ["session", "account", "twoFactor"] as const) {
+      expect(getAuthFields(table).userId.fieldType).toEqual({
+        type: "string",
+      });
+      expect(getAuthIndexes(table)).toHaveProperty("userId");
+    }
+
+    for (const table of [
+      "oauthApplication",
+      "oauthAccessToken",
+      "oauthConsent",
+    ] as const) {
+      expect(getAuthFields(table).userId.fieldType).toMatchObject({
+        type: "union",
+        value: expect.arrayContaining([{ type: "string" }, { type: "null" }]),
+      });
+      expect(getAuthIndexes(table)).toHaveProperty("userId");
     }
   });
 
@@ -263,6 +360,12 @@ describe("Convex schema contracts", () => {
       "ready",
       "failed",
     ]);
+  });
+
+  it("keeps project ownership on the Better Auth user id", () => {
+    const fields = getFields("projects");
+
+    expect(fields.userId.fieldType).toEqual({ type: "string" });
   });
 
   it("keeps metric stats discriminated by kind and unit", () => {
@@ -469,7 +572,6 @@ describe("Convex schema contracts", () => {
     expect(api.search).toBeDefined();
 
     type ExpectedTable =
-      | "users"
       | "projects"
       | "connections"
       | "secrets"

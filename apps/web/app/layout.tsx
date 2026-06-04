@@ -3,6 +3,7 @@ import { Geist_Mono, IBM_Plex_Sans, Roboto } from "next/font/google";
 import "@/app/globals.css";
 import { ConvexClientProvider } from "@/components/providers/convex";
 import { ThemeProvider } from "@/components/providers/theme";
+import { getToken } from "@/lib/auth-server";
 import { cn } from "@/lib/utils";
 
 const ibmPlexSansHeading = IBM_Plex_Sans({
@@ -17,24 +18,30 @@ const fontMono = Geist_Mono({
   variable: "--font-mono",
 });
 
-export const RootLayout = ({ children }: Readonly<React.PropsWithChildren>) => (
-  <html
-    className={cn(
-      "antialiased",
-      fontMono.variable,
-      "font-sans",
-      roboto.variable,
-      ibmPlexSansHeading.variable
-    )}
-    lang="en"
-    suppressHydrationWarning
-  >
-    <body suppressHydrationWarning>
-      <ConvexClientProvider>
-        <ThemeProvider>{children}</ThemeProvider>
-      </ConvexClientProvider>
-    </body>
-  </html>
-);
+export const RootLayout = async ({
+  children,
+}: Readonly<React.PropsWithChildren>) => {
+  const token = await getToken();
+
+  return (
+    <html
+      className={cn(
+        "antialiased",
+        fontMono.variable,
+        "font-sans",
+        roboto.variable,
+        ibmPlexSansHeading.variable
+      )}
+      lang="en"
+      suppressHydrationWarning
+    >
+      <body suppressHydrationWarning>
+        <ConvexClientProvider initialToken={token}>
+          <ThemeProvider>{children}</ThemeProvider>
+        </ConvexClientProvider>
+      </body>
+    </html>
+  );
+};
 
 export default RootLayout;

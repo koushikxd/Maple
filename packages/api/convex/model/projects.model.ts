@@ -1,12 +1,13 @@
-import type { Doc, Id } from "@/_generated/dataModel";
+import type { Doc } from "@/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/_generated/server";
+import type { AuthUser } from "@/access/auth.access";
 
 type CreateProjectArgs = {
   name: string;
   slug: string;
 };
 
-export const listProjects = async (ctx: QueryCtx, userId: Id<"users">) =>
+export const listProjects = async (ctx: QueryCtx, userId: string) =>
   await ctx.db
     .query("projects")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
@@ -14,7 +15,7 @@ export const listProjects = async (ctx: QueryCtx, userId: Id<"users">) =>
 
 export const createProject = async (
   ctx: MutationCtx,
-  user: Doc<"users">,
+  user: AuthUser,
   args: CreateProjectArgs
 ) => {
   const existing = await ctx.db

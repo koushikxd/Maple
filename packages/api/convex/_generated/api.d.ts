@@ -10,6 +10,7 @@
 
 import type * as artifacts from "../artifacts.js";
 import type * as assistant from "../assistant.js";
+import type * as auth from "../auth.js";
 import type * as connections from "../connections.js";
 import type * as findings from "../findings.js";
 import type * as http from "../http.js";
@@ -30,6 +31,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   artifacts: typeof artifacts;
   assistant: typeof assistant;
+  auth: typeof auth;
   connections: typeof connections;
   findings: typeof findings;
   http: typeof http;
@@ -68,4 +70,6 @@ export declare const internal: FilterApi<
   FunctionReference<any, "internal">
 >;
 
-export declare const components: {};
+export declare const components: {
+  auth: import("../auth/_generated/component.js").ComponentApi<"auth">;
+};

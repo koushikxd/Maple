@@ -13,8 +13,17 @@ import {
   start,
 } from "@/reports";
 import { readFixture } from "../../tests/support/fixture";
+import {
+  AUTH_OTHER_ID,
+  AUTH_OWNER_ID,
+  type AuthDoc,
+  type AuthIdentity,
+  type AuthQueryArgs,
+  type AuthSeed,
+  getAuthDoc,
+  getIdentity,
+} from "./auth.fixture";
 
-type UserDoc = Doc<"users">;
 type ProjectDoc = Doc<"projects">;
 type ArtifactDoc = Doc<"artifacts">;
 type ExtractDoc = Doc<"extracts">;
@@ -26,7 +35,6 @@ type JobDoc = Doc<"jobs">;
 type StepDoc = Doc<"steps">;
 
 type DbDoc =
-  | UserDoc
   | ProjectDoc
   | ArtifactDoc
   | ExtractDoc
@@ -59,12 +67,6 @@ type QueryCall = {
   mode?: "unique" | "take";
 };
 
-type Identity = {
-  issuer: string;
-  subject: string;
-  tokenIdentifier: string;
-};
-
 type FilterBuilder = {
   eq: (field: string, value: unknown) => FilterBuilder;
   gte: (field: string, value: unknown) => FilterBuilder;
@@ -92,18 +94,21 @@ type TestDb = {
 
 type TestCtx = {
   auth: {
-    getUserIdentity: () => Promise<Identity | null>;
+    getUserIdentity: () => Promise<AuthIdentity | null>;
   };
   db: TestDb;
+  runQuery: (
+    reference: unknown,
+    args: AuthQueryArgs
+  ) => Promise<AuthDoc | null>;
 };
 
 type Handler<Args, Result> = {
   _handler: (ctx: TestCtx, args: Args) => Promise<Result>;
 };
 
-type Seed = {
-  identity?: Identity | null;
-  users?: UserDoc[];
+type Seed = AuthSeed & {
+  identity?: AuthIdentity | null;
   projects?: ProjectDoc[];
   artifacts?: ArtifactDoc[];
   extracts?: ExtractDoc[];
@@ -121,8 +126,6 @@ type JobTraceArgs = {
 };
 
 const ids = {
-  owner: "users:owner" as Id<"users">,
-  other: "users:other" as Id<"users">,
   project: "projects:petclinic" as Id<"projects">,
   otherProject: "projects:other" as Id<"projects">,
   artifact: "artifacts:k6" as Id<"artifacts">,
@@ -137,26 +140,10 @@ const ids = {
   existingReport: "reports:existing" as Id<"reports">,
 } as const;
 
-const owner = {
-  _id: ids.owner,
-  _creationTime: 1,
-  authId: "auth-owner",
-  email: "owner@example.test",
-  updatedAt: 1,
-} satisfies UserDoc;
-
-const other = {
-  _id: ids.other,
-  _creationTime: 1,
-  authId: "auth-other",
-  email: "other@example.test",
-  updatedAt: 1,
-} satisfies UserDoc;
-
 const project = {
   _id: ids.project,
   _creationTime: 1,
-  userId: ids.owner,
+  userId: AUTH_OWNER_ID,
   name: "PetClinic",
   slug: "petclinic",
   updatedAt: 1,
@@ -165,7 +152,7 @@ const project = {
 const otherProject = {
   _id: ids.otherProject,
   _creationTime: 1,
-  userId: ids.other,
+  userId: AUTH_OTHER_ID,
   name: "Other",
   slug: "other",
   updatedAt: 1,
@@ -303,12 +290,6 @@ const existingReport = {
   updatedAt: 1,
 } satisfies ReportDoc;
 
-const getIdentity = (subject = "auth-owner"): Identity => ({
-  issuer: "better-auth",
-  subject,
-  tokenIdentifier: `better-auth|${subject}`,
-});
-
 const getTableId = (doc: DbDoc) => doc._id.split(":")[0];
 
 const getField = (doc: DbDoc, field: string) =>
@@ -362,7 +343,6 @@ const sortDocs = (docs: DbDoc[], call: QueryCall) => {
 
 const getStore = (seed: Seed) =>
   [
-    ...(seed.users ?? []),
     ...(seed.projects ?? []),
     ...(seed.artifacts ?? []),
     ...(seed.extracts ?? []),
@@ -477,6 +457,8 @@ const getCtx = (seed: Seed) => {
           ),
       },
       db,
+      runQuery: (_reference: unknown, args: AuthQueryArgs) =>
+        Promise.resolve(getAuthDoc(seed, args)),
     },
     store,
   };
@@ -488,7 +470,6 @@ const getRows = <T extends TableNames>(store: DbDoc[], table: T) =>
 const asHandler = <Args, Result>(fn: unknown) => fn as Handler<Args, Result>;
 
 const getSeed = () => ({
-  users: [owner, other],
   projects: [project, otherProject],
   artifacts: [artifact],
   extracts: [extract],
