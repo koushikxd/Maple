@@ -12,7 +12,7 @@ import {
   assertAnalysisContract,
   exportAnalysisFixture,
 } from "../../../../scripts/check-analysis-contract";
-import { readFixture } from "./support/fixture";
+import { readFixture } from "./support/fixture.helper";
 
 type Fields = Record<
   string,

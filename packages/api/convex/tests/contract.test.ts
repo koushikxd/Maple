@@ -4,8 +4,8 @@ import { latencyRegressionReport } from "@/fixtures/report.fixture";
 import { type IngestOutput, persist } from "@/ingest";
 import { assertIngestOutput } from "@/report/ingest.report";
 import { complete } from "@/reports";
-import { readFixture } from "./support/fixture";
-import { assertMatches, getFunctionArgs } from "./validator";
+import { readFixture } from "./support/fixture.helper";
+import { assertMatches, getFunctionArgs } from "./validator.helper";
 
 type WorkerSuccess<T> = {
   ok: true;

@@ -11,7 +11,10 @@
     }
   },
   "scripts": {
-    "dev": "convex dev",
+    "dev": "NODE_OPTIONS=--disable-warning=ExperimentalWarning convex dev",
+    "setup:convex": "NODE_OPTIONS=--disable-warning=ExperimentalWarning convex dev --once --configure existing --project cruizers",
+    "setup:convex:local": "NODE_OPTIONS=--disable-warning=ExperimentalWarning convex dev --once --configure existing --project cruizers --dev-deployment local",
+    "setup:env": "NODE_OPTIONS=--disable-warning=ExperimentalWarning convex env set --from-file .env.defaults",
     "deploy": "convex deploy",
     "typecheck": "tsgo --noEmit",
     "check": "ultracite check",

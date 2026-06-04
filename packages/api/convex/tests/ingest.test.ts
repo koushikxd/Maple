@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "@/_generated/api";
 import type { Id } from "@/_generated/dataModel";
 import { k6Quickpizza } from "@/fixtures/ingest.fixture";
-import type { IngestOutput, PersistIngestArgs } from "@/ingest";
+import { type IngestOutput, type PersistIngestArgs, upload } from "@/ingest";
 import {
   MAX_EXTRACT_TEXT,
   MAX_EXTRACTS,
@@ -14,10 +14,26 @@ import {
   seedConnection,
   seedProject,
   seedUser,
-} from "./harness";
+} from "./harness.helper";
 
 const k6 = structuredClone(k6Quickpizza) as unknown as IngestOutput;
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 250 * 1024 * 1024;
+const uploadHandler = upload as unknown as {
+  _handler: (
+    ctx: {
+      runMutation: ReturnType<typeof vi.fn>;
+      runQuery: ReturnType<typeof vi.fn>;
+      storage: {
+        get: ReturnType<typeof vi.fn>;
+      };
+    },
+    args: {
+      projectId: Id<"projects">;
+      storageId: Id<"_storage">;
+      name: string;
+    }
+  ) => Promise<unknown>;
+};
 
 const getArtifact = (
   storageId: Id<"_storage">,
@@ -379,25 +395,41 @@ describe("ingest behavior", () => {
   it("rejects oversized uploads before reading storage or calling the worker", async () => {
     vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
 
-    const t = createTest();
-    const { client, user } = await seedUser(t);
-    const projectId = await seedProject(client, user._id);
-    const storageId = await client.run(
-      async (ctx) =>
-        await ctx.storage.store(new Blob(["x".repeat(MAX_UPLOAD_BYTES + 1)]))
-    );
+    const projectId = "projects:oversized" as Id<"projects">;
+    const storageId = "10000_storage" as Id<"_storage">;
+    const runQuery = vi.fn(async () => ({
+      authId: "auth:owner",
+      metadata: {
+        sha256: "oversized",
+        size: MAX_UPLOAD_BYTES + 1,
+      },
+    }));
+    const storageGet = vi.fn();
     const fetchWorker = vi.fn();
     vi.stubGlobal("fetch", fetchWorker);
 
     await expect(
-      client.action(api.ingest.upload, {
-        projectId,
-        storageId,
-        name: "oversized.jsonl",
-      })
+      uploadHandler._handler(
+        {
+          runMutation: vi.fn(),
+          runQuery,
+          storage: {
+            get: storageGet,
+          },
+        },
+        {
+          projectId,
+          storageId,
+          name: "oversized.jsonl",
+        }
+      )
     ).rejects.toThrow("Upload exceeds maximum allowed size");
+    expect(runQuery).toHaveBeenCalledWith(expect.anything(), {
+      projectId,
+      storageId,
+    });
+    expect(storageGet).not.toHaveBeenCalled();
     expect(fetchWorker).not.toHaveBeenCalled();
-    await expect(getRows(t, "artifacts")).resolves.toHaveLength(0);
   });
 
   it("rejects upload before worker call when the connection belongs to another project", async () => {

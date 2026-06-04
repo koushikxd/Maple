@@ -18,8 +18,8 @@ import {
   seedUser,
   type Test,
   type TestUser,
-} from "./harness";
-import { readFixture } from "./support/fixture";
+} from "./harness.helper";
+import { readFixture } from "./support/fixture.helper";
 
 type EvidenceRef = Doc<"reports">["evidence"][number];
 

@@ -7,7 +7,7 @@ import {
   seedProject,
   seedRun,
   seedUser,
-} from "./harness";
+} from "./harness.helper";
 
 describe("Better Auth access", () => {
   it("rejects product reads without a Better Auth session", async () => {

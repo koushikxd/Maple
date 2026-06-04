@@ -30,7 +30,7 @@ import {
 } from "@/worker/client.worker";
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 250 * 1024 * 1024;
 const WORKER_URL_ENV = "CRUIZE_WORKER_URL";
 
 const runInput = v.object({
@@ -336,6 +336,7 @@ export const upload = action({
         : { connectionId: args.connectionId }),
       storageId: args.storageId,
     });
+    validateUploadSize(access.metadata.size);
     const content = await getBlobText(await ctx.storage.get(args.storageId));
 
     const result = await ingestWorker(getWorkerConfig(), {

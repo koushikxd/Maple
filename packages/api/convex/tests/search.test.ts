@@ -17,8 +17,8 @@ import {
   seedUser,
   type Test,
   type TestUser,
-} from "./harness";
-import { withPrometheusServer } from "./support/prometheus";
+} from "./harness.helper";
+import { withPrometheusServer } from "./support/prometheus.helper";
 
 type EvidenceRef = Doc<"reports">["evidence"][number];
 

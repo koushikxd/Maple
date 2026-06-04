@@ -16,7 +16,7 @@ import {
   seedStep,
   seedUser,
   type TestUser,
-} from "./harness";
+} from "./harness.helper";
 
 type EvidenceRef = Doc<"reports">["evidence"][number];
 
