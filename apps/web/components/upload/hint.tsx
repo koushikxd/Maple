@@ -7,7 +7,7 @@ export const UploadHint = () => (
       {ACCEPTED_EXTENSIONS.join(", ")} from k6, JMeter, or Gatling runs.
     </li>
     <li>
-      <span className="font-medium text-foreground">Size cap:</span> 25 MB per
+      <span className="font-medium text-foreground">Size cap:</span> 250 MB per
       artifact.
     </li>
     <li>

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const MAX_BYTES = 25 * 1024 * 1024;
+export const MAX_BYTES = 250 * 1024 * 1024;
 
 export const ACCEPTED_EXTENSIONS = [".json", ".jtl", ".log"] as const;
 
@@ -16,7 +16,7 @@ const extensionOf = (name: string): string => {
 export const fileSchema = z
   .instanceof(File)
   .refine((file) => file.size > 0, "File is empty.")
-  .refine((file) => file.size <= MAX_BYTES, "File exceeds 25 MB cap.")
+  .refine((file) => file.size <= MAX_BYTES, "File exceeds 250 MB cap.")
   .refine(
     (file) =>
       (ACCEPTED_EXTENSIONS as readonly string[]).includes(

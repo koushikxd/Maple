@@ -69,7 +69,7 @@ export const UploadZone = ({ disabled = false, onFile }: UploadZoneProps) => {
         </span>
       </div>
       <span className="-mt-1 font-medium text-muted-foreground/80 text-xs">
-        Max size: 25 MB
+        Max size: 250 MB
       </span>
       <Button asChild size="sm" variant="secondary">
         <span>Choose file</span>
