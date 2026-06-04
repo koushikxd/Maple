@@ -1,754 +1,270 @@
 ---
 title: Architecture
-description: PS-1 system architecture and implementation plan.
+description: Intended PS-1 architecture, module boundaries, and implementation status.
+icon: GitBranch
 ---
 
-|                      |                                                              |
-| -------------------- | ------------------------------------------------------------ |
-| **Project**          | AI-driven performance analysis & regression detection (PS-1) |
-| **Status**           | Draft, for mentor review                                     |
-| **Last updated**     | 2026-05-27                                                   |
-| **Spec & decisions** | `context.mdx`                                                |
+This page is the intended PS-1 design. It includes implementation status where the current code has
+already landed or where the plan is not yet wired.
 
-## Tech stack
+<Callout title="Design document" type="info">
+  Missing implementation does not remove planned PS-1 architecture. Use the status labels on this
+  page, then check `/docs/backend-gaps` for verified wiring gaps.
+</Callout>
 
-| Layer             | Choice                                                                                       |
-| ----------------- | -------------------------------------------------------------------------------------------- |
-| Data + reactivity | Convex (DB, typed functions, live queries, file storage)                                     |
-| API runtime       | Convex functions and actions                                                                 |
-| Agent framework   | Mastra (multi-agent and tools; model-agnostic)                                               |
-| LLM               | Selected at build (Mastra abstracts the provider)                                            |
-| Core logic        | Rust crates behind a small HTTP worker; TypeScript owns contracts and persistence validation |
-| Statistics        | Rust (Welch's t-test, change-point, correlation), tested with `cargo test`                   |
-| Ingestion         | Rust parsers for k6/JMeter/Gatling plus Prometheus/OTLP adapters behind the same worker      |
-| Metrics client    | `prometheus-query` in TS first; Rust worker can own pull-heavy source fetches later          |
-| Frontend          | Next.js + React + shadcn/ui + Recharts                                                       |
-| Auth              | Better Auth                                                                                  |
-| Storage           | Convex (DB and file storage for raw artifacts)                                               |
-| Packaging         | CLI (Claude Code interface to our API) plus a skill that wraps it                            |
+Status terms:
 
----
+| Status | Meaning |
+| --- | --- |
+| Implemented | Verified in live code and tests. |
+| Partially implemented | The seam exists, but the full flow is not wired. |
+| Planned | Still part of PS-1, but not implemented yet. |
+| Deferred | Not in the first slice unless explicitly pulled forward. |
 
-## 1. Context
+## Current stack status
 
-A performance regression is code that is correct but slower. It escapes review and surfaces late.
-Existing tools detect anomalies but stop at a chart, need weeks of production data to baseline, or
-hide the verdict inside a model QA practitioners cannot inspect.
+Verified against code on 2026-05-28.
 
-PS-1 asks for an agent that ingests performance-test output and monitoring metrics, detects
-regressions against historical baselines, and explains them conversationally ("What caused the p99
-spike at the 30-minute mark?"). The data comes from connectors. We analyse data that already exists;
-we do not generate load.
+| Layer | Choice | Status |
+| --- | --- | --- |
+| Data and reactivity | Convex DB, functions, live queries, file storage | Partially implemented |
+| API runtime | Convex queries, mutations, and actions | Partially implemented |
+| Core logic | Rust crates behind a small HTTP worker | Partially implemented |
+| Statistics | Rust deterministic gate | Implemented |
+| Ingestion | Rust source adapters | k6 and recorded Prometheus implemented; JMeter, Gatling, OTLP planned |
+| Frontend | Next.js, React, shadcn/ui, Recharts | Scaffold |
+| Auth | Better Auth | Planned; not installed yet |
+| Agent framework | Mastra | Planned; not wired |
+| LLM | Provider selected through agent layer | Planned; not selected |
+| Storage | Convex DB plus file storage references | Partially implemented |
+| Skill | Thin descriptor around API/report contract | Deferred |
 
-### 1.1 User journey
+There is no `packages/cli` in the current PS-1 plan. Do not add a CLI package unless that scope is
+explicitly requested.
 
-The primary user is a performance engineer. A typical first session:
+## Goals
 
-1. **Sign in and create a project** (Better Auth). The project holds the run history that becomes the
-   baseline.
-2. **Bring in data.** Upload a perf-test artifact (JMeter JTL, k6 JSON, Gatling log) as a file or a
-   URL, and connect Prometheus with a URL plus auth for the infra metrics (§7.2).
-3. **Land on the project overview.** The overview shows recent runs, latest reports, open findings,
-   connection health, and a stateless project assistant that can answer questions over the project's
-   stored evidence.
-4. **Watch report generation live.** The agent team works the data and each step streams into the
-   dashboard: the detector's verdict, the correlator's finding, the skeptic's challenge. The user
-   sees every claim land against the number that backs it, not a spinner then a result.
-5. **Read the report.** What regressed, where, the evidence, and a recommended remediation action,
-   with the raw artifact one click away.
-6. **Ask the project assistant.** "What caused the p99 spike at the 30-minute mark?" The assistant
-   answers by calling scoped tools over runs, metrics, reports, findings, artifacts, and trace steps.
-   PS-1 does not persist chat history; threads and stored messages are a later feature.
+- Ingest existing performance and monitoring data into one normalized model.
+- Detect latency, throughput, and error-rate regressions against historical baselines.
+- Correlate application regressions with infrastructure metrics to localize likely causes.
+- Produce reports with deterministic verdicts, cited evidence, trace steps, and human-reviewed
+  recommendations.
+- Let a stateless project assistant answer questions from stored evidence only.
 
-A second path serves a developer who lives in their editor: instead of the dashboard, they drive the
-same analysis from Claude Code through the skill, get the regression report in the terminal, and let
-Claude Code propose the fix (§8).
+## Non-goals
 
-## 2. Goals and non-goals
+- No PS-2 load generation.
+- No proven causation claims.
+- No auto-remediation, auto-merge, infra changes, GitHub integration, persisted assistant chat,
+  scheduler UI, or external notifications in the first slice.
+- No generic adapter registry until a second real source implementation proves the shape.
 
-**Goals**
-
-- Ingest performance and monitoring data from multiple sources into one normalised model.
-- Detect regressions and anomalies (latency, throughput, error-rate) against a historical baseline,
-  with a defensible answer to "is this noise?".
-- Correlate application metrics with infrastructure metrics (CPU, memory, network) to localise the cause.
-- Explain findings in grounded natural language, every claim traceable to a computed number, and
-  recommend a remediation action for a human to weigh.
-
-**Non-goals**
-
-- **No proven causation.** We correlate and localise toward the cause and recommend a likely fix. We
-  do not claim statistically proven causation.
-- **Not a load generator.** We ingest results; running the tests is out of scope (that is PS-2).
-- **Not auto-remediation.** We recommend fixes; a human applies them. No auto-merge, no infra changes.
-- **Not broad coverage.** One end-to-end path done well over partial breadth.
-
-> On machine learning: the brief names ML for anomaly detection. We use robust statistics and
-> change-point detection instead, which are deterministic, reproducible, and inspectable. This is a
-> deliberate choice within the anomaly-detection family.
-
-## 3. Design overview
-
-A deterministic analysis package wrapped by a multi-agent team. The analysis package owns the
-normalised metric shape, regression gate, correlation, evidence, and report contract. The agents
-orchestrate, debate interpretation, and narrate. Every verdict is computed by a tool in code that can
-be re-run by hand. The AI sits on the edges, never on the verdict.
+## System design
 
 ```mermaid
 flowchart LR
-    user(["Performance engineer"])
+    User["Performance engineer"]
 
-    subgraph product["Product surface"]
-        direction TB
-        web["Next.js dashboard<br/>overview + reports"]
-        assistant["Project assistant<br/>stateless"]
-        store[("Convex storage<br/>DB + files")]
-        live["Live queries"]
-        start["Generate report"]
-        web --> assistant
-        web --> start
-        store --> live --> web
+    subgraph Web["apps/web"]
+        Dashboard["Dashboard and report UI<br/>status: scaffold"]
+        AssistantUI["Stateless assistant UI<br/>status: planned"]
     end
 
-    subgraph sources["Data sources"]
-        direction TB
-        files["k6 / JMeter / Gatling<br/>uploaded artifacts"]
-        prom["Prometheus / APM<br/>query_range"]
+    subgraph API["packages/api - Convex"]
+        Schema["Schema and indexes<br/>implemented"]
+        IngestPersist["Ingest persistence<br/>partially implemented"]
+        ReportJob["Report job helpers<br/>partially implemented"]
+        Search["Stored-evidence search<br/>partially implemented"]
+        Agent["Mastra orchestration<br/>planned"]
     end
 
-    subgraph api["packages/api<br/>Convex"]
-        direction TB
-        action["report action"]
-        tools["Mastra tool adapter"]
-        ask["assistant action"]
-        search["search seam<br/>metrics · extracts · artifacts"]
-        writer["Trace + report writer"]
+    subgraph Rust["Rust worker"]
+        Worker["/health /ingest /analyze<br/>partially implemented"]
+        Ingest["crates/ingest<br/>k6 + recorded Prometheus"]
+        Analysis["crates/analysis<br/>implemented"]
     end
 
-    subgraph ingest["Rust worker<br/>crates/ingest + crates/analysis"]
-        direction TB
-        adapters["source adapters<br/>parse · validate · fetch"]
-        rustgate["deterministic engine<br/>stats · change-point · correlation"]
-    end
+    Store[("Convex DB and file storage")]
 
-    subgraph apiBoundary["API boundary<br/>packages/api"]
-        direction TB
-        validate["worker response validation"]
-        persist["Convex persistence"]
-        evidence["Evidence + report contract<br/>verdict · trace · recommendation"]
-        validate --> persist
-        validate --> evidence
-    end
-
-    subgraph team["Mastra agent team"]
-        direction TB
-        lead["Lead"]
-        det["Detector"]
-        corAgent["Correlator"]
-        skep["Skeptic"]
-        lead --> det
-        lead --> corAgent
-        lead --> skep
-    end
-
-    user --> web
-    web -->|read / write| store
-    start --> action
-    files --> adapters
-    prom --> adapters
-    action --> adapters
-    adapters --> rustgate --> validate
-    action --> tools
-    assistant --> ask --> search --> tools
-    tools --> team
-    det -->|reads| evidence
-    corAgent -->|reads| evidence
-    skep -->|rechecks| evidence
-    evidence --> writer
-    team -->|grounded narrative| writer
-    writer --> store
+    User --> Dashboard
+    Dashboard --> Schema
+    Dashboard --> IngestPersist
+    Dashboard --> ReportJob
+    AssistantUI --> Search
+    IngestPersist -. planned worker call .-> Worker
+    ReportJob -. planned analysis call .-> Worker
+    Worker --> Ingest
+    Worker --> Analysis
+    IngestPersist --> Store
+    ReportJob --> Store
+    Search --> Store
+    Agent -. planned narration .-> ReportJob
 ```
 
-The UI talks only to Convex: reads, writes, and live subscriptions. Generating a report invokes a
-Convex action in `packages/api`, which calls a Rust worker for source ingestion and deterministic
-analysis, then calls the Mastra agent team for orchestration and narration. Convex persists projects,
-raw artifacts, normalised runs, trace steps, verdicts, and reports. The agent team orchestrates and
-narrates; the Rust engine computes every parsed metric and verdict. A flaky agent can mis-narrate a
-number but cannot compute a wrong one.
+The UI talks only to Convex. Rust owns parsing and deterministic analysis. Convex owns user/project
+authorization, file storage references, persistence, search, report state, and UI-safe reads.
 
-The project assistant is a stateless action in PS-1. It receives the current question and `projectId`,
-then calls a search seam that exposes scoped tools for runs, metrics, reports, findings, artifact
-metadata, artifact extracts, and trace steps. Artifact exploration is search/query-first, not
-RAG-first: tools perform exact search, Convex full-text search over bounded extracts, structured
-metric queries, bounded artifact reads, and Prometheus time-window fetches. RAG is optional later for
-fuzzy document search, but it is not the source of truth for logs, metrics, runs, or findings. The
-search seam always returns typed evidence references plus optional highlights: artifact line ranges,
-Prometheus time windows, JSON paths, report sections, or trace steps. The UI can open the cited
-source and focus the exact fragment the agent used. The assistant returns an answer with citations
-and writes no messages or threads. Persisted chat is a later feature with its own schema.
+## Module boundaries
 
-### 3.1 Module layout
+| Module | Responsibility | Status |
+| --- | --- | --- |
+| `crates/analysis` | Deterministic verdicts, guard thresholds, findings, change points, correlations, evidence values | Implemented |
+| `crates/ingest` | Source adapters that parse bytes into `IngestOutput` | Partially implemented |
+| `crates/worker` | Coarse HTTP boundary over ingest and analysis | Partially implemented |
+| `packages/api` | Convex schema, auth checks, persistence, search, reports, assistant action, worker response validation | Partially implemented |
+| `packages/engine` | Turbo adapter for Cargo commands | Implemented |
+| `apps/web` | Product UI over Convex APIs | Scaffold |
+| `apps/docs` | Fumadocs documentation site | Implemented |
 
-The code is split around the seams that protect the verdict:
+Rules:
 
-- Folder and file names are nouns. Prefer one-word nouns. Use more than one word only when a tool
-  convention requires it or the one-word name would be unclear.
-- **`crates/analysis`**: Rust deterministic engine. Owns percentiles, Welch's t-test, practical-effect
-  gates, change-point detection, correlation, and machine-readable verdict evidence. It has no Convex,
-  Mastra, Better Auth, or network dependency. The credibility test suite attaches here.
-- **`crates/ingest`**: Rust source adapters. Converts k6, JMeter, Gatling, Prometheus, and OTLP inputs
-  into the shared `IngestOutput` shape. It owns parsing, validation, metric summaries, bounded series,
-  artifact extracts, and typed ingest errors.
-- **`crates/worker`**: thin Rust HTTP process over `crates/ingest` and `crates/analysis`. It exposes
-  `/ingest` and `/analyze`, accepts either small JSON payloads or Convex file URLs, and returns JSON
-  only. It owns no auth, project permissions, Convex IDs, report persistence, or agent behavior.
-- **`packages/api`**: Convex project. Owns `convex/`, schema, actions, mutations, queries, file storage,
-  trace persistence, report persistence, API-local worker response validation, the search seam, and
-  optional HTTP routes. It calls the Rust worker; it does not reimplement parsing or statistics.
-- **`apps/web`**: dashboard, reports, findings, and stateless assistant UI. Reads and writes Convex only.
-- **`packages/cli`**: terminal adapter over the report contract and API endpoints. Built after the
-  report JSON contract is stable.
-- **Skill**: thin descriptor around the CLI commands. It contains no analysis logic.
+- `crates/analysis` has no Convex, Better Auth, Mastra, HTTP client, UI, or network dependency.
+- `crates/ingest` parses and validates source data. It does not write Convex documents.
+- `crates/worker` owns no auth, project permissions, Convex IDs, persistence, reports, or agent
+  behavior.
+- `packages/api` calls Rust and validates responses before persistence. That worker client is planned,
+  not implemented.
+- `apps/web` imports only the API package boundary, not Convex implementation modules.
 
-Build order follows the same seams: Rust `k6 -> IngestOutput`, Rust analysis gate, worker endpoint,
-Convex report action, trace persistence, extracted artifact search, dashboard report, then CLI and
-skill.
+## Ingestion design
 
-Final worktree shape:
+Canonical ingest output:
 
 ```text
-apps/
-  web/
-    app/
-    components/
-    hooks/
-    package.json
-
-packages/
-  api/
-    package.json
-    convex/
-      schema.ts
-      projects.ts
-      connections.ts
-      artifacts.ts
-      runs.ts
-      reports.ts
-      findings.ts
-      assistant.ts
-      search.ts
-      ingest.ts
-      jobs.ts
-      http.ts
-      tables/
-        schema.table.ts
-      model/
-        projects.model.ts
-        runs.model.ts
-        reports.model.ts
-      report/
-        assistant.report.ts
-        ingest.report.ts
-        jobs.report.ts
-      _generated/
-        api.js
-        api.d.ts
-        server.js
-        server.d.ts
-
-  engine/
-    package.json
-
-  cli/
-    package.json
-    src/
-      index.ts
-
-crates/
-  Cargo.toml
-
-  analysis/
-    Cargo.toml
-    src/
-      gate.rs
-      change.rs
-      correlation.rs
-      stats.rs
-      schema.rs
-      lib.rs
-
-  ingest/
-    Cargo.toml
-    src/
-      k6.rs
-      jmeter.rs
-      gatling.rs
-      prometheus.rs
-      otlp.rs
-      extracts.rs
-      summary.rs
-      schema.rs
-      lib.rs
-
-  worker/
-    Cargo.toml
-    src/
-      main.rs
-
-skill/
-  SKILL.md
+artifact -> IngestOutput -> artifacts + runs + metrics + series + extracts
 ```
 
-Cargo owns the Rust workspace. pnpm owns JavaScript packages. Turborepo enters Rust through
-`packages/engine/package.json`.
+The planned upload path:
 
 ```text
-Cargo.toml             Rust workspace: crates/analysis, crates/ingest, crates/worker
-pnpm-workspace.yaml    JS workspace: apps/*, packages/*
-turbo.json             package tasks; Rust enters through packages/engine scripts
-Cargo.lock             committed at repo root
+upload source
+-> store raw artifact in Convex file storage
+-> call Rust worker once
+-> validate worker JSON in packages/api
+-> persist artifact, run, metrics, series, and extracts
+-> mark the run ready or failed
 ```
 
-`packages/engine` is a task adapter, not an application dependency:
+Implementation status:
 
-```json
-{
-  "name": "@workspace/engine",
-  "private": true,
-  "scripts": {
-    "build": "cargo build --workspace --locked",
-    "test": "cargo test --workspace --locked",
-    "dev": "cargo run -p cruize-worker"
-  }
-}
-```
+| Source | Status | Notes |
+| --- | --- | --- |
+| k6 JSONL | Implemented | Parses latency, throughput, error rate, bounded series, and extracts. |
+| Prometheus `query_range` JSON | Implemented for recorded responses | Parses provided matrix bytes into infra metrics. It does not fetch live Prometheus. |
+| JMeter JTL | Planned | Adapter exists and returns `NotImplemented`. |
+| Gatling | Planned | Adapter exists and returns `NotImplemented`. |
+| OTLP | Planned | Adapter exists and returns `NotImplemented`. |
+| Worker `fileUrl` payload | Planned | Schema accepts it, route returns `source_unreachable`. |
 
-`apps/web` depends on `@workspace/api` and imports the package boundary, not Convex implementation
-files:
+LLM extraction is not part of canonical ingest. No model creates metrics, percentiles, series,
+extracts, or verdicts.
 
-```json
-{
-  "dependencies": {
-    "@workspace/api": "workspace:*",
-    "convex": "^1.x"
-  }
-}
-```
+## Analysis design
 
-`apps/web` imports function references from the package root and Convex document types from the
-type-only model export:
-
-```typescript
-import { useMutation, useQuery } from "convex/react";
-import { api } from "@workspace/api/api";
-import type { Id } from "@workspace/api/model";
-
-const runs = useQuery(api.runs.list);
-const generateReport = useMutation(api.reports.generate);
-```
-
-`apps/web` must not import Convex generated paths or implementation modules such as
-`@workspace/api/convex/_generated/api`, `@workspace/api/convex/reports`, or
-`@workspace/api/convex/assistant`.
-
-Inside `packages/api/convex`, root files are registered Convex entrypoints and stay shallow to keep
-the generated API stable. Implementation moves into focused folders only when there is real delegated
-code:
+`crates/analysis` accepts:
 
 ```text
-convex/
-  schema.ts              schema entrypoint
-  projects.ts            api.projects.*
-  runs.ts                api.runs.*
-  reports.ts             api.reports.*
-  ingest.ts              internal.ingest.*
-  jobs.ts                internal.jobs.*
-  tables/                table definitions and shared validators
-  model/                 bounded DB helpers grouped by product noun
-  report/                report, ingest, assistant, and trace helpers
+baselines: NormalizedRun[]
+candidate: NormalizedRun
 ```
 
-Do not add empty reserved folders or `index.ts` barrels under `convex/`. If auth, worker, or storage
-code becomes substantial, add `access/`, `worker/`, or `storage/` at that point. Helper filenames use
-multiple dots, such as `runs.model.ts`, so Convex does not expose them as generated API modules.
+It returns:
 
-## 4. The agent team
+```text
+verdict
+confidence
+primaryMetric
+findings
+changePoints
+correlations
+guard
+```
 
-Four Mastra agents share one deterministic tool set:
+Verified behavior:
 
-- **Lead.** Routes the request, runs the team, assembles the final grounded answer. Computes nothing.
-- **Detector.** Calls the regression gate; reports the regression and numbers. The verdict is the tool's.
-- **Correlator.** Calls `correlate()`; reports which endpoint and metric shifted.
-- **Skeptic.** Re-runs the stats with stricter checks (sample size, baseline age, effect-vs-floor
-  margin) and may downgrade confidence or send back once. A skeptic that always approves adds nothing;
-  it must be able to change the outcome.
+- Latency decisions use p50 and report p95 when available.
+- Throughput and error-rate regressions are checked.
+- Infra metrics do not drive the verdict; they are available for correlation.
+- Guard constants are p-value `0.05`, practical effect `0.10`, error-rate zero-baseline floor `0.02`,
+  minimum samples `3`, and max baseline age `14 days`.
+- Change-point detection uses split-window mean shift.
+- Correlation uses paired samples and Pearson correlation with threshold `0.80`.
 
-The agents debate interpretation, never numbers. Tool outputs are immutable inputs to the agent
-conversation. Send-back is bounded to one pass so the team cannot loop.
+The LLM may later narrate or challenge analysis output, but it must not compute or mutate the
+deterministic verdict fields.
 
-## 5. Key flow: conversational forensics
+## Report design
 
-Report generation writes steps to Convex; the UI subscribes via a live query and re-renders as the
-trace arrives, so the user sees each claim grounded in a tool. The assistant uses the same stored
-evidence through tools, returns highlightable citations, and does not persist the conversation in
-PS-1.
+Target flow:
 
 ```mermaid
 sequenceDiagram
-    participant U as User
-    participant A as Assistant
-    participant L as Lead
-    participant D as Detector
-    participant C as Correlator
-    participant S as Skeptic
-    U->>A: "Why did p99 spike at 30 min?"
-    A->>L: investigate project evidence
-    L->>D: investigate window 25 to 35m
-    D-->>L: regression + metric citation
-    L->>C: what shifted?
-    C-->>L: CPU corr 0.91 on /owners + Prometheus time range
-    L->>S: challenge this
-    S-->>L: n ok, effect over floor, baseline 2 days old, confidence high, refresh advised
-    L-->>A: grounded explanation + recommended fix + skeptic's caveat
-    A-->>U: answer with highlighted citations
+    participant Web
+    participant API as Convex API
+    participant Worker as Rust worker
+    participant DB as Convex DB
+    participant Agent as Mastra team
+
+    Web->>API: generate report
+    API->>DB: create job and generating report
+    API->>Worker: analyze candidate against baselines
+    Worker-->>API: deterministic AnalysisOutput
+    API->>Agent: narrate and challenge evidence
+    Agent-->>API: grounded summary and recommendation
+    API->>DB: persist report, findings, and steps
+    API-->>Web: ready report id
 ```
 
-## 6. Regression decision (deterministic analysis)
+Current status:
 
-The first QA question is "how do you know it's not noise?". Answered in code:
+- `reports.generate` authorizes the project and starts queued report state.
+- Internal completion and failure mutations can persist ready/failed reports, findings, and steps.
+- No code maps stored Convex runs into `AnalysisRequest`.
+- No code calls worker `/analyze` from `packages/api`.
+- No Mastra team or LLM provider is wired.
 
-- **Welch's t-test** against the historical baseline with a double gate: flag only if significant
-  (p < 0.05) and past a practical-effect floor (~10%). Significance alone flags trivial changes; the
-  floor makes it meaningful. Applied to latency, throughput, and error-rate.
-- **Decide on the median (p50); report p95.** The median is robust to one-off spikes.
-- **Change-point detection** answers "where in the series did it shift?".
-- Implemented in Rust and covered by `cargo test` against known inputs. TypeScript fixture tests
-  validate that the worker's JSON output still matches the Convex-facing schemas.
-- The analysis interface is one call: baseline `NormalizedRun[]` plus candidate `NormalizedRun`,
-  returning verdict, evidence, confidence, change-point, and guard threshold. Percentiles, Welch's
-  t-test, floors, and guard-threshold tuning are implementation details.
-- Tests attach to that interface. Helper math tests are allowed, but the required suite exercises the
-  whole gate against known baseline, regression, noisy-but-fine, and good-vs-good inputs.
+## Search and assistant
 
-The report closes with a recommended remediation action. The LLM, grounded in the localised evidence,
-suggests a likely fix (for example, "p99 tracks CPU on `/owners`, consistent with an N+1; consider a
-JOIN FETCH"), labelled a suggestion for a human, never an action the system takes.
-
-## 7. Ingestion
-
-OTLP is the unifying spine but does not cover every source, so parsers are required:
-
-- **OTLP-native:** k6 (`--out experimental-opentelemetry`), Gatling Enterprise, Prometheus, APMs.
-- **File parsers (Rust):** JMeter JTL and Gatling OSS have no OTLP export.
-
-All sources normalise to one internal metric shape before detection or correlation runs. The
-normalised shape is defined as a shared JSON contract in TypeScript and mirrored by Rust serde types.
-Source adapters live in `crates/ingest` and use a schema-first parse-and-validate step with typed
-errors. Convex actions in `packages/api` call the Rust worker through the TypeScript facade and
-persist the resulting `NormalizedRun`.
-
-The ingest path has five durable outputs:
+PS-1 assistant answers are stateless:
 
 ```text
-artifact   raw uploaded or fetched source, stored unchanged
-runs       normalized run envelope
-metrics    queryable metric summaries
-series     bounded point chunks for charts, change-points, and correlation
-extracts   bounded searchable fragments for citations and assistant tools
+question + projectId -> scoped stored-evidence reads -> answer + citations
 ```
 
-Adapters do not write Convex documents directly. They return typed JSON. `packages/api` owns storage,
-authorization, and persistence; `crates/ingest` owns parsing, validation, and source fetching;
-`crates/analysis` owns verdicts. This keeps the ingestion seam testable without Convex and keeps the
-database writes consistent.
+Implemented search reads cover runs, metrics, series, reports, findings, extracts, artifacts, steps,
+and an explicit unsupported response for live Prometheus queries. The current assistant is a
+deterministic action that builds an answer from those stored-evidence reads and does not persist chat
+state.
 
-LLM extraction is not part of the canonical ingest path. If structured model output is used, it is
-limited to report narration, hypothesis generation, recommendations, or optional document annotation.
-It must never be the source of truth for parsed metrics, percentiles, regression gates, or
-Prometheus values.
+Planned agent behavior may improve orchestration and narration, but search stays source-of-truth:
+structured tables, exact search, Convex full-text search over `extracts`, and bounded reads. Semantic
+retrieval is deferred and must return the same evidence-reference shape.
 
-### 7.1 Adapter contract
+## Scheduled checks
 
-One normalised shape (`NormalizedRun`) that the regression gate and correlation consume; they never
-know the source. Defined as a runtime schema, with the static `type` derived from it as the single
-source of truth.
-The aggregate `summary` and the time-series `points` are both optional: each adapter provides what its
-source has, and downstream declares what it needs (`detect` requires `summary`; change-point and
-`correlate` require `points`).
+Deferred for the first slice.
 
-```typescript
-import { z } from "zod";
+A scheduled check cannot create new performance-test data. It can only analyze newly uploaded runs or
+pull a fresh window from a connected source once live source fetching and callable secrets exist.
 
-const MetricSeries = z.object({
-  name: z.string(), // "http_req_duration" | "errors" | "cpu"
-  kind: z.enum(["latency", "throughput", "error_rate", "infra"]),
-  unit: z.string(), // "ms" | "req/s" | "ratio" | "percent"
-  labels: z.record(z.string(), z.string()), // { endpoint, method }
-  summary: z
-    .object({
-      p50: z.number().optional(),
-      p95: z.number().optional(),
-      p99: z.number().optional(),
-      mean: z.number().optional(),
-      count: z.number(),
-    })
-    .optional(), // aggregates feed the t-test
-  points: z.array(z.object({ t: z.number(), v: z.number() })).optional(), // series feed change-point + correlation
-});
+Do not build scheduler UI, Slack/email delivery, or alert routing until the uploaded k6 report path is
+complete.
 
-const NormalizedRun = z.object({
-  runId: z.string(),
-  source: z.enum(["k6", "jmeter", "gatling", "prometheus", "otlp"]),
-  startedAt: z.number(),
-  endedAt: z.number(),
-  metrics: z.array(MetricSeries),
-});
-type NormalizedRun = z.infer<typeof NormalizedRun>;
+## Security and trust boundaries
 
-const ArtifactExtract = z.object({
-  kind: z.enum(["text", "json", "log"]),
-  text: z.string(),
-  lineStart: z.number().optional(),
-  lineEnd: z.number().optional(),
-  path: z.string().optional(),
-  index: z.number(),
-});
+- Better Auth is planned as the identity system, but it is not installed yet.
+- Current Convex access expects `users.by_authId` rows to already exist.
+- Public reads must return UI-safe data only.
+- Callable secret encryption/decryption is planned. The current `secrets` table shape exists, but
+  `internal.secrets.get` is a placeholder and no live provider fetch uses secrets.
+- Do not log PII, auth headers, cookies, raw request headers, user agents, or secret-bearing payloads.
 
-const IngestOutput = z.object({
-  run: NormalizedRun,
-  extracts: z.array(ArtifactExtract),
-});
-type IngestOutput = z.infer<typeof IngestOutput>;
-```
+## Next backend seam
 
-The failure channel is part of the contract. Adapters return typed errors, never throw:
+The next backend step is not a new abstraction. It is one worker client in `packages/api` that:
 
-```typescript
-type IngestError = ParseError | SchemaError | SourceUnreachable;
-
-type IngestResult =
-  | { ok: true; output: IngestOutput }
-  | { ok: false; error: IngestError };
-
-type SourceAdapter<RawInput> = {
-  readonly source: IngestOutput["run"]["source"];
-  readonly ingest: (input: RawInput) => Promise<IngestResult>;
-};
-```
-
-Contract rules:
-
-1. **Dependency inversion.** Downstream tools depend only on `NormalizedRun`. A new source is one new
-   `SourceAdapter` plus its raw schema; nothing downstream changes.
-2. **Validate once, at the boundary.** Schema parsing happens at ingest. Past the adapter the data is
-   trusted and typed, with no defensive re-checking downstream.
-3. **Pure except for I/O.** File parsers are pure; only the Prometheus and OTLP adapters touch the
-   network, so only they can raise `SourceUnreachable`.
-4. **Extracts are a read model.** Text, JSON snippets, and log fragments are extracted for search and
-   citation. They are not another copy of the raw artifact and they stay bounded.
-5. **Placement.** Adapters live in `crates/ingest`; Convex stores the raw artifact plus the
-   normalized output.
-
-The first shipped adapter is a Rust k6 upload adapter for the demo path. Avoid a generic adapter
-registry until the second adapter lands; the contract can exist without adding registry indirection.
-
-### 7.2 Persistence flow
-
-The API is the only layer that knows Convex IDs:
-
-```text
-upload or fetch source
-  -> store raw artifact
-  -> call Rust worker once with a storage URL or small payload
-  -> validate IngestOutput in TypeScript
-  -> insert run
-  -> insert metrics
-  -> insert series
-  -> insert extracts
-  -> mark artifact and run ready
-```
-
-This gives the product both exact computation inputs and fast query surfaces. Reports and findings
-cite `metrics`, `series`, `extracts`, and `artifacts` instead of citing opaque model output.
-
-The Rust worker boundary is coarse-grained. Convex calls it during ingest or report generation, then
-persists the result. Search tools, assistant tools, chart reads, and report views read from Convex and
-do not call Rust per metric, per chart window, or per agent turn.
-
-### 7.3 How a source connects
-
-Two ingest modes, chosen by what the source is:
-
-- **Upload (perf-test artifacts).** The user provides a JMeter JTL, k6 JSON, or Gatling log as a file
-  or a URL the dashboard fetches. The artifact is stored and parsed by the Rust worker. These adapters
-  are pure (`bytes -> NormalizedRun`), so they raise only `ParseError` / `SchemaError`.
-- **Connect (Prometheus).** The user provides a base URL plus auth (basic or bearer). The adapter runs
-  one `query_range` over the analysis window for the infra metrics (CPU, memory, network), which feed
-  the cross-layer correlation. This is the one network adapter, so it alone can raise
-  `SourceUnreachable`; it is tested against a recorded Prometheus response.
-
-### 7.4 Querying and assistant tools
-
-The assistant does not receive project dumps or raw artifacts. It calls scoped tools exposed by
-`packages/api/convex/search.ts`:
-
-```text
-listRuns
-getRun
-listReports
-getReport
-listFindings
-searchMetrics
-readSeries
-searchExtracts
-readArtifact
-queryPrometheus
-```
-
-Each tool starts from a verified `projectId`, uses an indexed access path, and returns the smallest
-useful slice plus typed evidence references. `searchExtracts` uses exact terms and Convex full-text
-search over `extracts`. `readSeries` returns bounded point windows. `readArtifact` returns bounded
-line, page, JSON-path, or time-window fragments, not whole files by default.
-
-The query pattern should look like code-agent exploration: build a compact map of project evidence,
-then read the exact fragments needed. RAG can be added later behind `searchExtracts` for fuzzy prose
-documents, but logs, metrics, Prometheus ranges, test JSON, and stack traces stay on structured
-filters, exact search, full-text search, and bounded reads.
-
-### 7.5 Scheduled regression checks
-
-Scheduled checks are useful only when Cruize can see fresh data. A Convex cron cannot invent a new
-k6, JMeter, or Gatling result. It can only:
-
-- Pull a fresh time window from a connected source such as Prometheus or OTLP.
-- Analyze a run that was uploaded or pushed into Cruize by CI.
-- Compare the newest candidate run against stored baseline runs.
-
-For this version, treat scheduled checks as an optional thin slice, not a parallel product. The
-implementation is one Convex cron that calls a server function for due project monitors. That
-function finds projects with active pull-capable connections or newly ingested runs, selects the
-candidate and baseline runs, runs the same deterministic regression gate, and creates a report and
-finding only when the threshold is crossed.
-
-Do not build scheduler UI, Slack/email delivery, or custom alert routing for the first slice. The
-dashboard can show the latest monitor status and any new finding. External notifications are a later
-decision.
-
-Boundary: upload-only projects cannot be checked on a schedule unless an external actor keeps adding
-new artifacts. For a demo without active data pulling, either run against Prometheus/OTLP or simulate
-fresh runs by uploading a new k6 artifact before the cron check.
-
-## 8. CLI and skills
-
-### 8.1 The closed loop
-
-Our system finds regressions and localises causes. Claude Code, via the skill, reads the same
-structured report from the terminal. The code-change loop stays local to the developer for this
-version:
-
-```mermaid
-sequenceDiagram
-    participant CC as Claude Code
-    participant SK as Skill
-    participant CLI as Our CLI
-    participant API as Our API / Agent team
-    CC->>SK: run perf-analyze
-    SK->>CLI: invoke with project and run context
-    CLI->>API: generate or fetch report
-    API-->>CLI: regression report (what, where, why, suggested fix)
-    CLI-->>SK: structured result
-    SK-->>CC: regression context
-    CC->>CC: inspect local code and propose a fix
-```
-
-The organisation connects their tools once (k6, JMeter, Prometheus, APM) via our API. From that
-point on, the CLI and skill make the full loop available inside any Claude Code session.
-
-### 8.2 CLI
-
-The CLI is the terminal interface between Claude Code and our API. It is not a standalone tool; its
-job is to call Convex HTTP routes or actions, pass project and run context, and return
-structured results to the terminal so Claude Code can act on them.
-
-```
-perf-analyze --project <id> --run <id>   # generate or stream report
-perf-report  --run <id>                  # fetch a stored report
-perf-status --project <id>               # show connected sources and last run
-```
-
-Every command returns structured JSON so Claude Code can parse the output, not just read prose.
-That JSON is the same report contract used by the dashboard. The CLI is reproducible: a human can run
-it directly and get the same verdict the agent produced.
-
-### 8.3 Skills
-
-A skill wraps the CLI for Claude Code users. Installing the skill gives Claude Code knowledge of
-what the CLI can do and how to call it. From that point, Claude Code can:
-
-- Generate or fetch a report for a project.
-- Read the regression report and understand where the slowdown is and what likely caused it.
-- Inspect local code and propose a fix.
-
-The skill does not contain logic. It is a thin descriptor that teaches Claude Code to call the CLI
-and interpret its output. The CLI calls our API. Our API runs the agent team. The agent team
-produces the verdict. Claude Code acts on it.
-
-## 9. Alternatives considered
-
-- **Single agent vs. multi-agent team.** Chose the team for the visible skeptic challenge. Cost is
-  higher variance, mitigated by bounded send-back and shared deterministic tools.
-- **Stats/parsers in TypeScript vs. Rust.** Chose Rust for the CPU/RAM-heavy path: large artifact
-  parsing, summaries, change-point detection, and correlation. TypeScript remains the product boundary
-  because Convex, agents, persistence, and UI are already TS-native.
-- **Rust inside Convex Node actions vs. HTTP worker.** Chose an HTTP worker with coarse calls for ingest
-  and analysis. The worker is not used from search tools, chart reads, or agent turns.
-- **Integration platform (Nango/Airbyte/Meltano) vs. OTLP + parsers.** Rejected: those are
-  OAuth-SaaS/DB ETL platforms with no perf-tool connectors. OTLP is the real standard here.
-- **RAG as the primary artifact system vs. a search seam.** Rejected primary RAG: logs, metrics,
-  Prometheus ranges, test JSON, and stack traces need structured filters, exact search, bounded
-  reads, and typed citations. Semantic document retrieval can be added later behind the same search
-  seam when fuzzy prose search becomes necessary.
-- **Causal RCA vs. correlation/localisation.** Rejected causal claims: state-of-the-art reaches about
-  67% top-1 even with known topology, which a QA panel will not accept.
-- **Auto-remediation vs. recommend-only.** Rejected as unsafe and a credibility risk for QA reviewers.
-- **Separate Bun server vs. Convex API package.** Chose Convex actions first. A separate server is only
-  warranted if Mastra, connector polling, streaming, or runtime limits require it.
-
-## 10. Cross-cutting
-
-- **Trust boundary.** Verdicts are deterministic and reproducible; the LLM only narrates pre-computed
-  numbers, with no raw logs in its context and no computation of its own.
-- **Rust boundary.** Rust owns CPU/RAM-heavy parsing and math. TypeScript owns auth, project
-  authorization, Convex IDs, persistence, search tools, report contracts, and agent orchestration.
-  Rust responses are validated in TypeScript before any database write.
-- **Credibility.** Raw artifacts (k6 JSON, Prometheus scrapes) are stored and shown.
-- **Auth.** Better Auth owns identity and sessions. Convex functions and HTTP routes resolve the
-  local app user from the Better Auth session before reading or writing product data.
-- **Secrets.** Connection credentials are stored encrypted with one server-only environment secret.
-  Public reads return redacted connection config only.
-- **Failure modes.** Send-back is bounded; a flaky agent cannot corrupt a verdict because the tools
-  own it.
-
-## 11. Risks and open questions
-
-- **PREVENT (guard-test generation)** is the one unproven bet. Prototype before committing; never
-  load-bearing for the brief.
-- **Multi-agent variance** is the chief delivery risk; mitigations in §4.
-- **Rust worker deployment** is the chief implementation risk outside the agent loop. Keep the first
-  endpoint narrow (`/ingest` for k6 JSON) and run it locally for the demo if needed.
-- **Demo ingestion path.** k6-JSON file adapter first (zero infra), with OTLP as the scale story.
-- **CLI output schema (open).** The structured JSON contract between the CLI and Claude Code needs to be defined before the skill is written.
-
-## 12. Future design decisions
-
-- **Repository integration.** Not in this version. The MVP has no GitHub login, repository access,
-  branch context, PR comments, or automated PR creation. If repository-level access becomes necessary,
-  prefer a GitHub App with installation-scoped permissions over broad OAuth.
-- **External notifications.** Scheduled checks can create reports and findings first. Email, Slack,
-  webhook delivery, alert deduplication, and routing policy should wait until the regression signal
-  is proven useful and not noisy.
-
-## 13. Demo
-
-Spring PetClinic with a real, togglable N+1 query: a genuine code-path defect, not a faked symptom,
-so the ingested data is honest. One airtight path end-to-end.
+1. Validates worker URL configuration.
+2. Calls `/ingest` and `/analyze`.
+3. Validates worker JSON before persistence.
+4. Maps safe worker errors to API errors.
+5. Lets uploaded k6 data become a ready run and then a ready cited report.

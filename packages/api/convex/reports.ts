@@ -1,7 +1,13 @@
 import { makeFunctionReference } from "convex/server";
 import { type Infer, v } from "convex/values";
 import type { Id } from "@/_generated/dataModel";
-import { action, internalMutation, mutation, query } from "@/_generated/server";
+import {
+  action,
+  internalMutation,
+  internalQuery,
+  mutation,
+  query,
+} from "@/_generated/server";
 import { requireProject } from "@/access/auth.access";
 import { findingView, reportView } from "@/access/view.access";
 import {
@@ -9,6 +15,11 @@ import {
   listReportFindings,
   listReports,
 } from "@/model/reports.model";
+import {
+  type LoadAnalysisResult,
+  loadAnalysisRequest,
+  mapAnalysisOutput,
+} from "@/report/analysis.report";
 import {
   completeReportJob,
   failReportJob,
@@ -25,6 +36,13 @@ import {
   stepStatus,
   verdict,
 } from "@/tables/validators.table";
+import {
+  analyze as analyzeWorker,
+  type WorkerConfig,
+  type WorkerError,
+} from "@/worker/client.worker";
+
+const WORKER_URL_ENV = "CRUIZE_WORKER_URL";
 
 const reportStartArgs = v.object({
   projectId: v.id("projects"),
@@ -110,6 +128,9 @@ export type FailReportArgs = {
   reportId: Id<"reports">;
   error: Infer<typeof error>;
 };
+export type LoadAnalysisArgs = ReportStartArgs & {
+  reportId: Id<"reports">;
+};
 
 const requireProjectQuery = makeFunctionReference<
   "query",
@@ -122,6 +143,24 @@ const startReportMutation = makeFunctionReference<
   ReportStartArgs,
   ReportStartResult
 >("reports:start");
+
+const loadAnalysisQuery = makeFunctionReference<
+  "query",
+  LoadAnalysisArgs,
+  LoadAnalysisResult
+>("reports:loadAnalysis");
+
+const completeReportMutation = makeFunctionReference<
+  "mutation",
+  CompleteReportArgs,
+  Infer<typeof reportCompletionResult>
+>("reports:complete");
+
+const failReportMutation = makeFunctionReference<
+  "mutation",
+  FailReportArgs,
+  Infer<typeof reportFailureResult>
+>("reports:fail");
 
 const detailView = v.object({
   report: reportView,
@@ -144,6 +183,15 @@ const statusView = v.object({
     })
   ),
   updatedAt: v.number(),
+});
+
+const getWorkerConfig = (): WorkerConfig => ({
+  url: process.env[WORKER_URL_ENV],
+});
+
+const toReportError = (workerError: WorkerError): Infer<typeof error> => ({
+  code: workerError.code,
+  message: workerError.message,
 });
 
 export const list = query({
@@ -174,7 +222,42 @@ export const generate = action({
   handler: async (ctx, args) => {
     await ctx.runQuery(requireProjectQuery, { projectId: args.projectId });
 
-    return await ctx.runMutation(startReportMutation, args);
+    const started = await ctx.runMutation(startReportMutation, args);
+
+    try {
+      const loaded = await ctx.runQuery(loadAnalysisQuery, {
+        ...args,
+        reportId: started.reportId,
+      });
+      const analyzed = await analyzeWorker(getWorkerConfig(), loaded.request);
+
+      if (analyzed.isErr()) {
+        await ctx.runMutation(failReportMutation, {
+          ...started,
+          error: toReportError(analyzed.error),
+        });
+
+        return started;
+      }
+
+      await ctx.runMutation(completeReportMutation, {
+        ...started,
+        result: mapAnalysisOutput(analyzed.value, loaded.refs),
+      });
+
+      return started;
+    } catch (cause) {
+      await ctx.runMutation(failReportMutation, {
+        ...started,
+        error: {
+          code: "report_generation_failed",
+          message:
+            cause instanceof Error ? cause.message : "Report generation failed",
+        },
+      });
+
+      return started;
+    }
   },
 });
 
@@ -207,6 +290,17 @@ export const complete = internalMutation({
   },
   returns: reportCompletionResult,
   handler: async (ctx, args) => await completeReportJob(ctx, args),
+});
+
+export const loadAnalysis = internalQuery({
+  args: {
+    projectId: v.id("projects"),
+    runId: v.id("runs"),
+    baselineIds: v.array(v.id("runs")),
+    reportId: v.id("reports"),
+  },
+  returns: v.any(),
+  handler: async (ctx, args) => await loadAnalysisRequest(ctx, args),
 });
 
 export const fail = internalMutation({

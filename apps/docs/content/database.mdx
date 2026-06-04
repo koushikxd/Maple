@@ -1,113 +1,87 @@
 ---
 title: Database
-description: Convex schema design, indexes, relations, and type-safety rules.
+description: Intended Convex schema, live implementation status, access paths, and deferred tables.
+icon: Database
 ---
 
-## 1. Purpose
+This page describes the intended PS-1 Convex design and marks what is live today.
 
-PS-1 stores a project-centered performance history:
+<Callout title="Planned schema with live status" type="info">
+  This is the intended Convex-first PS-1 schema. The status tables below separate implemented code
+  from planned or deferred storage design.
+</Callout>
 
-1. A user creates a project.
-2. The user adds connections or uploads result files.
-3. The system turns those inputs into runs and metrics.
-4. The user generates reports from runs.
-5. Reports create findings.
-6. The overview assistant answers project-level questions without storing chat history.
+<Files>
+  <Folder defaultOpen name="packages/api/convex">
+    <File name="schema.ts" />
+    <Folder defaultOpen name="tables">
+      <File name="*.table.ts" />
+      <File name="validators.table.ts" />
+    </Folder>
+  </Folder>
+</Files>
 
-The database should optimize for product clarity, live UI updates, and type-safe Convex functions.
-The user-facing nouns are `projects`, `runs`, `reports`, `findings`, `connections`, and `assistant`.
-`monitors` may appear later as scheduled checks. Internal execution state exists, but it should not
-leak into navigation.
+## Status
 
-## 2. Naming
+Verified against code on 2026-05-28.
 
-### 2.1 Tables
+| Table | Status | Purpose |
+| --- | --- | --- |
+| `users` | Implemented | Local app user linked to auth identity. |
+| `projects` | Implemented | Project ownership root. |
+| `connections` | Implemented | Upload, Prometheus, and OTLP connection metadata. |
+| `secrets` | Partially implemented | Secret shapes exist. Encryption/decryption and callable reads are not wired. |
+| `artifacts` | Implemented | Raw artifact metadata and Convex storage id. |
+| `extracts` | Implemented | Bounded searchable citation fragments. |
+| `runs` | Implemented | Normalized run envelope. |
+| `metrics` | Implemented | Queryable metric summaries. |
+| `series` | Implemented | Bounded point windows. |
+| `jobs` | Implemented | Report-generation state. |
+| `reports` | Implemented | Report snapshots. |
+| `findings` | Implemented | Structured report findings. |
+| `steps` | Implemented | Visible report trace steps. |
+| `monitors` | Deferred | Scheduled checks after fresh data sources are wired. |
+| `chunks` | Deferred | Semantic retrieval index after exact and structured search are proven insufficient. |
 
-Tables use plural, one-word nouns where possible:
+## Product nouns
+
+Primary user-facing nouns:
 
 ```text
-users
 projects
-connections
-artifacts
-extracts
 runs
-metrics
-series
 reports
 findings
-monitors
+connections
+assistant
+```
+
+Supporting evidence nouns:
+
+```text
+artifacts
+extracts
+metrics
+series
 jobs
 steps
 secrets
-chunks
 ```
 
-`connections` replaces `sources` because "source" is ambiguous in the UI. Users understand
-"Connections" for Prometheus, APM, and future integrations.
+`jobs` and `steps` support report generation. They should appear as trace evidence, not as primary
+navigation.
 
-`extracts` is the bounded text read model for artifact search. `chunks` is a delayed semantic-search
-index table. It should not ship until fuzzy document retrieval is a real product requirement.
+## Naming rules
 
-### 2.2 Fields
+- Tables use plural one-word nouns where possible.
+- Convex fields use `camelCase`.
+- Use `_creationTime` for database creation time.
+- Add timestamps only when they carry domain meaning: `updatedAt`, `startedAt`, `endedAt`,
+  `archivedAt`, `deletedAt`.
+- Index names use `by_` plus fields in query order.
+- Add indexes only for known access paths.
 
-Convex does not provide Prisma-style `@@map` or column aliasing. Schema keys are stored field names
-and generated TypeScript property names. Use `camelCase` fields in Convex for best type safety and
-developer experience:
-
-```typescript
-projectId: v.id("projects");
-startedAt: v.number();
-storageId: v.id("_storage");
-```
-
-Do not force `snake_case` fields in Convex. That would make every function and React query use
-`snake_case`, or require manual mappers that add no value. If data is exported to SQL later, perform
-that mapping at the export seam.
-
-### 2.3 Indexes
-
-Index names use Convex's common `by_` convention and field names in order:
-
-```text
-by_projectId
-by_projectId_status
-by_reportId_order
-```
-
-Fields in compound indexes must match the query order. Add indexes only for known access paths.
-Avoid redundant prefix indexes. For example, `by_projectId` and `by_projectId_status` usually should
-not both exist unless the shorter index is needed for `_creationTime` ordering.
-Use the leftmost prefix of a compound index when it matches the access path.
-
-### 2.4 Time
-
-Convex automatically adds `_creationTime` to every document. Use it for database creation time; do
-not add a duplicate `createdAt`.
-
-Use explicit timestamps only when the timestamp has domain meaning:
-
-- `updatedAt` for mutable records whose content changes.
-- `startedAt` and `endedAt` for source run time or job execution time.
-- `archivedAt` and `deletedAt` for soft lifecycle state.
-
-Do not patch parent rows just to show child activity. If the overview needs activity ordering, add a
-dedicated `lastActivityAt` later instead of overloading `updatedAt`.
-
-## 3. Architecture
-
-```text
-Better Auth user
-  -> users
-  -> projects
-  -> connections
-  -> runs
-  -> reports
-  -> findings
-```
-
-Convex documents are the reactive read model. Convex file storage holds raw artifacts. Mastra and the
-deterministic analysis package create reports and findings through Convex mutations.
+## Entity model
 
 ```mermaid
 erDiagram
@@ -118,1117 +92,183 @@ erDiagram
     projects ||--o{ runs : contains
     projects ||--o{ reports : generates
     projects ||--o{ findings : tracks
-    projects ||--o{ monitors : schedules
+    projects ||--o{ jobs : runs
     connections ||--o{ artifacts : produces
     connections ||--o{ runs : imports
-    connections ||--o{ monitors : feeds
     artifacts ||--o{ extracts : yields
     artifacts ||--o{ runs : creates
-    artifacts ||--o{ chunks : indexes
     runs ||--o{ metrics : summarizes
+    runs ||--o{ series : contains
     metrics ||--o{ series : samples
-    reports ||--o{ findings : creates
     jobs ||--o{ steps : streams
     jobs ||--o{ reports : generates
+    reports ||--o{ findings : creates
 ```
 
-## 4. Rules
-
-### 4.1 Auth
-
-Better Auth owns authentication tables and sessions. Product tables reference the local app user:
+Deferred tables:
 
 ```text
-Better Auth user -> users.authId -> users._id -> projects.userId
+monitors  scheduled checks once fresh source data exists
+chunks    semantic retrieval index derived from extracts
 ```
 
-Application code does not use email as an ownership key.
+## Auth and ownership
 
-### 4.2 Reactivity
+Planned identity owner: Better Auth.
 
-Reactivity comes from queries over product tables:
+Current Convex access expects the local user row to already exist:
 
-| UI surface     | Reactive tables                                                |
-| -------------- | -------------------------------------------------------------- |
-| Overview       | `runs`, `reports`, `findings`, `connections`                   |
-| Runs           | `runs`, `metrics`                                              |
-| Report detail  | `reports`, `findings`, `steps`                                 |
-| Findings inbox | `findings`                                                     |
-| Connections    | `connections`                                                  |
-| Assistant      | `runs`, `metrics`, `reports`, `findings`, `artifacts`, `extracts`, `steps` |
+```text
+auth identity subject -> users.authId -> users._id -> projects.userId
+```
 
-`jobs` and `steps` support live generation state. They are not primary product nouns.
+Current status:
 
-### 4.3 Functions
+- `requireUser` reads `ctx.auth.getUserIdentity()`, uses `identity.subject`, and queries
+  `users.by_authId`.
+- `requireProject` verifies `project.userId === user._id`.
+- No first-sign-in sync/upsert path is implemented yet.
+- Application code must not use email as an ownership key.
 
-Public Convex functions are the product API. They validate args and returns, resolve the Better Auth
-session, check project ownership, and return only UI-safe data.
+## Live indexes
 
-Use internal functions for server-only work:
+| Table | Indexes |
+| --- | --- |
+| `users` | `by_authId`, `by_email` |
+| `projects` | `by_userId`, `by_userId_slug` |
+| `connections` | `by_projectId` |
+| `secrets` | `by_connectionId`, `by_projectId` |
+| `artifacts` | `by_projectId`, `by_storageId` |
+| `extracts` | `by_artifactId_index`, `by_projectId`, `search_text` |
+| `runs` | `by_projectId_startedAt` |
+| `metrics` | `by_runId_kind` |
+| `series` | `by_metricId_index`, `by_runId` |
+| `jobs` | `by_projectId` |
+| `reports` | `by_projectId`, `by_projectId_status`, `by_runId` |
+| `findings` | `by_projectId_status_updatedAt`, `by_reportId`, `by_runId` |
+| `steps` | `by_jobId_order` |
 
-- Secret reads and decryption.
-- Ingest writes after file parsing or Prometheus/OTLP fetches.
-- Report job state and trace step writes.
-- Monitor execution from cron.
+## Function boundaries
 
-Actions own network and LLM side effects. Mutations own database writes. When an action needs to
-write, pass document IDs to an internal mutation so the mutation reads fresh state inside the
-transaction.
+Public Convex functions are the product API. They validate args and returns, resolve the current
+identity, check project ownership, and return UI-safe data.
 
-Function modules should mirror product nouns so the generated API stays obvious:
+Internal functions handle server-only work:
 
-| Module           | API shape                                    |
-| ---------------- | -------------------------------------------- |
-| `projects.ts`    | `api.projects.*`                             |
-| `connections.ts` | `api.connections.*`                          |
-| `runs.ts`        | `api.runs.*`                                 |
-| `reports.ts`     | `api.reports.*`                              |
-| `findings.ts`    | `api.findings.*`                             |
-| `assistant.ts`   | `api.assistant.*`                            |
-| `search.ts`      | `api.search.*` for project-scoped retrieval  |
-| `secrets.ts`     | `internal.secrets.*` only                    |
-| `ingest.ts`      | `internal.ingest.*` for parser writes        |
-| `jobs.ts`        | `internal.jobs.*` for report trace writes    |
-| `monitors.ts`    | `internal.monitors.*` until scheduling ships |
+| Function module | Status | Role |
+| --- | --- | --- |
+| `projects.ts` | Implemented | list, create, get, overview, archive, internal require |
+| `connections.ts` | Implemented | list, create, update status, redacted connection views |
+| `artifacts.ts` | Implemented | list and get artifact metadata plus storage URL |
+| `runs.ts` | Implemented | recent runs, run detail, bounded series reads |
+| `reports.ts` | Partially implemented | start/generate/status/get plus internal complete/fail |
+| `findings.ts` | Implemented | list and status update |
+| `jobs.ts` | Implemented | bounded trace reads and internal step append |
+| `search.ts` | Partially implemented | stored-evidence search; live Prometheus returns unsupported |
+| `assistant.ts` | Partially implemented | deterministic stateless stored-evidence answer |
+| `ingest.ts` | Partially implemented | internal persistence only; no public upload action |
+| `secrets.ts` | Planned | placeholder internal read returns `null` |
 
-Root function modules stay thin so generated references remain flat. Substantial implementation
-lives behind those roots:
+Root function modules stay shallow. Implementation lives under `access/`, `model/`, `report/`, and
+`tables/`. Do not add barrel files.
 
-| Folder      | Purpose                                                               |
-| ----------- | --------------------------------------------------------------------- |
-| `tables/`   | Schema table definitions and shared Convex validators for `schema.ts` |
-| `model/`    | Bounded DB read/write helpers grouped by product noun                 |
-| `report/`   | Report, ingest persistence, assistant, and trace helpers              |
+## Persistence rules
 
-Do not add empty reserved folders. Add `access/`, `worker/`, or `storage/` only when a root Convex
-module delegates real code there. Helper filenames use multiple dots, such as `runs.model.ts`, so
-Convex skips them as generated API entrypoints. Do not add `index.ts` barrels in Convex
-implementation folders.
+Do not store one large `NormalizedRun` document. Persist:
 
-### 4.4 Queries
+```text
+runs      run envelope
+metrics   queryable summaries
+series    bounded point windows
+artifacts raw source metadata and storage id
+extracts  searchable citation fragments
+```
 
-Every public reactive query starts from the current user or a verified `projectId`, then uses
-`withIndex`. No public query should scan a whole table.
-
-Use bounded reads:
-
-- Overview queries use `take` limits for recent runs, latest reports, and open findings.
-- Inbox-style screens use pagination once the result can grow past a small project-local list.
-- Report traces use `steps.by_jobId_order` with a limit first, then pagination if traces get long.
-- Assistant and search tools return the smallest relevant slice, not raw artifacts or full project
-  history.
-
-`collect()` is acceptable only after a selective index where the result is known to stay small.
-Otherwise use `take`, `paginate`, a summary field, or a purpose-built table.
-
-### 4.5 Storage
-
-Convex file storage is not path-based. A stored file is addressed by `Id<"_storage">`.
+Convex file storage is addressed by `Id<"_storage">`, not fake native paths:
 
 ```text
 artifacts.storageId -> _storage
 ```
 
-Do not construct native Convex paths such as `userId/projectId/file`. Project structure belongs in
-tables and indexes.
-
-If raw artifacts later move to S3 or R2, use project-rooted object keys:
+If raw artifacts later move to object storage, use project-rooted object keys:
 
 ```text
 projects/{projectId}/artifacts/{artifactId}/{name}
 ```
 
-Do not use user-rooted keys. Projects may later move from personal ownership to teams.
+## Integrity rules
 
-### 4.6 Secrets
+Convex validates `Id<table>` types but does not enforce foreign-key constraints or cascades.
 
-For the hackathon version, store connection credentials in `secrets` as encrypted strings. Use one
-server-only environment secret for encryption, similar in spirit to `BETTER_AUTH_SECRET`.
-
-Do not hash credentials that must be used later. Hashes are one-way and cannot be decrypted to call
-Prometheus or OTLP. A short fingerprint is acceptable for display or change detection, but the
-callable credential must be encrypted.
-
-No public Convex query returns secret values.
-
-### 4.7 Normalisation
-
-Do not store the entire `NormalizedRun` only as one large document. Use:
-
-```text
-runs      run envelope
-metrics   queryable summaries
-series    bounded point chunks
-artifacts raw source files or snapshots
-extracts  searchable text fragments
-```
-
-This keeps live queries small and evidence easy to cite.
-
-The canonical ingest output is typed JSON from the Rust worker, validated by the Convex API boundary
-before persistence. It is not model-generated JSON:
-
-```text
-artifact -> IngestOutput -> runs + metrics + series + extracts
-```
-
-Rust adapters parse and validate source data. Convex functions validate the worker response, then
-persist the parsed output. LLM structured output may produce report text
-or optional document annotations, but it must not create canonical metrics, percentiles, series
-points, or regression verdicts.
-
-Keep arrays bounded. If `evidence`, `points`, or trace data can grow without a clear cap, move it to
-a child table and query it with pagination. Convex reactivity works best when list surfaces subscribe
-to small documents and indexed ranges, not large append-only blobs.
-
-### 4.8 Integrity
-
-Convex validates `Id<table>` types but does not enforce foreign-key constraints or cascades. Every
-mutation that writes a child reference must verify:
+Every mutation that writes child references must verify:
 
 - The referenced document exists.
 - The referenced document belongs to the same `projectId`.
 - The current user owns the project.
 
-Denormalised `projectId` fields are intentional. They make authorization and per-project queries
-cheap, but they require same-project checks at write time.
+Denormalized `projectId` fields are intentional. They make authorization and project-scoped queries
+cheap.
 
-### 4.9 Deletion
+## Access paths
 
-Default to soft lifecycle state. Hard deletion is an explicit internal cascade, not implicit database
-behavior.
+| Surface | Query path | Index |
+| --- | --- | --- |
+| Project list | User -> projects | `projects.by_userId` |
+| Overview runs | Project -> recent runs | `runs.by_projectId_startedAt` |
+| Overview reports | Project -> reports | `reports.by_projectId` |
+| Overview findings | Project -> open findings | `findings.by_projectId_status_updatedAt` |
+| Connections | Project -> connections | `connections.by_projectId` |
+| Run detail | Run -> metrics | `metrics.by_runId_kind` |
+| Series window | Metric -> series | `series.by_metricId_index` |
+| Report detail | Report -> findings | `findings.by_reportId` |
+| Report trace | Job -> steps | `steps.by_jobId_order` |
+| Artifact detail | Artifact -> extracts | `extracts.by_artifactId_index` |
+| Assistant search | Project -> extract search | `extracts.search_text` |
 
-| Entity        | Rule                                                                        |
-| ------------- | --------------------------------------------------------------------------- |
-| `projects`    | Archive with `archivedAt`. Hard delete cascades through all child tables.   |
-| `connections` | Disable by default. Historical runs and artifacts keep the reference.       |
-| `secrets`     | Delete with the connection or project.                                      |
-| `artifacts`   | Soft delete with `deletedAt`; storage deletion is a separate explicit step. |
-| `extracts`    | Delete with the artifact. Rebuild from the artifact when extraction changes. |
-| `runs`        | Reject deletion when reports or findings cite the run.                      |
-| `metrics`     | Immutable; delete only as part of deleting an uncited run.                  |
-| `series`      | Delete with the parent metric or run.                                       |
-| `reports`     | Keep as snapshots; deleting a report must cascade its findings.             |
-| `findings`    | Resolve instead of delete during normal use.                                |
-| `monitors`    | Pause by default; hard delete only with the project.                        |
-| `jobs`        | Keep while reports reference them; delete only with the report/project.     |
-| `steps`       | Delete with the parent job.                                                 |
-| `chunks`      | Delete with the artifact. Rebuild from extracts when embedding changes.     |
+Reads must stay bounded. Use `take`, pagination, or child tables instead of unbounded project dumps.
 
-## 5. Types
+## Target flows
 
-Convex schema validators should define the runtime contract. TypeScript types should be derived from
-the generated `Doc` and `Id` types where possible.
+### Upload ingest
 
-Common validators:
-
-```typescript
-const connectionKind = v.union(
-  v.literal("upload"),
-  v.literal("prometheus"),
-  v.literal("otlp"),
-);
-
-const secretKind = v.union(v.literal("prometheus"), v.literal("otlp"));
-
-const runSource = v.union(
-  v.literal("k6"),
-  v.literal("jmeter"),
-  v.literal("gatling"),
-  v.literal("prometheus"),
-  v.literal("otlp"),
-);
-
-const metricKind = v.union(
-  v.literal("latency"),
-  v.literal("throughput"),
-  v.literal("errorRate"),
-  v.literal("infra"),
-);
-
-const jobStatus = v.union(
-  v.literal("queued"),
-  v.literal("running"),
-  v.literal("done"),
-  v.literal("failed"),
-);
-
-const jobKind = v.union(v.literal("report"));
-
-const jobStep = v.union(
-  v.literal("detect"),
-  v.literal("correlate"),
-  v.literal("review"),
-  v.literal("write"),
-);
-
-const connectionStatus = v.union(
-  v.literal("active"),
-  v.literal("disabled"),
-  v.literal("error"),
-);
-
-const artifactKind = v.union(v.literal("upload"), v.literal("snapshot"));
-
-const artifactStatus = v.union(
-  v.literal("ready"),
-  v.literal("failed"),
-  v.literal("deleted"),
-);
-
-const extractKind = v.union(
-  v.literal("text"),
-  v.literal("json"),
-  v.literal("log"),
-);
-
-const chunkStatus = v.union(
-  v.literal("pending"),
-  v.literal("ready"),
-  v.literal("failed"),
-);
-
-const runStatus = v.union(
-  v.literal("processing"),
-  v.literal("ready"),
-  v.literal("failed"),
-);
-
-const reportStatus = v.union(
-  v.literal("generating"),
-  v.literal("ready"),
-  v.literal("failed"),
-);
-
-const findingType = v.union(
-  v.literal("regression"),
-  v.literal("anomaly"),
-  v.literal("correlation"),
-  v.literal("warning"),
-  v.literal("baseline"),
-  v.literal("ingest"),
-);
-
-const findingStatus = v.union(
-  v.literal("open"),
-  v.literal("acknowledged"),
-  v.literal("resolved"),
-);
-
-const monitorStatus = v.union(
-  v.literal("active"),
-  v.literal("paused"),
-  v.literal("error"),
-);
-
-const monitorCadence = v.union(v.literal("hourly"), v.literal("daily"));
-
-const verdict = v.union(
-  v.literal("passed"),
-  v.literal("failed"),
-  v.literal("inconclusive"),
-);
-
-const severity = v.union(
-  v.literal("low"),
-  v.literal("medium"),
-  v.literal("high"),
-  v.literal("critical"),
-);
-
-const stepAgent = v.union(
-  v.literal("lead"),
-  v.literal("detector"),
-  v.literal("correlator"),
-  v.literal("skeptic"),
-);
-
-const stepKind = v.union(
-  v.literal("stage"),
-  v.literal("tool"),
-  v.literal("claim"),
-  v.literal("challenge"),
-  v.literal("note"),
-);
-
-const stepStatus = v.union(
-  v.literal("started"),
-  v.literal("succeeded"),
-  v.literal("failed"),
-);
-
-const error = v.object({
-  code: v.string(),
-  message: v.string(),
-  detail: v.optional(v.string()),
-});
-
-const labels = v.object({
-  endpoint: v.optional(v.string()),
-  method: v.optional(v.string()),
-  service: v.optional(v.string()),
-  host: v.optional(v.string()),
-  extra: v.optional(v.record(v.string(), v.string())),
-});
-
-const latencyStats = v.object({
-  count: v.number(),
-  p50: v.optional(v.number()),
-  p95: v.optional(v.number()),
-  p99: v.optional(v.number()),
-  mean: v.optional(v.number()),
-});
-
-const throughputStats = v.object({
-  count: v.number(),
-  rate: v.number(),
-});
-
-const errorStats = v.object({
-  count: v.number(),
-  rate: v.number(),
-});
-
-const infraStats = v.object({
-  count: v.number(),
-  mean: v.number(),
-  max: v.optional(v.number()),
-});
-
-const runSummary = v.object({
-  durationMs: v.number(),
-  requestCount: v.number(),
-  errorRate: v.number(),
-  p95: v.optional(v.number()),
-});
-
-const reportSummary = v.object({
-  headline: v.string(),
-  body: v.string(),
-});
-
-const recommendation = v.object({
-  title: v.string(),
-  body: v.string(),
-});
-
-const point = v.object({
-  t: v.number(),
-  v: v.number(),
-});
-
-const highlight = v.union(
-  v.object({
-    kind: v.literal("line"),
-    start: v.number(),
-    end: v.optional(v.number()),
-  }),
-  v.object({
-    kind: v.literal("time"),
-    start: v.number(),
-    end: v.number(),
-  }),
-  v.object({
-    kind: v.literal("path"),
-    path: v.string(),
-  }),
-  v.object({
-    kind: v.literal("text"),
-    start: v.number(),
-    end: v.number(),
-  }),
-);
-
-const evidence = v.union(
-  v.object({
-    kind: v.literal("metric"),
-    id: v.id("metrics"),
-    label: v.string(),
-    highlight: v.optional(highlight),
-  }),
-  v.object({
-    kind: v.literal("artifact"),
-    id: v.id("artifacts"),
-    label: v.string(),
-    highlight: v.optional(highlight),
-  }),
-  v.object({
-    kind: v.literal("extract"),
-    id: v.id("extracts"),
-    label: v.string(),
-    highlight: v.optional(highlight),
-  }),
-  v.object({
-    kind: v.literal("step"),
-    id: v.id("steps"),
-    label: v.string(),
-    highlight: v.optional(highlight),
-  }),
-  v.object({
-    kind: v.literal("run"),
-    id: v.id("runs"),
-    label: v.string(),
-    highlight: v.optional(highlight),
-  }),
-  v.object({
-    kind: v.literal("report"),
-    id: v.id("reports"),
-    label: v.string(),
-    highlight: v.optional(highlight),
-  }),
-);
-
-const connectionConfig = v.union(
-  v.object({
-    kind: v.literal("upload"),
-  }),
-  v.object({
-    kind: v.literal("prometheus"),
-    endpoint: v.string(),
-  }),
-  v.object({
-    kind: v.literal("otlp"),
-    endpoint: v.string(),
-  }),
-);
-```
-
-Use `highlight` to point the UI at the exact row, time window, JSON path, or text span a tool used.
-The citation target stays typed through `evidence.id`; the highlight describes where to focus inside
-that target.
-
-Use discriminated unions for fields with different shapes. Avoid generic `v.any()` and broad
-`object` fields unless the data is intentionally schemaless. Keep cross-field invariants in the
-validator when Convex can express them.
-
-## 6. Tables
-
-### 6.1 `users`
-
-Local app user linked to Better Auth.
-
-| Field       | Type      | Notes                      |
-| ----------- | --------- | -------------------------- |
-| `authId`    | `string`  | Better Auth user id        |
-| `email`     | `string`  | Display and support lookup |
-| `name`      | `string?` | Optional display name      |
-| `image`     | `string?` | Optional avatar URL        |
-| `updatedAt` | `number`  | Last profile sync          |
-
-Indexes:
+Target:
 
 ```text
-users.by_authId
-users.by_email
+upload artifact
+-> store in Convex file storage
+-> call Rust worker /ingest
+-> validate worker output in packages/api
+-> insert artifact, run, metrics, series, extracts
+-> mark artifact and run ready or failed
 ```
 
-### 6.2 `projects`
+Current status: only internal persistence exists. No public upload action calls the worker.
 
-Personal workspace for runs, reports, findings, and connections.
+### Report generation
 
-| Field        | Type        | Notes                 |
-| ------------ | ----------- | --------------------- |
-| `userId`     | `Id<users>` | Owner                 |
-| `name`       | `string`    | Project name          |
-| `slug`       | `string`    | User-scoped URL slug  |
-| `archivedAt` | `number?`   | Optional archive time |
-| `updatedAt`  | `number`    | Last metadata update  |
-
-Indexes:
+Target:
 
 ```text
-projects.by_userId
-projects.by_userId_slug
+generate report
+-> create job and generating report
+-> load authorized candidate and baseline runs
+-> build AnalysisRequest
+-> call Rust worker /analyze
+-> map AnalysisOutput to report, findings, evidence, and steps
+-> mark report ready and job done
 ```
 
-### 6.3 `connections`
+Current status: report start and internal complete/fail helpers exist. Worker analysis mapping is not
+wired.
 
-Configured data input such as upload, Prometheus, or OTLP.
+## Deferred tables
 
-| Field       | Type             | Notes                          |
-| ----------- | ---------------- | ------------------------------ |
-| `projectId` | `Id<projects>`   | Parent project                 |
-| `kind`      | connectionKind   | `upload`, `prometheus`, `otlp` |
-| `name`      | `string`         | User-facing label              |
-| `status`    | connectionStatus | `active`, `disabled`, `error`  |
-| `config`    | connectionConfig | Redacted connection metadata   |
-| `checkedAt` | `number?`        | Last health check              |
-| `error`     | error?           | Optional last safe error       |
-| `updatedAt` | `number`         | Last configuration update      |
+### `monitors`
 
-Indexes:
+Deferred until Cruize can see fresh data from a pull-capable source or CI-pushed artifacts. A monitor
+does not create performance data by itself.
 
-```text
-connections.by_projectId
-```
+### `chunks`
 
-Filter by `kind` or `status` in memory for small project connection lists unless a screen needs
-server-side filtering.
-
-### 6.4 `secrets`
-
-Encrypted server-side credentials for connected tools. Use a table-level discriminated union so
-invalid auth shapes cannot be inserted:
-
-```typescript
-v.union(
-  v.object({
-    projectId: v.id("projects"),
-    connectionId: v.id("connections"),
-    kind: secretKind,
-    method: v.literal("bearer"),
-    token: v.string(),
-    fingerprint: v.optional(v.string()),
-    updatedAt: v.number(),
-  }),
-  v.object({
-    projectId: v.id("projects"),
-    connectionId: v.id("connections"),
-    kind: secretKind,
-    method: v.literal("basic"),
-    username: v.string(),
-    password: v.string(),
-    fingerprint: v.optional(v.string()),
-    updatedAt: v.number(),
-  }),
-  v.object({
-    projectId: v.id("projects"),
-    connectionId: v.id("connections"),
-    kind: secretKind,
-    method: v.literal("header"),
-    headerName: v.string(),
-    headerValue: v.string(),
-    fingerprint: v.optional(v.string()),
-    updatedAt: v.number(),
-  }),
-);
-```
-
-Encrypted fields are stored as strings. `fingerprint` is an optional non-secret hash for display or
-change detection.
-
-Indexes:
-
-```text
-secrets.by_connectionId
-secrets.by_projectId
-```
-
-No public query returns rows from `secrets`. Server functions decrypt these fields only when fetching
-from a connected source.
-
-### 6.5 `artifacts`
-
-Raw uploaded file or fetched metrics snapshot.
-
-| Field          | Type               | Notes                                           |
-| -------------- | ------------------ | ----------------------------------------------- |
-| `projectId`    | `Id<projects>`     | Parent project                                  |
-| `connectionId` | `Id<connections>?` | Optional source connection                      |
-| `storageId`    | `Id<"_storage">`   | Convex file storage id                          |
-| `source`       | runSource          | `k6`, `jmeter`, `gatling`, `prometheus`, `otlp` |
-| `kind`         | artifactKind       | `upload`, `snapshot`                            |
-| `name`         | `string`           | Original filename or generated name             |
-| `contentType`  | `string`           | MIME/content type                               |
-| `checksum`     | `string`           | SHA-256 copied from `_storage`                  |
-| `size`         | `number`           | Bytes copied from `_storage`                    |
-| `status`       | artifactStatus     | `ready`, `failed`, `deleted`                    |
-| `error`        | error?             | Optional safe ingest error                      |
-| `deletedAt`    | `number?`          | Optional soft delete time                       |
-
-Indexes:
-
-```text
-artifacts.by_projectId
-artifacts.by_storageId
-```
-
-Do not store `runId` on `artifacts`. The relationship is one-way from `runs.artifactId`, which avoids
-patching the artifact after run creation.
-
-### 6.6 `extracts`
-
-Searchable text fragments derived from an artifact. This is the first search layer and the citation
-read model for assistant tools.
-
-| Field        | Type            | Notes                                             |
-| ------------ | --------------- | ------------------------------------------------- |
-| `projectId`  | `Id<projects>`  | Parent project                                    |
-| `artifactId` | `Id<artifacts>` | Source artifact                                   |
-| `kind`       | extractKind     | `text`, `json`, `log`                             |
-| `text`       | `string`        | Bounded extracted text                            |
-| `lineStart`  | `number?`       | First source line, when line-addressable          |
-| `lineEnd`    | `number?`       | Last source line, when line-addressable           |
-| `path`       | `string?`       | JSON path or section path, when addressable       |
-| `index`      | `number`        | Fragment order inside the artifact                |
-
-Indexes:
-
-```text
-extracts.by_artifactId_index
-extracts.by_projectId
-```
-
-Search index:
-
-```text
-extracts.search_text: searchField("text"), filterFields(["projectId", "artifactId", "kind"])
-```
-
-Use this for exact and full-text artifact search before considering vector search. Keep `text`
-bounded so assistant tools can return excerpts without reading raw files. Do not store embeddings in
-this table.
-
-`extracts` should be deterministic where possible:
-
-- Text documents become page or section fragments.
-- JSON artifacts become addressable JSON-path fragments.
-- Logs become line-range fragments.
-- Parser errors can create safe diagnostic extracts, but not raw secret-bearing payloads.
-
-### 6.7 `runs`
-
-Imported performance result. This is the primary object the user adds.
-
-| Field          | Type               | Notes                                           |
-| -------------- | ------------------ | ----------------------------------------------- |
-| `projectId`    | `Id<projects>`     | Parent project                                  |
-| `connectionId` | `Id<connections>?` | Optional source connection                      |
-| `artifactId`   | `Id<artifacts>?`   | Optional raw artifact                           |
-| `source`       | runSource          | `k6`, `jmeter`, `gatling`, `prometheus`, `otlp` |
-| `name`         | `string`           | User-facing run label                           |
-| `status`       | runStatus          | `processing`, `ready`, `failed`                 |
-| `startedAt`    | `number`           | Source run start                                |
-| `endedAt`      | `number`           | Source run end                                  |
-| `summary`      | runSummary         | Small denormalised overview                     |
-| `error`        | error?             | Optional safe ingest error                      |
-| `updatedAt`    | `number`           | Processing or metadata update                   |
-
-Indexes:
-
-```text
-runs.by_projectId_startedAt
-```
-
-Use `runs.by_projectId_startedAt` plus in-memory status filtering for small project-local processing lists.
-Add `runs.by_projectId_status` only if a dedicated processing queue or filtered screen needs it.
-
-`summary` is deliberately small: duration, request count, error rate, p95, and source labels needed
-for lists. Detailed evidence belongs in `metrics`. A run is not globally a baseline or candidate; that
-role is local to a report through `reports.runId` and `reports.baselineIds`.
-
-### 6.8 `metrics`
-
-Queryable metric summaries used by reports, findings, and charts.
-
-Use a table-level discriminated union so metric kind and stats cannot drift:
-
-```typescript
-v.union(
-  v.object({
-    projectId: v.id("projects"),
-    runId: v.id("runs"),
-    name: v.string(),
-    kind: v.literal("latency"),
-    unit: v.literal("ms"),
-    labels,
-    stats: latencyStats,
-  }),
-  v.object({
-    projectId: v.id("projects"),
-    runId: v.id("runs"),
-    name: v.string(),
-    kind: v.literal("throughput"),
-    unit: v.literal("req/s"),
-    labels,
-    stats: throughputStats,
-  }),
-  v.object({
-    projectId: v.id("projects"),
-    runId: v.id("runs"),
-    name: v.string(),
-    kind: v.literal("errorRate"),
-    unit: v.literal("ratio"),
-    labels,
-    stats: errorStats,
-  }),
-  v.object({
-    projectId: v.id("projects"),
-    runId: v.id("runs"),
-    name: v.string(),
-    kind: v.literal("infra"),
-    unit: v.union(v.literal("percent"), v.literal("bytes"), v.literal("count")),
-    labels,
-    stats: infraStats,
-  }),
-);
-```
-
-Indexes:
-
-```text
-metrics.by_runId_kind
-```
-
-Use the `runId` prefix of `metrics.by_runId_kind` when loading all metrics for one run.
-
-### 6.9 `series`
-
-Optional bounded point chunks for charts, change-point detection, and correlation.
-
-| Field       | Type           | Notes                     |
-| ----------- | -------------- | ------------------------- |
-| `projectId` | `Id<projects>` | Parent project            |
-| `runId`     | `Id<runs>`     | Parent run                |
-| `metricId`  | `Id<metrics>`  | Parent metric             |
-| `index`     | `number`       | Chunk order               |
-| `points`    | point[]        | Bounded `{ t, v }` points |
-
-Indexes:
-
-```text
-series.by_metricId_index
-series.by_runId
-```
-
-Include this table in the first slice. Change-point detection, correlation, and run charts need
-bounded point reads, and those are core to the demo story. Keep chunk size conservative so Convex
-documents stay small and report tools can fetch only the windows they need.
-
-### 6.10 `reports`
-
-Generated explanation for one candidate run compared against selected baseline runs.
-
-| Field            | Type            | Notes                                |
-| ---------------- | --------------- | ------------------------------------ |
-| `projectId`      | `Id<projects>`  | Parent project                       |
-| `runId`          | `Id<runs>`      | Candidate run                        |
-| `baselineIds`    | `Id<runs>[]`    | Baseline runs                        |
-| `jobId`          | `Id<jobs>?`     | Generation job                       |
-| `status`         | reportStatus    | `generating`, `ready`, `failed`      |
-| `verdict`        | verdict?        | `passed`, `failed`, `inconclusive`   |
-| `title`          | `string`        | Display title                        |
-| `summary`        | reportSummary?  | Human-readable report summary        |
-| `evidence`       | evidence[]      | Metric, artifact, and step citations |
-| `recommendation` | recommendation? | Suggested remediation, not an action |
-| `error`          | error?          | Optional safe generation error       |
-| `updatedAt`      | `number`        | Generation update                    |
-
-Indexes:
-
-```text
-reports.by_projectId
-reports.by_projectId_status
-reports.by_runId
-```
-
-Reports are snapshots. If data changes later, generate a new report.
-
-### 6.11 `findings`
-
-Structured issues extracted from reports. This powers the inbox.
-
-| Field            | Type            | Notes                                                                   |
-| ---------------- | --------------- | ----------------------------------------------------------------------- |
-| `projectId`      | `Id<projects>`  | Parent project                                                          |
-| `reportId`       | `Id<reports>`   | Source report                                                           |
-| `runId`          | `Id<runs>`      | Candidate run                                                           |
-| `metricId`       | `Id<metrics>?`  | Primary metric                                                          |
-| `type`           | findingType     | `regression`, `anomaly`, `correlation`, `warning`, `baseline`, `ingest` |
-| `severity`       | severity        | `low`, `medium`, `high`, `critical`                                     |
-| `status`         | findingStatus   | `open`, `acknowledged`, `resolved`                                      |
-| `title`          | `string`        | Inbox title                                                             |
-| `summary`        | `string`        | Short explanation                                                       |
-| `evidence`       | evidence[]      | Citations                                                               |
-| `recommendation` | recommendation? | Suggested remediation                                                   |
-| `updatedAt`      | `number`        | Status or content update                                                |
-
-Indexes:
-
-```text
-findings.by_projectId_status_updatedAt
-findings.by_reportId
-findings.by_runId
-```
-
-Use `findings.by_projectId_status_updatedAt` for ordered inbox reads. Keep
-`findings.by_projectId_status` only if an unordered count or small status list needs it.
-
-Findings are living work items. Reports are immutable snapshots.
-
-### 6.12 `monitors`
-
-Optional scheduled regression checks. Add this table only if the Convex cron slice is built.
-
-| Field           | Type               | Notes                                       |
-| --------------- | ------------------ | ------------------------------------------- |
-| `projectId`     | `Id<projects>`     | Parent project                              |
-| `connectionId`  | `Id<connections>?` | Pull-capable source, when the monitor pulls |
-| `name`          | `string`           | User-facing label                           |
-| `status`        | monitorStatus      | `active`, `paused`, `error`                 |
-| `cadence`       | monitorCadence     | `hourly`, `daily`                           |
-| `lastCheckedAt` | `number?`          | Last cron attempt                           |
-| `lastRunId`     | `Id<runs>?`        | Last candidate run checked                  |
-| `lastReportId`  | `Id<reports>?`     | Last report created by the monitor          |
-| `error`         | error?             | Optional safe error                         |
-| `updatedAt`     | `number`           | Last configuration or status update         |
-
-Indexes:
-
-```text
-monitors.by_projectId
-monitors.by_connectionId
-```
-
-Add `monitors.by_status` only when the cron runner ships. Until then, monitors are project-scoped UI
-data.
-
-A monitor does not create performance data by itself. It either pulls a fresh window from a network
-connection such as Prometheus/OTLP or checks newly ingested runs from uploads/CI. Upload-only projects
-need an external actor to add new artifacts before a scheduled check can detect a regression.
-
-### 6.13 `jobs`
-
-Internal report-generation state. Hidden from primary navigation.
-
-| Field       | Type           | Notes                                    |
-| ----------- | -------------- | ---------------------------------------- |
-| `projectId` | `Id<projects>` | Parent project                           |
-| `runId`     | `Id<runs>`     | Candidate run                            |
-| `kind`      | jobKind        | `report`                                 |
-| `status`    | jobStatus      | `queued`, `running`, `done`, `failed`    |
-| `step`      | jobStep?       | `detect`, `correlate`, `review`, `write` |
-| `error`     | error?         | Optional safe execution error            |
-| `startedAt` | `number?`      | Execution start                          |
-| `endedAt`   | `number?`      | Execution end                            |
-| `updatedAt` | `number`       | Status update                            |
-
-Indexes:
-
-```text
-jobs.by_projectId
-```
-
-Add `jobs.by_projectId_status` only for project-level status views or cleanup. Report detail reaches
-the job through `reports.jobId`.
-
-### 6.14 `steps`
-
-Visible generation trace. Not raw workflow logs.
-
-| Field       | Type           | Notes                                         |
-| ----------- | -------------- | --------------------------------------------- |
-| `projectId` | `Id<projects>` | Parent project                                |
-| `jobId`     | `Id<jobs>`     | Parent job                                    |
-| `agent`     | stepAgent?     | `lead`, `detector`, `correlator`, `skeptic`   |
-| `kind`      | stepKind       | `stage`, `tool`, `claim`, `challenge`, `note` |
-| `status`    | stepStatus     | `started`, `succeeded`, `failed`              |
-| `title`     | `string`       | User-facing trace label                       |
-| `summary`   | `string?`      | Optional short trace text                     |
-| `evidence`  | evidence[]     | Optional citations                            |
-| `order`     | `number`       | Monotonic order inside the job                |
-
-Indexes:
-
-```text
-steps.by_jobId_order
-```
-
-### 6.15 `chunks`
-
-Delayed semantic-search index for fuzzy document retrieval. Do not ship this in the first slice.
-
-| Field        | Type            | Notes                                      |
-| ------------ | --------------- | ------------------------------------------ |
-| `projectId`  | `Id<projects>`  | Parent project                             |
-| `artifactId` | `Id<artifacts>` | Source artifact                            |
-| `extractId`  | `Id<extracts>?` | Source extract, when derived from extract  |
-| `status`     | chunkStatus     | `pending`, `ready`, `failed`               |
-| `text`       | `string`        | Retrieval chunk text                       |
-| `hash`       | `string`        | Content hash for idempotent rebuilds       |
-| `lineStart`  | `number?`       | First source line, when line-addressable   |
-| `lineEnd`    | `number?`       | Last source line, when line-addressable    |
-| `page`       | `number?`       | Page number, when page-addressable         |
-| `index`      | `number`        | Chunk order inside the artifact            |
-| `error`      | error?          | Optional safe embedding error              |
-| `updatedAt`  | `number`        | Index status update                        |
-
-Indexes:
-
-```text
-chunks.by_artifactId_index
-chunks.by_projectId_status
-```
-
-Add a Convex vector index or external vector-store reference only when fuzzy document search becomes
-load-bearing. Keep source coordinates on every chunk so citations do not depend on generated text.
-`chunks` is an index, not a source of truth; rebuild it from `artifacts` and `extracts` when the
-chunking or embedding model changes.
-
-If using Convex vector search later, add an `embedding: v.array(v.float64())` field and a vector index
-when embeddings become required for ready chunks:
-
-```text
-chunks.by_embedding: vectorField("embedding"), dimensions(model-specific), filterFields(["projectId", "artifactId", "status"])
-```
-
-## 7. Assistant
-
-The overview page is the main landing surface for a project. It should include a project assistant
-alongside recent runs, reports, findings, and connection status.
-
-For PS-1, the assistant is stateless:
-
-```text
-question + projectId -> master agent -> tool calls -> answer + citations
-```
-
-It does not write `messages` or `threads`. It can read only through scoped tools:
-
-- List project runs.
-- Fetch run metrics.
-- Fetch reports.
-- Fetch findings.
-- Search artifact extracts by exact term or Convex full-text search.
-- Read bounded artifact fragments by line, page, JSON path, or time window.
-- Read artifact metadata and signed file URLs only when the UI needs to open the source.
-- Fetch job steps for report trace evidence.
-
-Suggested tool surface:
-
-| Tool             | Reads                              | Returns                                      |
-| ---------------- | ---------------------------------- | -------------------------------------------- |
-| `listRuns`       | `runs.by_projectId_startedAt`      | Recent run summaries                         |
-| `getRun`         | `runs`, `metrics.by_runId_kind`    | One run plus metric summaries                |
-| `searchMetrics`  | `metrics.by_runId_kind`            | Matching metrics and evidence refs           |
-| `readSeries`     | `series.by_metricId_index`         | Bounded point windows                        |
-| `listReports`    | `reports.by_projectId_status`      | Recent report summaries                      |
-| `getReport`      | `reports`, `findings.by_reportId`  | Report snapshot and findings                 |
-| `listFindings`   | `findings.by_projectId_status_updatedAt` | Open finding summaries                      |
-| `searchExtracts` | `extracts.search_text`             | Ranked fragments with line/path highlights   |
-| `readArtifact`   | `artifacts`, `extracts`            | Bounded source fragment or signed source URL |
-| `queryPrometheus` | `connections`, `secrets`          | Fresh bounded metric window                  |
-
-The assistant must return citations using `evidence` references with highlights when the tool fetched
-a specific document fragment, artifact row, Prometheus time range, report section, or trace step. It
-should not receive raw artifacts by default; tools provide the smallest relevant slice.
-
-Artifact exploration is search/query-first. Logs, metrics, Prometheus ranges, test result JSON, and
-stack traces should use structured filters, exact search, full-text search over `extracts`, and
-bounded reads. RAG is an optional later adapter behind the same search seam for fuzzy document search,
-not the primary retrieval path and not the source of truth.
-
-Persisted chat is a separate feature. If added later, introduce:
-
-```text
-threads
-messages
-```
-
-Those tables should be designed around chat-specific product requirements, not folded into the core
-run/report/finding model.
-
-## 8. Access paths
-
-| Surface        | Query path                    | Index                                    |
-| -------------- | ----------------------------- | ---------------------------------------- |
-| Overview       | User -> projects              | `projects.by_userId`                     |
-| Overview       | Project -> recent runs        | `runs.by_projectId_startedAt`            |
-| Overview       | Project -> monitors           | `monitors.by_projectId`                  |
-| Overview       | Project -> open findings      | `findings.by_projectId_status_updatedAt` |
-| Runs           | Project -> runs               | `runs.by_projectId_startedAt`            |
-| Run detail     | Run -> metrics                | `metrics.by_runId_kind`                  |
-| Report detail  | Report -> findings            | `findings.by_reportId`                   |
-| Report trace   | Report -> job -> steps        | `steps.by_jobId_order`                   |
-| Findings inbox | Project -> findings by status | `findings.by_projectId_status_updatedAt` |
-| Connections    | Project -> connections        | `connections.by_projectId`               |
-| Assistant      | Run -> metrics by kind        | `metrics.by_runId_kind`                  |
-| Assistant      | Artifact -> extracts          | `extracts.by_artifactId_index`           |
-| Assistant      | Project -> extract search     | `extracts.search_text`                   |
-
-## 9. Flows
-
-### 9.1 Upload
-
-```mermaid
-sequenceDiagram
-    participant Web
-    participant API
-    participant Store
-    participant DB
-    Web->>API: request upload URL
-    API->>Store: generate upload URL
-    Store-->>Web: upload URL
-    Web->>Store: upload file
-    Store-->>Web: storageId
-    Web->>API: create run from storageId
-    API->>Store: read metadata
-    API->>DB: insert artifact
-    API->>API: parse artifact with source adapter
-    API->>DB: insert run(status=processing)
-    API->>DB: insert metrics
-    API->>DB: insert series
-    API->>DB: insert extracts
-    API->>DB: patch run(status=ready)
-    API->>DB: patch artifact(status=ready)
-```
-
-### 9.2 Report
-
-```mermaid
-sequenceDiagram
-    participant Web
-    participant API
-    participant DB
-    participant Tools
-    participant Mastra
-    Web->>API: generate report
-    API->>DB: insert job(status=queued)
-    API->>DB: insert report(status=generating)
-    API->>DB: append step
-    API->>Tools: compare runs and metrics
-    Tools-->>API: verdict and evidence
-    API->>Mastra: narrate grounded result
-    Mastra-->>API: report text and findings
-    API->>DB: insert findings
-    API->>DB: patch report(status=ready)
-    API->>DB: patch job(status=done)
-```
-
-## 10. First Slice
-
-Build only the tables with immediate callers:
-
-```text
-users
-projects
-connections
-artifacts
-extracts
-runs
-metrics
-series
-reports
-findings
-jobs
-steps
-secrets
-```
-
-Delay these:
-
-```text
-monitors
-chunks
-```
-
-`monitors` waits for the optional Convex cron slice. `chunks` waits for fuzzy document search.
-
-## 11. Open Questions
-
-- Should report generation be a plain Convex action or a Convex workflow? The product tables do not
-  change either way.
-- Should findings be deduplicated across reports in PS-1, or can each report create its own finding
-  rows for now?
-- When chat persistence is added, should threads be project-scoped only, or should reports also own
-  dedicated threads?
+Deferred until exact, full-text, and structured search are insufficient. `chunks` must be derived from
+`extracts` and remain a rebuildable index, not a source of truth.

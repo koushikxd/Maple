@@ -1,39 +1,90 @@
 ---
-title: QA Harness
-description: TypeScript smoke, integration, and custom validation commands.
+title: QA and verification
+description: Current checks, known broken commands, and required gates for Cruize.
+icon: CircleCheckBig
 ---
 
-The TypeScript harness covers the PS-1 API and web surface without running Cargo or the Rust worker.
+The completion gates after docs or TypeScript work are:
 
-## Commands
-
-| Scope | Command |
-| --- | --- |
-| API smoke | `pnpm --filter @workspace/api test:smoke` |
-| API integration | `pnpm --filter @workspace/api test:integration` |
-| Web smoke | `pnpm --filter web test:smoke` |
-| Web integration | `pnpm --filter web test:integration` |
-| Smoke suite | `pnpm test:smoke` |
-| Integration suite | `pnpm test:integration` |
-| API contracts | `pnpm validate:contracts` |
-| Web import boundary | `pnpm validate:imports` |
-| Custom validation | `pnpm validate:custom` |
-
-Run the package gates before handing off TypeScript work:
-
-```bash
-pnpm --filter @workspace/api typecheck
-pnpm --filter @workspace/api check
-pnpm --filter @workspace/api test
-pnpm --filter web typecheck
-pnpm --filter web check
-pnpm --filter web test
+```bash tab="Required"
 pnpm typecheck
 pnpm check
 ```
 
-The web import-boundary check permits `@workspace/api/api` and `@workspace/api/model` only. It fails
-on imports from Convex generated internals or implementation modules.
+Do not treat the smoke or integration suites as fully reliable until the web test target is fixed.
+
+## Command status
+
+Verified against package scripts on 2026-05-28.
+
+| Scope | Command | Status |
+| --- | --- | --- |
+| Root typecheck | `pnpm typecheck` | Required gate |
+| Root lint/format check | `pnpm check` | Required gate |
+| API tests | `pnpm --filter @workspace/api test` | Implemented |
+| API smoke | `pnpm --filter @workspace/api test:smoke` | Implemented |
+| API integration | `pnpm --filter @workspace/api test:integration` | Implemented, currently same target as API smoke |
+| Web tests | `pnpm --filter web test` | Not useful until web tests exist |
+| Web smoke | `pnpm --filter web test:smoke` | Broken: targets missing `app/page.test.tsx` |
+| Web integration | `pnpm --filter web test:integration` | Broken: targets missing `app/page.test.tsx` |
+| Root smoke | `pnpm test:smoke` | Broken because it chains web smoke |
+| Root integration | `pnpm test:integration` | Broken because it chains web integration |
+| API script contract | `pnpm validate:contracts` | Implemented |
+| Web import boundary | `pnpm validate:imports` | Implemented |
+| Fixture corpus budget | `pnpm validate:corpus` | Implemented |
+| Custom validation | `pnpm validate:custom` | Implemented |
+
+## TypeScript validation
+
+Run targeted checks before handing off TypeScript work:
+
+```bash tab="API"
+pnpm --filter @workspace/api typecheck
+pnpm --filter @workspace/api check
+pnpm --filter @workspace/api test
+```
+
+```bash tab="Web"
+pnpm --filter web typecheck
+pnpm --filter web check
+```
+
+```bash tab="Root"
+pnpm validate:custom
+pnpm typecheck
+pnpm check
+```
+
+The web import-boundary check permits only:
+
+```text
+@workspace/api/api
+@workspace/api/model
+```
+
+It fails imports from Convex generated internals or implementation modules.
+
+## Rust validation
+
+Rust changes need:
+
+```bash tab="Rust"
+cargo fmt --all --check --manifest-path crates/Cargo.toml
+cargo clippy --manifest-path crates/Cargo.toml --all-targets --all-features --locked -- -D warnings
+cargo check --manifest-path crates/Cargo.toml
+cargo test --manifest-path crates/Cargo.toml --all-targets --all-features --locked
+```
+
+The worker smoke script exercises the local worker over HTTP:
+
+```bash
+tsx scripts/worker-smoke.ts
+```
+
+## Known DX gap
+
+Fix `apps/web/package.json` smoke and integration scripts once the first web test lands. Until then,
+report web smoke/integration failures as pre-existing script drift, not product behavior failures.
 
 ## Demo path (Slice 1)
 

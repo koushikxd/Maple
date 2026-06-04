@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Doc, Id, TableNames } from "@/_generated/dataModel";
 import { latencyRegressionReport } from "@/fixtures/report.fixture";
 import { trace } from "@/jobs";
@@ -8,30 +8,43 @@ import {
   complete,
   type FailReportArgs,
   fail,
+  generate,
+  loadAnalysis,
   type ReportStartArgs,
   type ReportStartResult,
   start,
 } from "@/reports";
+import type { WorkerAnalysisRequest } from "@/worker/client.worker";
 import { readFixture } from "../../tests/support/fixture";
+import {
+  AUTH_OTHER_ID,
+  AUTH_OWNER_ID,
+  type AuthDoc,
+  type AuthIdentity,
+  type AuthQueryArgs,
+  type AuthSeed,
+  getAuthDoc,
+  getIdentity,
+} from "./auth.fixture";
 
-type UserDoc = Doc<"users">;
 type ProjectDoc = Doc<"projects">;
 type ArtifactDoc = Doc<"artifacts">;
 type ExtractDoc = Doc<"extracts">;
 type RunDoc = Doc<"runs">;
 type MetricDoc = Doc<"metrics">;
+type SeriesDoc = Doc<"series">;
 type ReportDoc = Doc<"reports">;
 type FindingDoc = Doc<"findings">;
 type JobDoc = Doc<"jobs">;
 type StepDoc = Doc<"steps">;
 
 type DbDoc =
-  | UserDoc
   | ProjectDoc
   | ArtifactDoc
   | ExtractDoc
   | RunDoc
   | MetricDoc
+  | SeriesDoc
   | ReportDoc
   | FindingDoc
   | JobDoc
@@ -57,12 +70,6 @@ type QueryCall = {
   order?: "asc" | "desc";
   limit?: number;
   mode?: "unique" | "take";
-};
-
-type Identity = {
-  issuer: string;
-  subject: string;
-  tokenIdentifier: string;
 };
 
 type FilterBuilder = {
@@ -92,23 +99,35 @@ type TestDb = {
 
 type TestCtx = {
   auth: {
-    getUserIdentity: () => Promise<Identity | null>;
+    getUserIdentity: () => Promise<AuthIdentity | null>;
   };
   db: TestDb;
+  runQuery: (
+    reference: unknown,
+    args: AuthQueryArgs
+  ) => Promise<AuthDoc | null>;
 };
 
-type Handler<Args, Result> = {
-  _handler: (ctx: TestCtx, args: Args) => Promise<Result>;
+type ActionCtx = {
+  runMutation: <Args, Result>(
+    reference: unknown,
+    args: Args
+  ) => Promise<Result>;
+  runQuery: <Args, Result>(reference: unknown, args: Args) => Promise<Result>;
 };
 
-type Seed = {
-  identity?: Identity | null;
-  users?: UserDoc[];
+type Handler<Args, Result, Ctx = TestCtx> = {
+  _handler: (ctx: Ctx, args: Args) => Promise<Result>;
+};
+
+type Seed = AuthSeed & {
+  identity?: AuthIdentity | null;
   projects?: ProjectDoc[];
   artifacts?: ArtifactDoc[];
   extracts?: ExtractDoc[];
   runs?: RunDoc[];
   metrics?: MetricDoc[];
+  series?: SeriesDoc[];
   reports?: ReportDoc[];
   findings?: FindingDoc[];
   jobs?: JobDoc[];
@@ -121,8 +140,6 @@ type JobTraceArgs = {
 };
 
 const ids = {
-  owner: "users:owner" as Id<"users">,
-  other: "users:other" as Id<"users">,
   project: "projects:petclinic" as Id<"projects">,
   otherProject: "projects:other" as Id<"projects">,
   artifact: "artifacts:k6" as Id<"artifacts">,
@@ -132,31 +149,16 @@ const ids = {
   baseline: "runs:baseline" as Id<"runs">,
   otherRun: "runs:other" as Id<"runs">,
   latency: "metrics:candidate-latency" as Id<"metrics">,
+  baselineLatency: "metrics:baseline-latency" as Id<"metrics">,
   cpu: "metrics:candidate-cpu" as Id<"metrics">,
   otherMetric: "metrics:other" as Id<"metrics">,
   existingReport: "reports:existing" as Id<"reports">,
 } as const;
 
-const owner = {
-  _id: ids.owner,
-  _creationTime: 1,
-  authId: "auth-owner",
-  email: "owner@example.test",
-  updatedAt: 1,
-} satisfies UserDoc;
-
-const other = {
-  _id: ids.other,
-  _creationTime: 1,
-  authId: "auth-other",
-  email: "other@example.test",
-  updatedAt: 1,
-} satisfies UserDoc;
-
 const project = {
   _id: ids.project,
   _creationTime: 1,
-  userId: ids.owner,
+  userId: AUTH_OWNER_ID,
   name: "PetClinic",
   slug: "petclinic",
   updatedAt: 1,
@@ -165,7 +167,7 @@ const project = {
 const otherProject = {
   _id: ids.otherProject,
   _creationTime: 1,
-  userId: ids.other,
+  userId: AUTH_OTHER_ID,
   name: "Other",
   slug: "other",
   updatedAt: 1,
@@ -255,6 +257,19 @@ const latencyMetric = {
   },
 } satisfies MetricDoc;
 
+const baselineLatencyMetric = {
+  ...latencyMetric,
+  _id: ids.baselineLatency,
+  runId: ids.baseline,
+  stats: {
+    count: 920,
+    p50: 300,
+    p95: 410,
+    p99: 460,
+    mean: 320,
+  },
+} satisfies MetricDoc;
+
 const cpuMetric = {
   _id: ids.cpu,
   _creationTime: 1,
@@ -280,6 +295,32 @@ const otherMetric = {
   runId: ids.otherRun,
 } satisfies MetricDoc;
 
+const latencySeries = {
+  _id: "series:candidate-latency" as Id<"series">,
+  _creationTime: 1,
+  projectId: ids.project,
+  runId: ids.candidate,
+  metricId: ids.latency,
+  index: 0,
+  points: [
+    { t: 1_779_876_000_000, v: 410 },
+    { t: 1_779_876_015_000, v: 520 },
+    { t: 1_779_876_030_000, v: 840 },
+  ],
+} satisfies SeriesDoc;
+
+const baselineLatencySeries = {
+  ...latencySeries,
+  _id: "series:baseline-latency" as Id<"series">,
+  runId: ids.baseline,
+  metricId: ids.baselineLatency,
+  points: [
+    { t: 1_779_876_000_000, v: 260 },
+    { t: 1_779_876_015_000, v: 320 },
+    { t: 1_779_876_030_000, v: 410 },
+  ],
+} satisfies SeriesDoc;
+
 const existingReport = {
   _id: ids.existingReport,
   _creationTime: 1,
@@ -302,12 +343,6 @@ const existingReport = {
   ],
   updatedAt: 1,
 } satisfies ReportDoc;
-
-const getIdentity = (subject = "auth-owner"): Identity => ({
-  issuer: "better-auth",
-  subject,
-  tokenIdentifier: `better-auth|${subject}`,
-});
 
 const getTableId = (doc: DbDoc) => doc._id.split(":")[0];
 
@@ -362,12 +397,12 @@ const sortDocs = (docs: DbDoc[], call: QueryCall) => {
 
 const getStore = (seed: Seed) =>
   [
-    ...(seed.users ?? []),
     ...(seed.projects ?? []),
     ...(seed.artifacts ?? []),
     ...(seed.extracts ?? []),
     ...(seed.runs ?? []),
     ...(seed.metrics ?? []),
+    ...(seed.series ?? []),
     ...(seed.reports ?? []),
     ...(seed.findings ?? []),
     ...(seed.jobs ?? []),
@@ -477,6 +512,8 @@ const getCtx = (seed: Seed) => {
           ),
       },
       db,
+      runQuery: (_reference: unknown, args: AuthQueryArgs) =>
+        Promise.resolve(getAuthDoc(seed, args)),
     },
     store,
   };
@@ -485,15 +522,16 @@ const getCtx = (seed: Seed) => {
 const getRows = <T extends TableNames>(store: DbDoc[], table: T) =>
   store.filter((doc) => getTableId(doc) === table) as TableDoc<T>[];
 
-const asHandler = <Args, Result>(fn: unknown) => fn as Handler<Args, Result>;
+const asHandler = <Args, Result, Ctx = TestCtx>(fn: unknown) =>
+  fn as Handler<Args, Result, Ctx>;
 
 const getSeed = () => ({
-  users: [owner, other],
   projects: [project, otherProject],
   artifacts: [artifact],
   extracts: [extract],
   runs: [candidateRun, baselineRun, otherRun],
-  metrics: [latencyMetric, cpuMetric, otherMetric],
+  metrics: [latencyMetric, baselineLatencyMetric, cpuMetric, otherMetric],
+  series: [latencySeries, baselineLatencySeries],
   reports: [existingReport],
 });
 
@@ -531,7 +569,275 @@ const completeReport = async (
 const evidenceKinds = (items: { evidence: ReportDoc["evidence"] }[]) =>
   items.flatMap((item) => item.evidence.map((evidence) => evidence.kind));
 
+const getActionCtx = (seed: Seed = getSeed()) => {
+  const state = getCtx(seed);
+  const actionCtx: ActionCtx = {
+    runMutation: async <Args, Result>(_reference: unknown, args: Args) => {
+      if (
+        typeof args === "object" &&
+        args !== null &&
+        "result" in args &&
+        "reportId" in args
+      ) {
+        return (await asHandler<Args, Result>(complete)._handler(
+          state.ctx,
+          args
+        )) as Result;
+      }
+
+      if (
+        typeof args === "object" &&
+        args !== null &&
+        "error" in args &&
+        "reportId" in args
+      ) {
+        return (await asHandler<Args, Result>(fail)._handler(
+          state.ctx,
+          args
+        )) as Result;
+      }
+
+      return (await asHandler<Args, Result>(start)._handler(
+        state.ctx,
+        args
+      )) as Result;
+    },
+    runQuery: async <Args, Result>(_reference: unknown, args: Args) => {
+      if (typeof args === "object" && args !== null && "reportId" in args) {
+        return (await asHandler<Args, Result>(loadAnalysis)._handler(
+          state.ctx,
+          args
+        )) as Result;
+      }
+
+      return project as Result;
+    },
+  };
+
+  return { ...state, actionCtx };
+};
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
 describe("report lifecycle", () => {
+  it("generates a ready cited report from stored runs through worker analyze", async () => {
+    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+
+    const response = readFixture<{ ok: true; data: unknown }>(
+      "worker/analyze-response.json"
+    );
+    const fetchWorker = vi.fn((_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as WorkerAnalysisRequest;
+
+      expect(body.candidate).toMatchObject({
+        runId: ids.candidate,
+        source: "k6",
+        metrics: expect.arrayContaining([
+          expect.objectContaining({
+            name: "http_req_duration",
+            kind: "latency",
+          }),
+        ]),
+        series: expect.arrayContaining([
+          expect.objectContaining({ metricIndex: 0, index: 0 }),
+        ]),
+      });
+      expect(body.baselines).toHaveLength(1);
+      expect(body.baselines[0]).toMatchObject({
+        runId: ids.baseline,
+        metrics: expect.arrayContaining([
+          expect.objectContaining({ name: "http_req_duration" }),
+        ]),
+      });
+
+      return new Response(JSON.stringify(response), {
+        headers: { "content-type": "application/json" },
+        status: 200,
+      });
+    });
+    vi.stubGlobal("fetch", fetchWorker);
+
+    const { actionCtx, calls, store } = getActionCtx();
+    const result = await asHandler<
+      ReportStartArgs,
+      ReportStartResult,
+      ActionCtx
+    >(generate)._handler(actionCtx, {
+      projectId: ids.project,
+      runId: ids.candidate,
+      baselineIds: [ids.baseline],
+    });
+    const report = getRows(store, "reports").find(
+      (item) => item._id === result.reportId
+    );
+    const findings = getRows(store, "findings");
+    const steps = getRows(store, "steps");
+
+    expect(fetchWorker).toHaveBeenCalledWith(
+      "http://worker.test/analyze",
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(report).toMatchObject({
+      status: "ready",
+      verdict: "failed",
+      title: "http_req_duration failed",
+    });
+    expect(findings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          metricId: ids.latency,
+          status: "open",
+          type: "regression",
+        }),
+      ])
+    );
+    expect(steps.map((step) => step.title)).toEqual([
+      "Loaded report evidence",
+      "Analyzed stored runs",
+      "Mapped deterministic output",
+      "Wrote ready report",
+    ]);
+    expect(calls).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          table: "metrics",
+          index: "by_runId_kind",
+        }),
+        expect.objectContaining({
+          table: "series",
+          index: "by_metricId_index",
+        }),
+      ])
+    );
+  });
+
+  it("marks report generation failed when worker analyze fails", async () => {
+    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              ok: false,
+              error: {
+                code: "analysis_error",
+                detail: "raw secret Authorization Bearer cookie",
+                message: "analysis failed",
+              },
+            }),
+            {
+              headers: { "content-type": "application/json" },
+              status: 200,
+            }
+          )
+      )
+    );
+
+    const { actionCtx, store } = getActionCtx();
+    const result = await asHandler<
+      ReportStartArgs,
+      ReportStartResult,
+      ActionCtx
+    >(generate)._handler(actionCtx, {
+      projectId: ids.project,
+      runId: ids.candidate,
+      baselineIds: [ids.baseline],
+    });
+    const report = getRows(store, "reports").find(
+      (item) => item._id === result.reportId
+    );
+    const job = getRows(store, "jobs").find(
+      (item) => item._id === result.jobId
+    );
+
+    expect(report).toMatchObject({
+      status: "failed",
+      error: {
+        code: "analysis_error",
+        message: "analysis failed",
+      },
+    });
+    expect(JSON.stringify(report)).not.toContain("Authorization");
+    expect(job).toMatchObject({
+      status: "failed",
+      error: {
+        code: "analysis_error",
+        message: "analysis failed",
+      },
+    });
+  });
+
+  it("marks report generation failed before ready persistence for invalid analysis output", async () => {
+    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              ok: true,
+              data: { verdict: "failed" },
+            }),
+            {
+              headers: { "content-type": "application/json" },
+              status: 200,
+            }
+          )
+      )
+    );
+
+    const { actionCtx, store } = getActionCtx();
+    const result = await asHandler<
+      ReportStartArgs,
+      ReportStartResult,
+      ActionCtx
+    >(generate)._handler(actionCtx, {
+      projectId: ids.project,
+      runId: ids.candidate,
+      baselineIds: [ids.baseline],
+    });
+    const report = getRows(store, "reports").find(
+      (item) => item._id === result.reportId
+    );
+    const findings = getRows(store, "findings");
+
+    expect(report).toMatchObject({
+      status: "failed",
+      error: {
+        code: "worker_schema_invalid",
+        message: "Worker response is invalid",
+      },
+    });
+    expect(findings).toHaveLength(0);
+  });
+
+  it("rejects cross-project candidate runs before worker analysis", async () => {
+    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+
+    const fetchWorker = vi.fn();
+    vi.stubGlobal("fetch", fetchWorker);
+
+    const { actionCtx, store } = getActionCtx();
+
+    await expect(
+      asHandler<ReportStartArgs, ReportStartResult, ActionCtx>(
+        generate
+      )._handler(actionCtx, {
+        projectId: ids.project,
+        runId: ids.otherRun,
+        baselineIds: [ids.baseline],
+      })
+    ).rejects.toThrow("Candidate run not found");
+
+    expect(fetchWorker).not.toHaveBeenCalled();
+    expect(getRows(store, "jobs")).toHaveLength(0);
+    expect(getRows(store, "reports")).toEqual([existingReport]);
+  });
+
   it("validates report job and finding evidence fixtures", () => {
     const job = readFixture<{
       projectId: string;

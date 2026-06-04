@@ -1,6 +1,13 @@
+import { makeFunctionReference } from "convex/server";
 import { type Infer, v } from "convex/values";
 import type { Id } from "@/_generated/dataModel";
-import { internalMutation } from "@/_generated/server";
+import {
+  action,
+  internalMutation,
+  internalQuery,
+  type QueryCtx,
+} from "@/_generated/server";
+import { requireProject } from "@/access/auth.access";
 import { persistIngest } from "@/report/ingest.report";
 import {
   artifactKind,
@@ -15,6 +22,16 @@ import {
   runSummary,
   throughputStats,
 } from "@/tables/validators.table";
+import {
+  ingest as ingestWorker,
+  type WorkerConfig,
+  type WorkerError,
+} from "@/worker/client.worker";
+
+const DEFAULT_CONTENT_TYPE = "application/octet-stream";
+const WORKER_URL_ENV = "CRUIZE_WORKER_URL";
+
+const textEncoder = new TextEncoder();
 
 const runInput = v.object({
   source: runSource,
@@ -112,11 +129,26 @@ const persistResult = v.object({
   }),
 });
 
+const prepareUploadResult = v.object({
+  authId: v.string(),
+  metadata: v.object({
+    sha256: v.string(),
+    size: v.number(),
+    contentType: v.optional(v.string()),
+  }),
+});
+
 export type IngestRun = Infer<typeof runInput>;
 export type IngestMetric = Infer<typeof metricInput>;
 export type IngestSeries = Infer<typeof seriesInput>;
 export type IngestExtract = Infer<typeof extractInput>;
 export type IngestOutput = Infer<typeof ingestOutput>;
+export type UploadIngestArgs = {
+  projectId: Id<"projects">;
+  connectionId?: Id<"connections">;
+  storageId: Id<"_storage">;
+  name: string;
+};
 export type PersistIngestArgs = {
   authId: string;
   projectId: Id<"projects">;
@@ -124,6 +156,136 @@ export type PersistIngestArgs = {
   result: Infer<typeof ingestResult>;
 };
 export type PersistIngestResult = Infer<typeof persistResult>;
+
+type PrepareUploadArgs = Pick<
+  UploadIngestArgs,
+  "connectionId" | "projectId" | "storageId"
+>;
+
+type StorageMetadata = {
+  sha256: string;
+  size: number;
+  contentType?: string;
+};
+
+type StorageMetadataCtx = Pick<QueryCtx, "db">;
+
+const persistMutation = makeFunctionReference<
+  "mutation",
+  PersistIngestArgs,
+  PersistIngestResult
+>("ingest:persist");
+
+const prepareUploadQuery = makeFunctionReference<
+  "query",
+  PrepareUploadArgs,
+  Infer<typeof prepareUploadResult>
+>("ingest:prepareUpload");
+
+const getWorkerConfig = (): WorkerConfig => ({
+  url: process.env[WORKER_URL_ENV],
+});
+
+const getBlobText = async (blob: Blob | null) => {
+  if (blob === null) {
+    throw new Error("Storage file not found");
+  }
+
+  return await blob.text();
+};
+
+const getStorageMetadata = async (
+  ctx: StorageMetadataCtx,
+  storageId: Id<"_storage">
+): Promise<StorageMetadata> => {
+  const metadata = await ctx.db.system.get("_storage", storageId);
+
+  if (metadata === null) {
+    throw new Error("Storage file not found");
+  }
+
+  return metadata;
+};
+
+const getContentType = (metadata: StorageMetadata) =>
+  metadata.contentType ?? DEFAULT_CONTENT_TYPE;
+
+const getChecksum = (metadata: StorageMetadata) => `sha256:${metadata.sha256}`;
+
+const getSize = (metadata: StorageMetadata, content: string) =>
+  metadata.size === textEncoder.encode(content).byteLength
+    ? metadata.size
+    : textEncoder.encode(content).byteLength;
+
+const toArtifactInput = (
+  args: UploadIngestArgs,
+  metadata: StorageMetadata,
+  content: string
+): Infer<typeof artifactInput> => ({
+  ...(args.connectionId === undefined
+    ? {}
+    : { connectionId: args.connectionId }),
+  storageId: args.storageId,
+  source: "k6",
+  kind: "upload",
+  name: args.name,
+  contentType: getContentType(metadata),
+  checksum: getChecksum(metadata),
+  size: getSize(metadata, content),
+});
+
+const toIngestError = (error: WorkerError): Infer<typeof ingestResult> => ({
+  ok: false,
+  error: {
+    code: error.code,
+    message: error.message,
+  },
+});
+
+const toIngestResult = (
+  result: Awaited<ReturnType<typeof ingestWorker>>
+): Infer<typeof ingestResult> => {
+  if (result.isOk()) {
+    return { ok: true, output: result.value };
+  }
+
+  if (
+    result.error.kind === "worker" ||
+    result.error.kind === "transport" ||
+    result.error.kind === "status"
+  ) {
+    return toIngestError(result.error);
+  }
+
+  throw new Error(result.error.message);
+};
+
+export const prepareUpload = internalQuery({
+  args: {
+    projectId: v.id("projects"),
+    connectionId: v.optional(v.id("connections")),
+    storageId: v.id("_storage"),
+  },
+  returns: prepareUploadResult,
+  handler: async (ctx, args) => {
+    const { authId } = await requireProject(ctx, args.projectId);
+
+    if (args.connectionId !== undefined) {
+      const connection = await ctx.db.get(args.connectionId);
+
+      if (!connection || connection.projectId !== args.projectId) {
+        throw new Error("Connection not found");
+      }
+    }
+
+    const metadata = await getStorageMetadata(ctx, args.storageId);
+
+    return {
+      authId,
+      metadata,
+    };
+  },
+});
 
 export const persist = internalMutation({
   args: {
@@ -134,4 +296,39 @@ export const persist = internalMutation({
   },
   returns: persistResult,
   handler: async (ctx, args) => await persistIngest(ctx, args),
+});
+
+export const upload = action({
+  args: {
+    projectId: v.id("projects"),
+    connectionId: v.optional(v.id("connections")),
+    storageId: v.id("_storage"),
+    name: v.string(),
+  },
+  returns: persistResult,
+  handler: async (ctx, args) => {
+    const access = await ctx.runQuery(prepareUploadQuery, {
+      projectId: args.projectId,
+      ...(args.connectionId === undefined
+        ? {}
+        : { connectionId: args.connectionId }),
+      storageId: args.storageId,
+    });
+    const blob = await ctx.storage.get(args.storageId);
+    const content = await getBlobText(blob);
+    const result = await ingestWorker(getWorkerConfig(), {
+      source: "k6",
+      name: args.name,
+      payload: {
+        kind: "inline",
+        content,
+      },
+    });
+    return await ctx.runMutation(persistMutation, {
+      authId: access.authId,
+      projectId: args.projectId,
+      artifact: toArtifactInput(args, access.metadata, content),
+      result: toIngestResult(result),
+    });
+  },
 });

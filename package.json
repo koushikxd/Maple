@@ -37,7 +37,7 @@
     "typecheck": "turbo run typecheck",
     "check": "turbo run check",
     "fix": "ultracite fix",
-    "prepare": "lefthook install",
+    "prepare": "git rev-parse --git-dir > /dev/null 2>&1 && lefthook install || true",
     "clean": "turbo daemon stop && find . -name .turbo -type d -not -path './node_modules/*' -prune -exec rm -rf {} + && find . -name '*.tsbuildinfo' -not -path './node_modules/*' -delete && rm -rf crates/target",
     "clean:all": "pnpm clean && rm -rf node_modules packages/*/node_modules apps/*/node_modules"
   }

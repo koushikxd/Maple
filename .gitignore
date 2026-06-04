@@ -34,3 +34,9 @@ target/
 .claude/hooks/
 .source
 .site
+.vercel
+goals
+!goals/
+!goals/**/*.md
+!goals/run-overnight.zsh
+goals/logs/

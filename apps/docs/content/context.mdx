@@ -1,0 +1,60 @@
+---
+title: Context
+description: Problem framing, constraints, product boundary, and PS-1 scope.
+icon: ShieldCheck
+---
+
+Cruize is building PS-1: AI-driven performance analysis and regression detection.
+
+PS-1 ingests performance-test output and monitoring metrics that already exist, detects regressions
+against historical baselines, correlates likely causes, and produces a report whose claims cite
+stored evidence. PS-2, automated load-test script generation from production traffic, is later scope.
+
+## Naming
+
+The problem sheets are referred to by their printed numbers:
+
+| Sheet | Meaning | Scope |
+| --- | --- | --- |
+| PS-1 | AI-driven performance analysis and regression detection | First slice |
+| PS-2 | Automated load-test script generation | Later scope |
+
+If an external deck swaps UC numbers, ignore the deck numbering and use the sheet numbers above.
+
+## Constraints
+
+- Deadline: 2026-06-01.
+- Team size: three.
+- Deliverables: GitHub repo with setup guide, plus a demo video no longer than five minutes.
+- QualiBrix is unavailable. Do not target it.
+- Ship one working vertical slice over broad partial coverage.
+- Use existing performance evidence. Do not generate load for PS-1.
+
+## Target user
+
+The primary user is a performance engineer who needs to answer:
+
+- Did this candidate run regress against known baselines?
+- Is the result likely signal or noise?
+- Which metric and time window changed?
+- Which stored artifact, metric, report, or trace step backs the answer?
+- What remediation should a human investigate next?
+
+## Non-negotiables
+
+- The verdict is deterministic. LLMs may orchestrate, challenge, narrate, and recommend, but they
+  must not compute metrics, percentiles, regressions, Prometheus values, or parsed canonical output.
+- Claim correlation and localization, not proven causation.
+- Raw artifacts stay inspectable and cited.
+- The assistant is stateless in PS-1. Do not persist messages or threads.
+- No auto-remediation, auto-merge, infra changes, GitHub integration, scheduler UI, or Slack/email
+  delivery in the first slice unless explicitly requested.
+- The demo path is Spring PetClinic with a real togglable N+1 query and honest ingested data.
+
+## Design principles
+
+- Use real evidence, not mocked conclusions.
+- Prefer a narrow, explainable backend loop over broad integrations.
+- Keep Rust responsible for parsing and deterministic analysis.
+- Keep Convex responsible for auth boundaries, persistence, UI-safe reads, and report state.
+- Make every answer cite evidence the UI can open.

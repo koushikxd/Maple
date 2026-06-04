@@ -1,19 +1,30 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Doc, Id, TableNames } from "@/_generated/dataModel";
 import { k6Quickpizza } from "@/fixtures/ingest.fixture";
 import type {
   IngestOutput,
   PersistIngestArgs,
   PersistIngestResult,
+  UploadIngestArgs,
 } from "@/ingest";
-import { persist } from "@/ingest";
+import { persist, prepareUpload, upload } from "@/ingest";
 import {
   MAX_EXTRACT_TEXT,
   MAX_EXTRACTS,
   MAX_SERIES_POINTS,
 } from "@/report/ingest.report";
+import {
+  AUTH_OTHER_ID,
+  AUTH_OWNER_ID,
+  type AuthDoc,
+  type AuthIdentity,
+  type AuthQueryArgs,
+  type AuthSeed,
+  getAuthDoc,
+  getIdentity,
+} from "./auth.fixture";
 
-type UserDoc = Doc<"users">;
 type ProjectDoc = Doc<"projects">;
 type ConnectionDoc = Doc<"connections">;
 type ArtifactDoc = Doc<"artifacts">;
@@ -23,7 +34,6 @@ type MetricDoc = Doc<"metrics">;
 type SeriesDoc = Doc<"series">;
 
 type DbDoc =
-  | UserDoc
   | ProjectDoc
   | ConnectionDoc
   | ArtifactDoc
@@ -59,6 +69,18 @@ type QueryBuilder<T extends TableNames> = {
 
 type TestDb = {
   get: <T extends TableNames>(id: Id<T>) => Promise<TableDoc<T> | null>;
+  system: {
+    get: (
+      table: "_storage",
+      id: Id<"_storage">
+    ) => Promise<{
+      _creationTime: number;
+      _id: Id<"_storage">;
+      contentType?: string;
+      sha256: string;
+      size: number;
+    } | null>;
+  };
   query: <T extends TableNames>(table: T) => QueryBuilder<T>;
   insert: <T extends TableNames>(
     table: T,
@@ -67,23 +89,53 @@ type TestDb = {
   patch: <T extends TableNames>(id: Id<T>, value: PatchDoc<T>) => Promise<void>;
 };
 
+type TestAuth = {
+  getUserIdentity: () => Promise<AuthIdentity | null>;
+};
+
 type TestCtx = {
+  auth: TestAuth;
   db: TestDb;
+  runQuery: (
+    reference: unknown,
+    args: AuthQueryArgs
+  ) => Promise<AuthDoc | null>;
 };
 
-type Handler<Args, Result> = {
-  _handler: (ctx: TestCtx, args: Args) => Promise<Result>;
+type TestStorage = {
+  get: (id: Id<"_storage">) => Promise<Blob | null>;
 };
 
-type Seed = {
-  users?: UserDoc[];
+type TestActionCtx = {
+  runMutation: (
+    ref: unknown,
+    args: PersistIngestArgs
+  ) => Promise<PersistIngestResult>;
+  runQuery: (
+    ref: unknown,
+    args: Pick<UploadIngestArgs, "connectionId" | "projectId" | "storageId">
+  ) => Promise<{
+    authId: string;
+    metadata: {
+      contentType?: string;
+      sha256: string;
+      size: number;
+    };
+  }>;
+  storage: TestStorage;
+};
+
+type Handler<Args, Result, Ctx = TestCtx> = {
+  _handler: (ctx: Ctx, args: Args) => Promise<Result>;
+};
+
+type Seed = AuthSeed & {
+  identity?: AuthIdentity | null;
   projects?: ProjectDoc[];
   connections?: ConnectionDoc[];
 };
 
 const ids = {
-  owner: "users:owner" as Id<"users">,
-  other: "users:other" as Id<"users">,
   project: "projects:owned" as Id<"projects">,
   otherProject: "projects:other" as Id<"projects">,
   connection: "connections:upload" as Id<"connections">,
@@ -91,26 +143,20 @@ const ids = {
   storage: "storage:k6" as Id<"_storage">,
 } as const;
 
-const owner = {
-  _id: ids.owner,
-  _creationTime: 1,
-  authId: "auth-owner",
-  email: "owner@example.test",
-  updatedAt: 1,
-} satisfies UserDoc;
-
-const other = {
-  _id: ids.other,
-  _creationTime: 1,
-  authId: "auth-other",
-  email: "other@example.test",
-  updatedAt: 1,
-} satisfies UserDoc;
+const k6Content = readFileSync(
+  new URL(
+    "../../../../crates/ingest/fixtures/k6/quickpizza.jsonl",
+    import.meta.url
+  ),
+  "utf8"
+);
+const k6Sha256 =
+  "9e61696690eb49780fd3f32c3a63f1cd7631d648c2e45f35a5be31aa223dbac8";
 
 const project = {
   _id: ids.project,
   _creationTime: 1,
-  userId: ids.owner,
+  userId: AUTH_OWNER_ID,
   name: "PetClinic",
   slug: "petclinic",
   updatedAt: 1,
@@ -119,7 +165,7 @@ const project = {
 const otherProject = {
   _id: ids.otherProject,
   _creationTime: 1,
-  userId: ids.other,
+  userId: AUTH_OTHER_ID,
   name: "Other",
   slug: "other",
   updatedAt: 1,
@@ -168,11 +214,7 @@ const matches = (doc: DbDoc, filters: Filter[]) =>
   filters.every((filter) => getField(doc, filter.field) === filter.value);
 
 const getStore = (seed: Seed) =>
-  [
-    ...(seed.users ?? []),
-    ...(seed.projects ?? []),
-    ...(seed.connections ?? []),
-  ] as DbDoc[];
+  [...(seed.projects ?? []), ...(seed.connections ?? [])] as DbDoc[];
 
 const getCtx = (seed: Seed) => {
   const store = getStore(seed);
@@ -217,6 +259,20 @@ const getCtx = (seed: Seed) => {
           typeof id extends Id<infer T> ? T : never
         > | null
       ),
+    system: {
+      get: (_table, id) =>
+        Promise.resolve(
+          id === ids.storage
+            ? {
+                _id: ids.storage,
+                _creationTime: 1,
+                contentType: "application/jsonl",
+                sha256: k6Sha256,
+                size: 2304,
+              }
+            : null
+        ),
+    },
     query: (table) => getQuery(table),
     insert: (table, value) => {
       const id = `${table}:created-${store.length}` as Id<typeof table>;
@@ -240,14 +296,26 @@ const getCtx = (seed: Seed) => {
     },
   };
 
-  return { ctx: { db }, store };
+  return {
+    ctx: {
+      auth: {
+        getUserIdentity: () =>
+          Promise.resolve(
+            seed.identity === undefined ? getIdentity() : seed.identity
+          ),
+      },
+      db,
+      runQuery: (_reference: unknown, args: AuthQueryArgs) =>
+        Promise.resolve(getAuthDoc(seed, args)),
+    },
+    store,
+  };
 };
 
 const getRows = <T extends TableNames>(store: DbDoc[], table: T) =>
   store.filter((doc) => getTableId(doc) === table) as TableDoc<T>[];
 
 const getSeed = () => ({
-  users: [owner, other],
   projects: [project, otherProject],
   connections: [connection, otherConnection],
 });
@@ -255,10 +323,49 @@ const getSeed = () => ({
 const getPersistHandler = () =>
   persist as unknown as Handler<PersistIngestArgs, PersistIngestResult>;
 
+const getPrepareUploadHandler = () =>
+  prepareUpload as unknown as Handler<
+    Pick<UploadIngestArgs, "connectionId" | "projectId" | "storageId">,
+    {
+      authId: string;
+      metadata: {
+        contentType?: string;
+        sha256: string;
+        size: number;
+      };
+    }
+  >;
+
+const getUploadHandler = () =>
+  upload as unknown as Handler<
+    UploadIngestArgs,
+    PersistIngestResult,
+    TestActionCtx
+  >;
+
+const getActionCtx = (
+  seed: Seed,
+  blob: Blob | null = new Blob([k6Content])
+) => {
+  const { ctx, store } = getCtx(seed);
+  const storageGet = vi.fn(async () => blob);
+  const actionCtx: TestActionCtx = {
+    runMutation: async (_ref, args) =>
+      await getPersistHandler()._handler(ctx, args),
+    runQuery: async (_ref, args) =>
+      await getPrepareUploadHandler()._handler(ctx, args),
+    storage: {
+      get: storageGet,
+    },
+  };
+
+  return { actionCtx, store, storageGet };
+};
+
 const getArgs = (
   override: Partial<PersistIngestArgs> = {}
 ): PersistIngestArgs => ({
-  authId: "auth-owner",
+  authId: AUTH_OWNER_ID,
   projectId: ids.project,
   artifact,
   result: {
@@ -268,7 +375,234 @@ const getArgs = (
   ...override,
 });
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
 describe("ingest persistence", () => {
+  it("ingests an authorized uploaded k6 artifact through storage, worker, and persisted rows", async () => {
+    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+
+    const response = {
+      ok: true,
+      data: output,
+    };
+    const fetchWorker = vi.fn((_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as {
+        name: string;
+        payload: {
+          content: string;
+          kind: string;
+        };
+        source: string;
+      };
+
+      expect(body).toMatchObject({
+        name: "quickpizza.jsonl",
+        payload: {
+          content: k6Content,
+          kind: "inline",
+        },
+        source: "k6",
+      });
+
+      return new Response(JSON.stringify(response), {
+        headers: { "content-type": "application/json" },
+        status: 200,
+      });
+    });
+    vi.stubGlobal("fetch", fetchWorker);
+
+    const { actionCtx, store, storageGet } = getActionCtx(
+      getSeed(),
+      new Blob([k6Content], { type: "application/jsonl" })
+    );
+    const result = await getUploadHandler()._handler(actionCtx, {
+      projectId: ids.project,
+      storageId: ids.storage,
+      name: "quickpizza.jsonl",
+      connectionId: ids.connection,
+    });
+
+    const artifacts = getRows(store, "artifacts");
+    const runs = getRows(store, "runs");
+    const metrics = getRows(store, "metrics");
+    const series = getRows(store, "series");
+    const extracts = getRows(store, "extracts");
+
+    expect(storageGet).toHaveBeenCalledWith(ids.storage);
+    expect(fetchWorker).toHaveBeenCalledWith(
+      "http://worker.test/ingest",
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(result.counts).toEqual({
+      artifacts: 1,
+      runs: 1,
+      metrics: 3,
+      series: 3,
+      extracts: 4,
+    });
+    expect(artifacts[0]).toMatchObject({
+      projectId: ids.project,
+      connectionId: ids.connection,
+      storageId: ids.storage,
+      source: "k6",
+      kind: "upload",
+      name: "quickpizza.jsonl",
+      contentType: "application/jsonl",
+      checksum: `sha256:${k6Sha256}`,
+      size: 2304,
+      status: "ready",
+    });
+    expect(runs[0]).toMatchObject({
+      projectId: ids.project,
+      connectionId: ids.connection,
+      artifactId: result.artifactId,
+      source: "k6",
+      status: "ready",
+    });
+    expect(metrics).toHaveLength(3);
+    expect(series).toHaveLength(3);
+    expect(extracts).toHaveLength(4);
+  });
+
+  it("rejects unauthorized upload before storage read and worker call", async () => {
+    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+
+    const fetchWorker = vi.fn();
+    vi.stubGlobal("fetch", fetchWorker);
+
+    const { actionCtx, store, storageGet } = getActionCtx(getSeed());
+
+    await expect(
+      getUploadHandler()._handler(actionCtx, {
+        projectId: ids.otherProject,
+        storageId: ids.storage,
+        name: "quickpizza.jsonl",
+      })
+    ).rejects.toThrow("Unauthorized");
+
+    expect(storageGet).not.toHaveBeenCalled();
+    expect(fetchWorker).not.toHaveBeenCalled();
+    expect(getRows(store, "artifacts")).toHaveLength(0);
+    expect(getRows(store, "runs")).toHaveLength(0);
+  });
+
+  it("rejects cross-project upload connections before storage read and worker call", async () => {
+    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+
+    const fetchWorker = vi.fn();
+    vi.stubGlobal("fetch", fetchWorker);
+
+    const { actionCtx, store, storageGet } = getActionCtx(getSeed());
+
+    await expect(
+      getUploadHandler()._handler(actionCtx, {
+        projectId: ids.project,
+        connectionId: ids.otherConnection,
+        storageId: ids.storage,
+        name: "quickpizza.jsonl",
+      })
+    ).rejects.toThrow("Connection not found");
+
+    expect(storageGet).not.toHaveBeenCalled();
+    expect(fetchWorker).not.toHaveBeenCalled();
+    expect(getRows(store, "artifacts")).toHaveLength(0);
+    expect(getRows(store, "runs")).toHaveLength(0);
+  });
+
+  it("rejects invalid worker JSON before persistence", async () => {
+    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response("{", {
+            headers: { "content-type": "application/json" },
+            status: 200,
+          })
+      )
+    );
+
+    const { actionCtx, store, storageGet } = getActionCtx(getSeed());
+    await expect(
+      getUploadHandler()._handler(actionCtx, {
+        projectId: ids.project,
+        storageId: ids.storage,
+        name: "quickpizza.jsonl",
+      })
+    ).rejects.toThrow("Worker response JSON is invalid");
+
+    expect(storageGet).toHaveBeenCalledWith(ids.storage);
+    expect(getRows(store, "artifacts")).toHaveLength(0);
+    expect(getRows(store, "runs")).toHaveLength(0);
+    expect(getRows(store, "metrics")).toHaveLength(0);
+    expect(getRows(store, "series")).toHaveLength(0);
+    expect(getRows(store, "extracts")).toHaveLength(0);
+  });
+
+  it("persists safe failed state for worker parse failures", async () => {
+    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              ok: false,
+              error: {
+                code: "parse_error",
+                message: "artifact could not be parsed",
+                detail:
+                  "signed_url=https://user:pass@files.test/k6 Authorization Bearer raw payload cookie user-agent",
+              },
+            }),
+            {
+              headers: { "content-type": "application/json" },
+              status: 400,
+            }
+          )
+      )
+    );
+
+    const { actionCtx, store } = getActionCtx(getSeed());
+    const result = await getUploadHandler()._handler(actionCtx, {
+      projectId: ids.project,
+      storageId: ids.storage,
+      name: "quickpizza.jsonl",
+    });
+    const artifacts = getRows(store, "artifacts");
+    const stored = JSON.stringify(artifacts);
+
+    expect(result.counts).toEqual({
+      artifacts: 1,
+      runs: 0,
+      metrics: 0,
+      series: 0,
+      extracts: 0,
+    });
+    expect(artifacts[0]).toMatchObject({
+      status: "failed",
+      error: {
+        code: "parse_error",
+        message: "artifact could not be parsed",
+      },
+    });
+    expect(artifacts[0]?.error).not.toHaveProperty("detail");
+    expect(stored).not.toContain("signed_url");
+    expect(stored).not.toContain("Authorization");
+    expect(stored).not.toContain("Bearer");
+    expect(stored).not.toContain("cookie");
+    expect(stored).not.toContain("user-agent");
+    expect(stored).not.toContain("raw payload");
+    expect(stored).not.toContain("user:pass");
+    expect(getRows(store, "runs")).toHaveLength(0);
+    expect(getRows(store, "metrics")).toHaveLength(0);
+    expect(getRows(store, "series")).toHaveLength(0);
+    expect(getRows(store, "extracts")).toHaveLength(0);
+  });
+
   it("persists a validated worker fixture into artifact, run, metric, series, and extract rows", async () => {
     const { ctx, store } = getCtx(getSeed());
     const result = await getPersistHandler()._handler(ctx, getArgs());

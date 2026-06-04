@@ -22,7 +22,6 @@ import {
 import { get as getReport, status as getReportStatus } from "@/reports";
 import { get as getRun, listSeries } from "@/runs";
 
-type UserDoc = Doc<"users">;
 type ProjectDoc = Doc<"projects">;
 type ConnectionDoc = Doc<"connections">;
 type SecretDoc = Doc<"secrets">;
@@ -37,7 +36,6 @@ type JobDoc = Doc<"jobs">;
 type StepDoc = Doc<"steps">;
 
 type DbDoc =
-  | UserDoc
   | ProjectDoc
   | ConnectionDoc
   | SecretDoc
@@ -82,7 +80,41 @@ type Identity = {
   issuer: string;
   subject: string;
   tokenIdentifier: string;
+  sessionId?: string;
 };
+
+type AuthWhere = {
+  field: string;
+  operator?: "gt";
+  value: unknown;
+};
+
+type AuthQueryArgs = {
+  model: string;
+  where?: AuthWhere[];
+};
+
+type AuthUser = {
+  _id: string;
+  _creationTime: number;
+  name: string;
+  email: string;
+  emailVerified: boolean;
+  createdAt: number;
+  updatedAt: number;
+};
+
+type AuthSession = {
+  _id: string;
+  _creationTime: number;
+  expiresAt: number;
+  token: string;
+  createdAt: number;
+  updatedAt: number;
+  userId: string;
+};
+
+type AuthDoc = AuthUser | AuthSession;
 
 type FilterBuilder = {
   eq: (field: string, value: unknown) => FilterBuilder;
@@ -114,6 +146,10 @@ type TestCtx = {
     getUserIdentity: () => Promise<Identity | null>;
   };
   db: TestDb;
+  runQuery: (
+    reference: unknown,
+    args: AuthQueryArgs
+  ) => Promise<AuthDoc | null>;
   storage: {
     getUrl: (storageId: Id<"_storage">) => Promise<string | null>;
   };
@@ -125,7 +161,8 @@ type Handler<Args, Result> = {
 
 type Seed = {
   identity?: Identity | null;
-  users?: UserDoc[];
+  authUsers?: AuthUser[];
+  authSessions?: AuthSession[];
   projects?: ProjectDoc[];
   connections?: ConnectionDoc[];
   secrets?: SecretDoc[];
@@ -196,9 +233,12 @@ type JobTraceArgs = {
   limit?: number;
 };
 
+const AUTH_OWNER_ID = "auth-owner";
+const AUTH_OTHER_ID = "auth-other";
+const OWNER_SESSION_ID = "session-owner";
+const OTHER_SESSION_ID = "session-other";
+
 const ids = {
-  owner: "users:owner" as Id<"users">,
-  other: "users:other" as Id<"users">,
   project: "projects:owned" as Id<"projects">,
   otherProject: "projects:other" as Id<"projects">,
   connection: "connections:prometheus" as Id<"connections">,
@@ -213,26 +253,50 @@ const ids = {
   job: "jobs:report" as Id<"jobs">,
 };
 
-const owner = {
-  _id: ids.owner,
+const ownerAuth = {
+  _id: AUTH_OWNER_ID,
   _creationTime: 1,
-  authId: "auth-owner",
+  name: "Owner",
   email: "owner@example.test",
+  emailVerified: true,
+  createdAt: 1,
   updatedAt: 1,
-} satisfies UserDoc;
+} satisfies AuthUser;
 
-const other = {
-  _id: ids.other,
+const otherAuth = {
+  _id: AUTH_OTHER_ID,
   _creationTime: 1,
-  authId: "auth-other",
+  name: "Other",
   email: "other@example.test",
+  emailVerified: true,
+  createdAt: 1,
   updatedAt: 1,
-} satisfies UserDoc;
+} satisfies AuthUser;
+
+const ownerSession = {
+  _id: OWNER_SESSION_ID,
+  _creationTime: 1,
+  expiresAt: Date.now() + 60_000,
+  token: "owner-token",
+  createdAt: 1,
+  updatedAt: 1,
+  userId: AUTH_OWNER_ID,
+} satisfies AuthSession;
+
+const otherSession = {
+  _id: OTHER_SESSION_ID,
+  _creationTime: 1,
+  expiresAt: Date.now() + 60_000,
+  token: "other-token",
+  createdAt: 1,
+  updatedAt: 1,
+  userId: AUTH_OTHER_ID,
+} satisfies AuthSession;
 
 const project = {
   _id: ids.project,
   _creationTime: 1,
-  userId: ids.owner,
+  userId: AUTH_OWNER_ID,
   name: "PetClinic",
   slug: "petclinic",
   updatedAt: 1,
@@ -241,7 +305,7 @@ const project = {
 const otherProject = {
   _id: ids.otherProject,
   _creationTime: 1,
-  userId: ids.other,
+  userId: AUTH_OTHER_ID,
   name: "Other",
   slug: "other",
   updatedAt: 1,
@@ -387,9 +451,13 @@ const job = {
   updatedAt: 1,
 } satisfies JobDoc;
 
-const getIdentity = (subject = "auth-owner"): Identity => ({
+const getIdentity = (
+  subject = AUTH_OWNER_ID,
+  sessionId = OWNER_SESSION_ID
+): Identity => ({
   issuer: "better-auth",
   subject,
+  sessionId,
   tokenIdentifier: `better-auth|${subject}`,
 });
 
@@ -543,7 +611,6 @@ const sortDocs = (docs: DbDoc[], call: QueryCall) => {
 
 const getStore = (seed: Seed) =>
   [
-    ...(seed.users ?? []),
     ...(seed.projects ?? []),
     ...(seed.connections ?? []),
     ...(seed.secrets ?? []),
@@ -557,6 +624,37 @@ const getStore = (seed: Seed) =>
     ...(seed.jobs ?? []),
     ...(seed.steps ?? []),
   ] as DbDoc[];
+
+const authMatches = (doc: AuthDoc, where: AuthWhere[]) =>
+  where.every((filter) => {
+    const value = doc[filter.field as keyof AuthDoc];
+
+    if (filter.operator === "gt") {
+      return (
+        typeof value === "number" &&
+        typeof filter.value === "number" &&
+        value > filter.value
+      );
+    }
+
+    return value === filter.value;
+  });
+
+const getAuthDoc = (seed: Seed, args: AuthQueryArgs) => {
+  if (args.model === "session") {
+    const docs = seed.authSessions ?? [ownerSession, otherSession];
+
+    return docs.find((doc) => authMatches(doc, args.where ?? [])) ?? null;
+  }
+
+  if (args.model === "user") {
+    const docs = seed.authUsers ?? [ownerAuth, otherAuth];
+
+    return docs.find((doc) => authMatches(doc, args.where ?? [])) ?? null;
+  }
+
+  return null;
+};
 
 const getCtx = (seed: Seed) => {
   const calls: QueryCall[] = [];
@@ -667,6 +765,7 @@ const getCtx = (seed: Seed) => {
         ),
     },
     db,
+    runQuery: (_reference, args) => Promise.resolve(getAuthDoc(seed, args)),
     storage: {
       getUrl: (storageId) =>
         Promise.resolve(`https://files.example.test/${storageId}`),
@@ -686,7 +785,6 @@ const filterFields = (call: QueryCall) =>
 describe("grid operations", () => {
   it("loads bounded project overview slices from the verified current user's project", async () => {
     const { calls, ctx, patches } = getCtx({
-      users: [owner],
       projects: [project],
       connections: [connection],
       runs: makeRuns(25),
@@ -757,7 +855,6 @@ describe("grid operations", () => {
 
   it("manages connections through redacted public config without reading secrets", async () => {
     const { calls, ctx, inserts, patches } = getCtx({
-      users: [owner],
       projects: [project],
       connections: [connection],
       secrets: [secret],
@@ -818,7 +915,6 @@ describe("grid operations", () => {
 
   it("loads run detail metrics through metrics.by_runId_kind and bounds series windows", async () => {
     const { calls, ctx } = getCtx({
-      users: [owner],
       projects: [project],
       runs: [run],
       metrics: makeMetrics(),
@@ -863,7 +959,6 @@ describe("grid operations", () => {
 
   it("loads report detail findings through findings.by_reportId and returns report status", async () => {
     const { calls, ctx } = getCtx({
-      users: [owner],
       projects: [project],
       reports: [report],
       findings: [finding],
@@ -899,7 +994,6 @@ describe("grid operations", () => {
 
   it("lists and updates findings only inside the verified project", async () => {
     const { calls, ctx, patches } = getCtx({
-      users: [owner, other],
       projects: [project, otherProject],
       findings: [finding, otherFinding],
     });
@@ -941,7 +1035,6 @@ describe("grid operations", () => {
 
   it("reads bounded artifact metadata, signed URLs, and job trace steps", async () => {
     const { calls, ctx } = getCtx({
-      users: [owner],
       projects: [project],
       artifacts: [artifact],
       jobs: [job],

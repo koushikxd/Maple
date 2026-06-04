@@ -17,8 +17,18 @@ import {
   searchExtracts,
   searchMetrics,
 } from "@/search";
+import {
+  AUTH_OTHER_ID,
+  AUTH_OWNER_ID,
+  type AuthDoc,
+  type AuthIdentity,
+  type AuthQueryArgs,
+  type AuthSeed,
+  getAuthDoc,
+  getIdentity,
+  OTHER_SESSION_ID,
+} from "./auth.fixture";
 
-type UserDoc = Doc<"users">;
 type ProjectDoc = Doc<"projects">;
 type ArtifactDoc = Doc<"artifacts">;
 type ExtractDoc = Doc<"extracts">;
@@ -31,7 +41,6 @@ type JobDoc = Doc<"jobs">;
 type StepDoc = Doc<"steps">;
 
 type DbDoc =
-  | UserDoc
   | ProjectDoc
   | ArtifactDoc
   | ExtractDoc
@@ -66,12 +75,6 @@ type QueryCall = {
   mode?: "unique" | "take";
 };
 
-type Identity = {
-  issuer: string;
-  subject: string;
-  tokenIdentifier: string;
-};
-
 type FilterBuilder = {
   eq: (field: string, value: unknown) => FilterBuilder;
   gte: (field: string, value: unknown) => FilterBuilder;
@@ -104,12 +107,16 @@ type TestDb = {
 
 type TestCtx = {
   auth: {
-    getUserIdentity: () => Promise<Identity | null>;
+    getUserIdentity: () => Promise<AuthIdentity | null>;
   };
   db: TestDb;
+  runQuery: (
+    reference: unknown,
+    args: AuthQueryArgs
+  ) => Promise<AuthDoc | null>;
 };
 
-type SearchCtx = TestCtx & {
+type SearchCtx = Omit<TestCtx, "runQuery"> & {
   runQuery: <Result>(
     reference: FunctionReference<
       "query",
@@ -128,9 +135,8 @@ type Handler<Args, Result, Ctx = TestCtx> = {
 
 type UnknownHandler = Handler<Record<string, unknown>, unknown>;
 
-type Seed = {
-  identity?: Identity | null;
-  users?: UserDoc[];
+type Seed = AuthSeed & {
+  identity?: AuthIdentity | null;
   projects?: ProjectDoc[];
   artifacts?: ArtifactDoc[];
   extracts?: ExtractDoc[];
@@ -217,8 +223,6 @@ const WHITESPACE = /\s+/;
 const EVIDENCE_KIND = /^(metric|artifact|extract|step|run|report)$/;
 
 const ids = {
-  owner: "users:owner" as Id<"users">,
-  other: "users:other" as Id<"users">,
   project: "projects:petclinic" as Id<"projects">,
   otherProject: "projects:other" as Id<"projects">,
   artifact: "artifacts:k6" as Id<"artifacts">,
@@ -239,26 +243,10 @@ const ids = {
   extract: "extracts:owners" as Id<"extracts">,
 } as const;
 
-const owner = {
-  _id: ids.owner,
-  _creationTime: 1,
-  authId: "auth-owner",
-  email: "owner@example.test",
-  updatedAt: 1,
-} satisfies UserDoc;
-
-const other = {
-  _id: ids.other,
-  _creationTime: 1,
-  authId: "auth-other",
-  email: "other@example.test",
-  updatedAt: 1,
-} satisfies UserDoc;
-
 const project = {
   _id: ids.project,
   _creationTime: 1,
-  userId: ids.owner,
+  userId: AUTH_OWNER_ID,
   name: "PetClinic",
   slug: "petclinic",
   updatedAt: 1,
@@ -267,7 +255,7 @@ const project = {
 const otherProject = {
   _id: ids.otherProject,
   _creationTime: 1,
-  userId: ids.other,
+  userId: AUTH_OTHER_ID,
   name: "Other",
   slug: "other",
   updatedAt: 1,
@@ -550,12 +538,6 @@ const makeSteps = (count: number) =>
     order: index,
   })) satisfies StepDoc[];
 
-const getIdentity = (subject = "auth-owner"): Identity => ({
-  issuer: "better-auth",
-  subject,
-  tokenIdentifier: `better-auth|${subject}`,
-});
-
 const getTableId = (doc: DbDoc) => doc._id.split(":")[0];
 
 const getField = (doc: DbDoc, field: string) =>
@@ -622,7 +604,6 @@ const sortDocs = (docs: DbDoc[], call: QueryCall) => {
 
 const getStore = (seed: Seed) =>
   [
-    ...(seed.users ?? []),
     ...(seed.projects ?? []),
     ...(seed.artifacts ?? []),
     ...(seed.extracts ?? []),
@@ -759,13 +740,13 @@ const getCtx = (seed: Seed) => {
         ),
     },
     db,
+    runQuery: (_reference, args) => Promise.resolve(getAuthDoc(seed, args)),
   };
 
   return { calls, ctx, inserts, patches, store };
 };
 
 const getSeed = (): Seed => ({
-  users: [owner, other],
   projects: [project, otherProject],
   artifacts: [artifact, otherArtifact],
   extracts: makeExtracts(24),
@@ -911,7 +892,15 @@ const getSearchCtx = (seed: Seed = getSeed()) => {
   };
   const actionCtx: SearchCtx = {
     ...state.ctx,
-    runQuery: async (reference, args) => {
+    runQuery: async <Result>(
+      reference: FunctionReference<
+        "query",
+        "public",
+        Record<string, unknown>,
+        Result
+      >,
+      args: Record<string, unknown>
+    ) => {
       const name = getFunctionName(reference);
       const handler = handlers[name];
 
@@ -1215,7 +1204,7 @@ describe("search seam", () => {
   it("enforces ownership for every search tool", async () => {
     const { ctx } = getCtx({
       ...getSeed(),
-      identity: getIdentity("auth-other"),
+      identity: getIdentity(AUTH_OTHER_ID, OTHER_SESSION_ID),
     });
 
     await expect(
