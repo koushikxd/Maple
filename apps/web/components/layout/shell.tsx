@@ -17,6 +17,10 @@ export const Shell = ({ children }: ShellProps) => {
   const pathname = usePathname();
   const defaultOpen = pathname !== "/";
 
+  if (pathname.startsWith("/auth")) {
+    return <>{children}</>;
+  }
+
   return (
     <TooltipProvider>
       <SidebarProvider
