@@ -6,6 +6,10 @@ use axum::{
 use cruize_analysis::AnalysisRequest;
 use cruize_ingest::{Labels, Metric, MetricKind, MetricStats, Point, RunSource, Series};
 use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpListener,
+};
 use tower::ServiceExt;
 
 use super::app;
@@ -80,6 +84,166 @@ async fn ingest_malformed_payload_returns_safe_error() -> Result<(), Box<dyn std
 }
 
 #[tokio::test]
+async fn ingest_url_payload_fetches_and_parses_k6() -> Result<(), Box<dyn std::error::Error>> {
+    let url = serve_once(StatusCode::OK, K6_FIXTURE).await?;
+    let body = json!({
+        "source": "k6",
+        "name": "quickpizza.jsonl",
+        "payload": {
+            "kind": "url",
+            "url": url
+        }
+    });
+    let response = post_json("/ingest", body).await?;
+
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let body = json_body(response).await?;
+
+    assert_eq!(body["ok"], true);
+    assert_eq!(body["data"]["run"]["summary"]["requestCount"], 5);
+    Ok(())
+}
+
+#[tokio::test]
+async fn ingest_url_payload_rejects_non_http_urls() -> Result<(), Box<dyn std::error::Error>> {
+    let body = json!({
+        "source": "k6",
+        "name": "quickpizza.jsonl",
+        "payload": {
+            "kind": "url",
+            "url": "file:///tmp/quickpizza.jsonl"
+        }
+    });
+    let response = post_json("/ingest", body).await?;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let body = json_body(response).await?;
+
+    assert_eq!(body["ok"], false);
+    assert_eq!(body["error"]["code"], "invalid_artifact");
+    assert_eq!(body["error"]["message"], "artifact is invalid");
+    assert_eq!(
+        body["error"]["detail"],
+        "artifact URL must use http or https"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn ingest_url_payload_rejects_unsuccessful_status() -> Result<(), Box<dyn std::error::Error>>
+{
+    let url = serve_once(StatusCode::NOT_FOUND, "missing").await?;
+    let body = json!({
+        "source": "k6",
+        "name": "quickpizza.jsonl",
+        "payload": {
+            "kind": "url",
+            "url": url
+        }
+    });
+    let response = post_json("/ingest", body).await?;
+
+    assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+
+    let body = json_body(response).await?;
+
+    assert_eq!(body["ok"], false);
+    assert_eq!(body["error"]["code"], "source_unreachable");
+    assert_eq!(body["error"]["message"], "source is unreachable");
+    assert_eq!(
+        body["error"]["detail"],
+        "artifact URL returned an unsuccessful status"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn ingest_url_payload_rejects_redirects() -> Result<(), Box<dyn std::error::Error>> {
+    let url = serve_once_with_headers(
+        StatusCode::FOUND,
+        "redirect",
+        &[("location", "http://127.0.0.1/redirected")],
+    )
+    .await?;
+    let body = json!({
+        "source": "k6",
+        "name": "quickpizza.jsonl",
+        "payload": {
+            "kind": "url",
+            "url": url
+        }
+    });
+    let response = post_json("/ingest", body).await?;
+
+    assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+
+    let body = json_body(response).await?;
+
+    assert_eq!(body["ok"], false);
+    assert_eq!(body["error"]["code"], "source_unreachable");
+    assert_eq!(body["error"]["message"], "source is unreachable");
+    assert_eq!(
+        body["error"]["detail"],
+        "artifact URL returned an unsuccessful status"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn ingest_url_payload_rejects_oversized_artifacts() -> Result<(), Box<dyn std::error::Error>>
+{
+    let url = serve_once_with_length(StatusCode::OK, "too large", 25 * 1024 * 1024 + 1).await?;
+    let body = json!({
+        "source": "k6",
+        "name": "quickpizza.jsonl",
+        "payload": {
+            "kind": "url",
+            "url": url
+        }
+    });
+    let response = post_json("/ingest", body).await?;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let body = json_body(response).await?;
+
+    assert_eq!(body["ok"], false);
+    assert_eq!(body["error"]["code"], "invalid_artifact");
+    assert_eq!(body["error"]["message"], "artifact is invalid");
+    assert_eq!(
+        body["error"]["detail"],
+        "artifact exceeds maximum allowed size"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn ingest_url_payload_rejects_invalid_utf8() -> Result<(), Box<dyn std::error::Error>> {
+    let url = serve_once_bytes(StatusCode::OK, &[0xff, 0xfe, 0xfd]).await?;
+    let body = json!({
+        "source": "k6",
+        "name": "quickpizza.jsonl",
+        "payload": {
+            "kind": "url",
+            "url": url
+        }
+    });
+    let response = post_json("/ingest", body).await?;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let body = json_body(response).await?;
+
+    assert_eq!(body["ok"], false);
+    assert_eq!(body["error"]["code"], "invalid_artifact");
+    assert_eq!(body["error"]["message"], "artifact is invalid");
+    assert_eq!(body["error"]["detail"], "artifact is not valid UTF-8");
+    Ok(())
+}
+
+#[tokio::test]
 async fn analyze_known_regression_returns_failed_verdict() -> Result<(), Box<dyn std::error::Error>>
 {
     let request = AnalysisRequest {
@@ -140,6 +304,65 @@ async fn json_body(response: Response) -> Result<Value, Box<dyn std::error::Erro
     let bytes = to_bytes(response.into_body(), 1_000_000).await?;
 
     Ok(serde_json::from_slice(&bytes)?)
+}
+
+async fn serve_once(status: StatusCode, body: &str) -> Result<String, Box<dyn std::error::Error>> {
+    serve_once_with_length(status, body, body.len()).await
+}
+
+async fn serve_once_bytes(
+    status: StatusCode,
+    body: &[u8],
+) -> Result<String, Box<dyn std::error::Error>> {
+    serve_once_response(status, body.to_vec(), body.len(), &[]).await
+}
+
+async fn serve_once_with_headers(
+    status: StatusCode,
+    body: &str,
+    headers: &[(&str, &str)],
+) -> Result<String, Box<dyn std::error::Error>> {
+    serve_once_response(status, body.as_bytes().to_vec(), body.len(), headers).await
+}
+
+async fn serve_once_with_length(
+    status: StatusCode,
+    body: &str,
+    length: usize,
+) -> Result<String, Box<dyn std::error::Error>> {
+    serve_once_response(status, body.as_bytes().to_vec(), length, &[]).await
+}
+
+async fn serve_once_response(
+    status: StatusCode,
+    body: Vec<u8>,
+    length: usize,
+    headers: &[(&str, &str)],
+) -> Result<String, Box<dyn std::error::Error>> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let addr = listener.local_addr()?;
+    let headers = headers
+        .iter()
+        .map(|(name, value)| format!("{name}: {value}\r\n"))
+        .collect::<String>();
+
+    tokio::spawn(async move {
+        if let Ok((mut socket, _)) = listener.accept().await {
+            let mut request = [0; 1024];
+            let _ = socket.read(&mut request).await;
+            let response = format!(
+                "HTTP/1.1 {} {}\r\n{}content-length: {}\r\nconnection: close\r\n\r\n",
+                status.as_u16(),
+                status.canonical_reason().unwrap_or("status"),
+                headers,
+                length
+            );
+            let _ = socket.write_all(response.as_bytes()).await;
+            let _ = socket.write_all(&body).await;
+        }
+    });
+
+    Ok(format!("http://{addr}/artifact"))
 }
 
 fn baselines() -> Vec<cruize_analysis::NormalizedRun> {

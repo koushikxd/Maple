@@ -75,6 +75,7 @@ const EXPECTED_INDEXES = {
     by_projectId: ["projectId"],
   },
   runs: {
+    by_artifactId: ["artifactId"],
     by_projectId_startedAt: ["projectId", "startedAt"],
   },
   metrics: {
@@ -525,6 +526,7 @@ describe("Convex schema contracts", () => {
 
   it("keeps report, finding, and step evidence refs typed and bounded", () => {
     const expected = [
+      { kind: "connection", table: "connections" },
       { kind: "metric", table: "metrics" },
       { kind: "artifact", table: "artifacts" },
       { kind: "extract", table: "extracts" },
@@ -592,7 +594,14 @@ describe("Convex schema contracts", () => {
       baselineIds: Id<"runs">[];
       status: "generating" | "ready" | "failed";
       evidence: {
-        kind: "metric" | "artifact" | "extract" | "step" | "run" | "report";
+        kind:
+          | "connection"
+          | "metric"
+          | "artifact"
+          | "extract"
+          | "step"
+          | "run"
+          | "report";
         label: string;
       }[];
     }>();

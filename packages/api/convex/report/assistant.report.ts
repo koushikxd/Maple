@@ -3,13 +3,13 @@ import type { Infer } from "convex/values";
 import type { Id } from "@/_generated/dataModel";
 import type { ActionCtx } from "@/_generated/server";
 import type {
-  prometheusResultView,
   searchExtractView,
   searchFindingView,
   searchMetricView,
   searchReportView,
   searchRunView,
 } from "@/model/search.model";
+import type { prometheusResultView } from "@/provider/prometheus.provider";
 import type { evidence } from "@/tables/validators.table";
 
 type AskArgs = {
@@ -86,7 +86,7 @@ const searchExtractsQuery = makeFunctionReference<
 >("search:searchExtracts");
 
 const prometheusQuery = makeFunctionReference<
-  "query",
+  "action",
   PrometheusArgs,
   PrometheusResult
 >("search:queryPrometheus");
@@ -137,7 +137,7 @@ export const askAssistant = async (ctx: ActionCtx, args: AskArgs) => {
     }),
   ]);
   const provider = shouldQueryPrometheus(question)
-    ? await ctx.runQuery(prometheusQuery, {
+    ? await ctx.runAction(prometheusQuery, {
         projectId: args.projectId,
         query: question,
       })

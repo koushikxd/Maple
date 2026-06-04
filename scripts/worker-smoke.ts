@@ -4,52 +4,69 @@ import { promisify } from "node:util";
 
 const exec = promisify(execFile);
 const ROOT = new URL("..", import.meta.url).pathname;
+const API_TSCONFIG = new URL("../packages/api/tsconfig.json", import.meta.url)
+  .pathname;
 const ADDR = "127.0.0.1:4017";
 const BASE_URL = `http://${ADDR}`;
 
 type Json = Record<string, unknown>;
+type WorkerClient =
+  typeof import("../packages/api/convex/worker/client.worker");
 
 const wait = (ms: number) =>
   new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
 
-const request = async (path: string, init?: RequestInit): Promise<Json> => {
-  const response = await fetch(`${BASE_URL}${path}`, init);
-  const body = (await response.json()) as Json;
-
-  if (!response.ok) {
-    throw new Error(
-      `${path} returned ${response.status}: ${JSON.stringify(body)}`
-    );
+const ensureApiTsconfig = async () => {
+  if (process.env.TSX_TSCONFIG_PATH === API_TSCONFIG) {
+    return false;
   }
 
-  return body;
+  const { stderr, stdout } = await exec(
+    "pnpm",
+    ["exec", "tsx", "scripts/worker-smoke.ts"],
+    {
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        TSX_TSCONFIG_PATH: API_TSCONFIG,
+      },
+    }
+  );
+
+  if (stdout.length > 0) {
+    process.stdout.write(stdout);
+  }
+
+  if (stderr.length > 0) {
+    process.stderr.write(stderr);
+  }
+
+  return true;
 };
 
-const waitForWorker = async () => {
+const waitForWorker = async (client: WorkerClient) => {
   for (let attempt = 0; attempt < 60; attempt += 1) {
-    try {
-      await request("/health");
+    const result = await client.health({ url: BASE_URL });
+
+    if (result.isOk()) {
       return;
-    } catch {
-      await wait(500);
     }
+
+    await wait(500);
   }
 
   throw new Error("worker did not become ready");
 };
 
-const postJson = (path: string, body: unknown) =>
-  request(path, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-    },
-    body: JSON.stringify(body),
-  });
-
 const main = async () => {
+  if (await ensureApiTsconfig()) {
+    return;
+  }
+
+  const client = await import("../packages/api/convex/worker/client.worker");
+
   await exec(
     "cargo",
     [
@@ -84,7 +101,7 @@ const main = async () => {
   );
 
   try {
-    await waitForWorker();
+    await waitForWorker(client);
 
     const fixture = await readFile(
       new URL("../crates/ingest/fixtures/k6/quickpizza.jsonl", import.meta.url),
@@ -108,31 +125,44 @@ const main = async () => {
         )
       ).stdout
     ) as Json;
-    const health = await request("/health");
-    const ingest = await postJson("/ingest", {
-      source: "k6",
-      name: "quickpizza.jsonl",
-      payload: {
-        kind: "fixture",
-        content: fixture,
-      },
-    });
-    const analyze = await postJson("/analyze", analysisRequest());
-    const ingestData = ingest.data as Json;
-    const run = ingestData.run as Json;
-    const metrics = ingestData.metrics as unknown[];
-    const extracts = ingestData.extracts as unknown[];
-    const analysisData = analyze.data as Json;
+    const health = await client.health({ url: BASE_URL });
+    const ingest = await client.ingest(
+      { url: BASE_URL },
+      {
+        source: "k6",
+        name: "quickpizza.jsonl",
+        payload: {
+          kind: "fixture",
+          content: fixture,
+        },
+      }
+    );
+    const analyze = await client.analyze({ url: BASE_URL }, analysisRequest());
 
-    console.log(`health=${health.status}`);
-    console.log(`ingestStatus=${ingest.ok === true ? "ok" : "error"}`);
+    if (health.isErr()) {
+      throw new Error(health.error.message);
+    }
+
+    if (ingest.isErr()) {
+      throw new Error(ingest.error.message);
+    }
+
+    if (analyze.isErr()) {
+      throw new Error(analyze.error.message);
+    }
+
+    const run = ingest.value.run;
+    const metrics = ingest.value.metrics;
+    const extracts = ingest.value.extracts;
+    const analysisData = analyze.value;
+
+    console.log(`health=${health.value.status}`);
+    console.log("ingestStatus=ok");
     console.log(`source=${(run.source as string | undefined) ?? "unknown"}`);
     console.log(`metricCount=${metrics.length}`);
     console.log(`extractCount=${extracts.length}`);
-    console.log(`analyzeStatus=${analyze.ok === true ? "ok" : "error"}`);
-    console.log(
-      `verdict=${(analysisData.verdict as string | undefined) ?? "unknown"}`
-    );
+    console.log("analyzeStatus=ok");
+    console.log(`verdict=${analysisData.verdict}`);
 
     if (analysisData.verdict !== (analysis.verdict as string)) {
       throw new Error(

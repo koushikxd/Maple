@@ -33,7 +33,7 @@ pub enum IngestPayload {
         content: String,
     },
     /// Artifact available at a private worker-readable URL.
-    FileUrl {
+    Url {
         /// Private artifact URL.
         url: String,
     },

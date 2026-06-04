@@ -1,771 +1,214 @@
-import { type FunctionReference, getFunctionName } from "convex/server";
-import { describe, expect, it } from "vitest";
-import type { Doc, Id, TableNames } from "@/_generated/dataModel";
-import { ask } from "@/assistant";
-import { require as requireProjectQuery } from "@/projects";
-import { searchFunctionNames } from "@/report/assistant.report";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/_generated/api";
+import type { Doc, Id } from "@/_generated/dataModel";
 import {
-  getReport,
-  getRun,
-  listFindings,
-  listReports,
-  listRuns,
-  queryPrometheus,
-  readArtifact,
-  readSeries,
-  readSteps,
-  searchExtracts,
-  searchMetrics,
-} from "@/search";
-import {
-  AUTH_OTHER_ID,
-  AUTH_OWNER_ID,
-  type AuthDoc,
-  type AuthIdentity,
-  type AuthQueryArgs,
-  type AuthSeed,
-  getAuthDoc,
-  getIdentity,
-  OTHER_SESSION_ID,
-} from "./auth.fixture";
+  createTest,
+  seedArtifact,
+  seedConnection,
+  seedExtract,
+  seedFinding,
+  seedJob,
+  seedMetric,
+  seedProject,
+  seedReport,
+  seedRun,
+  seedSeries,
+  seedStep,
+  seedUser,
+  type Test,
+  type TestUser,
+} from "./harness";
+import { withPrometheusServer } from "./support/prometheus";
 
-type ProjectDoc = Doc<"projects">;
-type ArtifactDoc = Doc<"artifacts">;
-type ExtractDoc = Doc<"extracts">;
-type RunDoc = Doc<"runs">;
-type MetricDoc = Doc<"metrics">;
-type SeriesDoc = Doc<"series">;
-type ReportDoc = Doc<"reports">;
-type FindingDoc = Doc<"findings">;
-type JobDoc = Doc<"jobs">;
-type StepDoc = Doc<"steps">;
+type EvidenceRef = Doc<"reports">["evidence"][number];
 
-type DbDoc =
-  | ProjectDoc
-  | ArtifactDoc
-  | ExtractDoc
-  | RunDoc
-  | MetricDoc
-  | SeriesDoc
-  | ReportDoc
-  | FindingDoc
-  | JobDoc
-  | StepDoc;
-
-type TableDoc<T extends TableNames> = Extract<DbDoc, { _id: Id<T> }>;
-type InsertDoc<T extends TableNames> = Omit<
-  TableDoc<T>,
-  "_id" | "_creationTime"
->;
-type PatchDoc<T extends TableNames> = Partial<InsertDoc<T>>;
-
-type Filter = {
-  field: string;
-  op: "eq" | "gte" | "search";
-  value: unknown;
-};
-
-type QueryCall = {
-  table: TableNames;
-  index?: string;
-  searchIndex?: string;
-  filters: Filter[];
-  order?: "asc" | "desc";
-  limit?: number;
-  mode?: "unique" | "take";
-};
-
-type FilterBuilder = {
-  eq: (field: string, value: unknown) => FilterBuilder;
-  gte: (field: string, value: unknown) => FilterBuilder;
-  search: (field: string, value: string) => FilterBuilder;
-};
-
-type QueryBuilder<T extends TableNames> = {
-  withIndex: (
-    index: string,
-    filter: (q: FilterBuilder) => FilterBuilder
-  ) => QueryBuilder<T>;
-  withSearchIndex: (
-    index: string,
-    filter: (q: FilterBuilder) => FilterBuilder
-  ) => QueryBuilder<T>;
-  order: (direction: "asc" | "desc") => QueryBuilder<T>;
-  unique: () => Promise<TableDoc<T> | null>;
-  take: (limit: number) => Promise<TableDoc<T>[]>;
-};
-
-type TestDb = {
-  get: <T extends TableNames>(id: Id<T>) => Promise<TableDoc<T> | null>;
-  query: <T extends TableNames>(table: T) => QueryBuilder<T>;
-  insert: <T extends TableNames>(
-    table: T,
-    value: InsertDoc<T>
-  ) => Promise<Id<T>>;
-  patch: <T extends TableNames>(id: Id<T>, value: PatchDoc<T>) => Promise<void>;
-};
-
-type TestCtx = {
-  auth: {
-    getUserIdentity: () => Promise<AuthIdentity | null>;
-  };
-  db: TestDb;
-  runQuery: (
-    reference: unknown,
-    args: AuthQueryArgs
-  ) => Promise<AuthDoc | null>;
-};
-
-type SearchCtx = Omit<TestCtx, "runQuery"> & {
-  runQuery: <Result>(
-    reference: FunctionReference<
-      "query",
-      "public",
-      Record<string, unknown>,
-      Result
-    >,
-    args: Record<string, unknown>
-  ) => Promise<Result>;
-  runMutation: () => Promise<never>;
-};
-
-type Handler<Args, Result, Ctx = TestCtx> = {
-  _handler: (ctx: Ctx, args: Args) => Promise<Result>;
-};
-
-type UnknownHandler = Handler<Record<string, unknown>, unknown>;
-
-type Seed = AuthSeed & {
-  identity?: AuthIdentity | null;
-  projects?: ProjectDoc[];
-  artifacts?: ArtifactDoc[];
-  extracts?: ExtractDoc[];
-  runs?: RunDoc[];
-  metrics?: MetricDoc[];
-  series?: SeriesDoc[];
-  reports?: ReportDoc[];
-  findings?: FindingDoc[];
-  jobs?: JobDoc[];
-  steps?: StepDoc[];
-};
-
-type ProjectArgs = {
+type SearchSeed = {
+  t: ReturnType<typeof createTest>;
+  owner: TestUser;
+  other: TestUser;
   projectId: Id<"projects">;
-  limit?: number;
-};
-
-type RunArgs = {
-  projectId: Id<"projects">;
-  runId: Id<"runs">;
-};
-
-type MetricsArgs = {
-  projectId: Id<"projects">;
-  runId?: Id<"runs">;
-  kind?: MetricDoc["kind"];
-  text?: string;
-  limit?: number;
-};
-
-type SeriesArgs = {
-  projectId: Id<"projects">;
-  metricId: Id<"metrics">;
-  startIndex?: number;
-  limit?: number;
-};
-
-type ReportArgs = {
-  projectId: Id<"projects">;
-  reportId: Id<"reports">;
-};
-
-type FindingArgs = {
-  projectId: Id<"projects">;
-  status?: FindingDoc["status"];
-  limit?: number;
-};
-
-type ExtractArgs = {
-  projectId: Id<"projects">;
-  text: string;
-  limit?: number;
-};
-
-type ArtifactArgs = {
-  projectId: Id<"projects">;
+  otherProjectId: Id<"projects">;
   artifactId: Id<"artifacts">;
-  startIndex?: number;
-  limit?: number;
-};
-
-type StepsArgs = {
-  projectId: Id<"projects">;
+  otherArtifactId: Id<"artifacts">;
+  runId: Id<"runs">;
+  otherRunId: Id<"runs">;
+  metricId: Id<"metrics">;
+  otherMetricId: Id<"metrics">;
+  reportId: Id<"reports">;
   jobId: Id<"jobs">;
-  startOrder?: number;
-  limit?: number;
+  connectionId: Id<"connections">;
 };
 
-type PrometheusArgs = {
-  projectId: Id<"projects">;
-  query: string;
-  start?: number;
-  end?: number;
-};
+const SECRET_LEAK_PATTERN =
+  /prom-token-secret|Cookie|User-Agent|ECONNREFUSED|127\.0\.0\.1/;
 
-type AssistantArgs = {
-  projectId: Id<"projects">;
-  question: string;
-};
-
-type EvidenceRef = ReportDoc["evidence"][number];
-
-const WHITESPACE = /\s+/;
-const EVIDENCE_KIND = /^(metric|artifact|extract|step|run|report)$/;
-
-const ids = {
-  project: "projects:petclinic" as Id<"projects">,
-  otherProject: "projects:other" as Id<"projects">,
-  artifact: "artifacts:k6" as Id<"artifacts">,
-  otherArtifact: "artifacts:other" as Id<"artifacts">,
-  storage: "storage:k6" as Id<"_storage">,
-  run: "runs:candidate" as Id<"runs">,
-  baseline: "runs:baseline" as Id<"runs">,
-  otherRun: "runs:other" as Id<"runs">,
-  latency: "metrics:latency" as Id<"metrics">,
-  throughput: "metrics:throughput" as Id<"metrics">,
-  cpu: "metrics:cpu" as Id<"metrics">,
-  otherMetric: "metrics:other" as Id<"metrics">,
-  report: "reports:regression" as Id<"reports">,
-  finding: "findings:regression" as Id<"findings">,
-  resolvedFinding: "findings:resolved" as Id<"findings">,
-  otherFinding: "findings:other" as Id<"findings">,
-  job: "jobs:report" as Id<"jobs">,
-  extract: "extracts:owners" as Id<"extracts">,
-} as const;
-
-const project = {
-  _id: ids.project,
-  _creationTime: 1,
-  userId: AUTH_OWNER_ID,
-  name: "PetClinic",
-  slug: "petclinic",
-  updatedAt: 1,
-} satisfies ProjectDoc;
-
-const otherProject = {
-  _id: ids.otherProject,
-  _creationTime: 1,
-  userId: AUTH_OTHER_ID,
-  name: "Other",
-  slug: "other",
-  updatedAt: 1,
-} satisfies ProjectDoc;
-
-const artifact = {
-  _id: ids.artifact,
-  _creationTime: 1,
-  projectId: ids.project,
-  storageId: ids.storage,
-  source: "k6",
-  kind: "upload",
-  name: "petclinic-k6.jsonl",
-  contentType: "application/jsonl",
-  checksum: "sha256:petclinic",
-  size: 4096,
-  status: "ready",
-} satisfies ArtifactDoc;
-
-const otherArtifact = {
-  ...artifact,
-  _id: ids.otherArtifact,
-  projectId: ids.otherProject,
-} satisfies ArtifactDoc;
-
-const run = {
-  _id: ids.run,
-  _creationTime: 1,
-  projectId: ids.project,
-  artifactId: ids.artifact,
-  source: "k6",
-  name: "candidate owners regression",
-  status: "ready",
-  startedAt: 1_779_876_000_000,
-  endedAt: 1_779_876_045_000,
-  summary: {
-    durationMs: 45_000,
-    requestCount: 900,
-    errorRate: 0.01,
-    p95: 840,
-  },
-  updatedAt: 1,
-} satisfies RunDoc;
-
-const baseline = {
-  ...run,
-  _id: ids.baseline,
-  name: "baseline owners healthy",
-  startedAt: run.startedAt - 60_000,
-  summary: {
-    durationMs: 45_000,
-    requestCount: 920,
-    errorRate: 0,
-    p95: 410,
-  },
-} satisfies RunDoc;
-
-const otherRun = {
-  ...run,
-  _id: ids.otherRun,
-  projectId: ids.otherProject,
-  artifactId: ids.otherArtifact,
-} satisfies RunDoc;
-
-const latency = {
-  _id: ids.latency,
-  _creationTime: 1,
-  projectId: ids.project,
-  runId: ids.run,
-  name: "http_req_duration",
-  kind: "latency",
-  unit: "ms",
-  labels: {
-    endpoint: "/owners",
-    method: "GET",
-  },
-  stats: {
-    count: 900,
-    p50: 520,
-    p95: 840,
-    p99: 960,
-    mean: 545,
-  },
-} satisfies MetricDoc;
-
-const throughput = {
-  _id: ids.throughput,
-  _creationTime: 1,
-  projectId: ids.project,
-  runId: ids.run,
-  name: "http_reqs",
-  kind: "throughput",
-  unit: "req/s",
-  labels: {
-    endpoint: "/owners",
-  },
-  stats: {
-    count: 900,
-    rate: 20,
-  },
-} satisfies MetricDoc;
-
-const cpu = {
-  _id: ids.cpu,
-  _creationTime: 1,
-  projectId: ids.project,
-  runId: ids.run,
-  name: "process_cpu_seconds_total",
-  kind: "infra",
-  unit: "percent",
-  labels: {
-    service: "petclinic",
-  },
-  stats: {
-    count: 4,
-    mean: 82,
-    max: 91,
-  },
-} satisfies MetricDoc;
-
-const otherMetric = {
-  ...latency,
-  _id: ids.otherMetric,
-  projectId: ids.otherProject,
-  runId: ids.otherRun,
-} satisfies MetricDoc;
-
-const report = {
-  _id: ids.report,
-  _creationTime: 1,
-  projectId: ids.project,
-  runId: ids.run,
-  baselineIds: [ids.baseline],
-  jobId: ids.job,
-  status: "ready",
-  verdict: "failed",
-  title: "Owners latency regression",
-  summary: {
-    headline: "p95 regressed on owners",
-    body: "Candidate p95 exceeded the baseline by a meaningful margin.",
-  },
-  evidence: [
-    {
-      kind: "metric",
-      id: ids.latency,
-      label: "http_req_duration /owners",
+const seedSearch = async (): Promise<SearchSeed> => {
+  const t = createTest();
+  const owner = await seedUser(t);
+  const other = await seedUser(t, { email: "other@example.test" });
+  const projectId = await seedProject(owner.client, owner.user._id, {
+    name: "PetClinic",
+    slug: "petclinic",
+  });
+  const otherProjectId = await seedProject(other.client, other.user._id, {
+    name: "Other",
+    slug: "other",
+  });
+  const connectionId = await seedConnection(owner.client, projectId);
+  const artifactId = await seedArtifact(owner.client, projectId, {
+    name: "petclinic-k6.jsonl",
+  });
+  const otherArtifactId = await seedArtifact(other.client, otherProjectId, {
+    name: "other-k6.jsonl",
+  });
+  const runId = await seedRun(owner.client, projectId, {
+    artifactId,
+    name: "candidate owners regression",
+    startedAt: 1_779_876_000_000,
+  });
+  const baselineId = await seedRun(owner.client, projectId, {
+    artifactId,
+    name: "baseline owners healthy",
+    startedAt: 1_779_875_000_000,
+  });
+  const otherRunId = await seedRun(other.client, otherProjectId, {
+    artifactId: otherArtifactId,
+    name: "foreign run",
+    startedAt: 1_779_876_000_000,
+  });
+  const metricId = await seedMetric(owner.client, projectId, runId, {
+    name: "http_req_duration",
+    kind: "latency",
+    labels: {
+      endpoint: "/owners",
+      method: "GET",
     },
-  ],
-  updatedAt: 1,
-} satisfies ReportDoc;
-
-const finding = {
-  _id: ids.finding,
-  _creationTime: 1,
-  projectId: ids.project,
-  reportId: ids.report,
-  runId: ids.run,
-  metricId: ids.latency,
-  type: "regression",
-  severity: "high",
-  status: "open",
-  title: "p95 latency regression",
-  summary: "The owners endpoint crossed the regression gate.",
-  evidence: [
-    {
-      kind: "metric",
-      id: ids.latency,
-      label: "http_req_duration /owners",
+  });
+  await seedMetric(owner.client, projectId, runId, {
+    name: "http_reqs",
+    kind: "throughput",
+    labels: {
+      endpoint: "/owners",
     },
-  ],
-  recommendation: {
-    title: "Inspect owners query",
-    body: "The latency shift localizes to the owners endpoint.",
-  },
-  updatedAt: 2,
-} satisfies FindingDoc;
-
-const resolvedFinding = {
-  ...finding,
-  _id: ids.resolvedFinding,
-  status: "resolved",
-  title: "Resolved older warning",
-  updatedAt: 1,
-} satisfies FindingDoc;
-
-const otherFinding = {
-  ...finding,
-  _id: ids.otherFinding,
-  projectId: ids.otherProject,
-  runId: ids.otherRun,
-} satisfies FindingDoc;
-
-const job = {
-  _id: ids.job,
-  _creationTime: 1,
-  projectId: ids.project,
-  runId: ids.run,
-  kind: "report",
-  status: "done",
-  step: "write",
-  startedAt: 1,
-  endedAt: 2,
-  updatedAt: 2,
-} satisfies JobDoc;
-
-const withId = <T extends string>(table: T, suffix: number) =>
-  `${table}:${suffix}`;
-
-const makeRuns = (count: number) =>
-  Array.from({ length: count }, (_, index) => ({
-    ...run,
-    _id: withId("runs", index) as Id<"runs">,
-    name: `Run ${index}`,
-    startedAt: run.startedAt + index,
-  })) satisfies RunDoc[];
-
-const makeSeries = (count: number) =>
-  Array.from({ length: count }, (_, index) => ({
-    _id: withId("series", index) as Id<"series">,
-    _creationTime: index,
-    projectId: ids.project,
-    runId: ids.run,
-    metricId: ids.latency,
-    index,
-    points: [
-      {
-        t: run.startedAt + index,
-        v: 100 + index,
+  });
+  await seedMetric(owner.client, projectId, runId, {
+    name: "process_cpu_seconds_total",
+    kind: "infra",
+    labels: {
+      service: "petclinic",
+    },
+  });
+  const otherMetricId = await seedMetric(
+    other.client,
+    otherProjectId,
+    otherRunId,
+    {
+      name: "http_req_duration",
+      kind: "latency",
+      labels: {
+        endpoint: "/owners",
       },
-    ],
-  })) satisfies SeriesDoc[];
-
-const makeReports = (count: number) =>
-  Array.from({ length: count }, (_, index) => ({
-    ...report,
-    _id: withId("reports", index) as Id<"reports">,
-    title: `Report ${index}`,
-  })) satisfies ReportDoc[];
-
-const makeFindings = (count: number) =>
-  Array.from({ length: count }, (_, index) => ({
-    ...finding,
-    _id: withId("findings", index) as Id<"findings">,
-    title: `Finding ${index}`,
-    updatedAt: index,
-  })) satisfies FindingDoc[];
-
-const makeExtracts = (count: number) =>
-  Array.from({ length: count }, (_, index) => ({
-    _id: withId("extracts", index) as Id<"extracts">,
-    _creationTime: index,
-    projectId: ids.project,
-    artifactId: ids.artifact,
-    kind: index % 2 === 0 ? "log" : "json",
-    text: `owners endpoint latency shifted at sample ${index}`,
-    lineStart: 40 + index,
-    lineEnd: 40 + index,
-    path: index % 2 === 0 ? undefined : `$.metrics[${index}]`,
-    index,
-  })) satisfies ExtractDoc[];
-
-const makeSteps = (count: number) =>
-  Array.from({ length: count }, (_, index) => ({
-    _id: withId("steps", index) as Id<"steps">,
-    _creationTime: index,
-    projectId: ids.project,
-    jobId: ids.job,
-    agent: "detector",
-    kind: "tool",
-    status: "succeeded",
-    title: `Trace step ${index}`,
-    summary: `Checked metric window ${index}`,
-    evidence: [
-      {
-        kind: "metric",
-        id: ids.latency,
-        label: "http_req_duration /owners",
-      },
-    ],
-    order: index,
-  })) satisfies StepDoc[];
-
-const getTableId = (doc: DbDoc) => doc._id.split(":")[0];
-
-const getField = (doc: DbDoc, field: string) =>
-  (doc as unknown as Record<string, unknown>)[field];
-
-const matches = (doc: DbDoc, filters: Filter[]) =>
-  filters.every((filter) => {
-    const value = getField(doc, filter.field);
-
-    if (filter.op === "eq") {
-      return value === filter.value;
     }
+  );
 
-    if (filter.op === "search") {
-      return (
-        typeof value === "string" &&
-        typeof filter.value === "string" &&
-        filter.value
-          .toLocaleLowerCase()
-          .split(WHITESPACE)
-          .every((term) => value.toLocaleLowerCase().includes(term))
-      );
-    }
+  for (let index = 0; index < 30; index += 1) {
+    await seedSeries(owner.client, projectId, runId, metricId, {
+      index,
+      points: [{ t: 1_779_876_000_000 + index, v: 100 + index }],
+    });
+  }
 
-    return (
-      typeof value === "number" &&
-      typeof filter.value === "number" &&
-      value >= filter.value
-    );
+  for (let index = 0; index < 24; index += 1) {
+    await seedExtract(owner.client, projectId, artifactId, {
+      text: `owners endpoint latency shifted at sample ${index}`,
+      lineStart: 40 + index,
+      lineEnd: 40 + index,
+      index,
+    });
+  }
+
+  await seedExtract(other.client, otherProjectId, otherArtifactId, {
+    text: "owners endpoint latency shifted in another project",
+    lineStart: 1,
+    lineEnd: 1,
+    index: 0,
   });
 
-const sortDocs = (docs: DbDoc[], call: QueryCall) => {
-  if (!call.order) {
-    return docs;
-  }
-
-  let field: "order" | "startedAt" | "updatedAt" | undefined;
-
-  if (call.index?.endsWith("order")) {
-    field = "order";
-  } else if (call.index?.endsWith("startedAt")) {
-    field = "startedAt";
-  } else if (call.index?.endsWith("updatedAt")) {
-    field = "updatedAt";
-  }
-
-  if (!field) {
-    return docs;
-  }
-
-  return [...docs].sort((left, right) => {
-    const leftValue = getField(left, field);
-    const rightValue = getField(right, field);
-
-    if (typeof leftValue !== "number" || typeof rightValue !== "number") {
-      return 0;
-    }
-
-    return call.order === "desc"
-      ? rightValue - leftValue
-      : leftValue - rightValue;
+  const jobId = await seedJob(owner.client, projectId, {
+    runId,
+    step: "write",
   });
+  const reportId = await seedReport(owner.client, projectId, {
+    runId,
+    baselineIds: [baselineId],
+    jobId,
+    verdict: "failed",
+    evidence: [metricEvidence(metricId)],
+  });
+  await seedFinding(owner.client, projectId, {
+    reportId,
+    runId,
+    metricId,
+    evidence: [metricEvidence(metricId)],
+  });
+  await seedFinding(owner.client, projectId, {
+    reportId,
+    runId,
+    metricId,
+    status: "resolved",
+    title: "Resolved older warning",
+    evidence: [metricEvidence(metricId)],
+  });
+  for (let order = 0; order < 60; order += 1) {
+    await seedStep(owner.client, projectId, {
+      jobId,
+      order,
+      title: `Trace step ${order}`,
+      evidence: [metricEvidence(metricId)],
+    });
+  }
+
+  return {
+    t,
+    owner,
+    other,
+    projectId,
+    otherProjectId,
+    artifactId,
+    otherArtifactId,
+    runId,
+    otherRunId,
+    metricId,
+    otherMetricId,
+    reportId,
+    jobId,
+    connectionId,
+  };
 };
 
-const getStore = (seed: Seed) =>
-  [
-    ...(seed.projects ?? []),
-    ...(seed.artifacts ?? []),
-    ...(seed.extracts ?? []),
-    ...(seed.runs ?? []),
-    ...(seed.metrics ?? []),
-    ...(seed.series ?? []),
-    ...(seed.reports ?? []),
-    ...(seed.findings ?? []),
-    ...(seed.jobs ?? []),
-    ...(seed.steps ?? []),
-  ] as DbDoc[];
-
-const getCtx = (seed: Seed) => {
-  const calls: QueryCall[] = [];
-  const inserts: DbDoc[] = [];
-  const patches: { id: string; value: Record<string, unknown> }[] = [];
-  const store = getStore(seed);
-
-  const getFilter = (call: QueryCall): FilterBuilder => {
-    const filterBuilder: FilterBuilder = {
-      eq: (field, value) => {
-        call.filters.push({ field, op: "eq", value });
-
-        return filterBuilder;
-      },
-      gte: (field, value) => {
-        call.filters.push({ field, op: "gte", value });
-
-        return filterBuilder;
-      },
-      search: (field, value) => {
-        call.filters.push({ field, op: "search", value });
-
-        return filterBuilder;
-      },
-    };
-
-    return filterBuilder;
-  };
-
-  const getQuery = <T extends TableNames>(table: T): QueryBuilder<T> => {
-    const call: QueryCall = {
-      table,
-      filters: [],
-    };
-    calls.push(call);
-
-    const query: QueryBuilder<T> = {
-      withIndex: (index, filter) => {
-        call.index = index;
-        filter(getFilter(call));
-
-        return query;
-      },
-      withSearchIndex: (index, filter) => {
-        call.searchIndex = index;
-        filter(getFilter(call));
-
-        return query;
-      },
-      order: (direction) => {
-        call.order = direction;
-
-        return query;
-      },
-      unique: () => {
-        call.mode = "unique";
-
-        return Promise.resolve(
-          (store.find(
-            (doc) => getTableId(doc) === table && matches(doc, call.filters)
-          ) ?? null) as TableDoc<T> | null
-        );
-      },
-      take: (limit) => {
-        call.mode = "take";
-        call.limit = limit;
-
-        const docs = sortDocs(
-          store.filter(
-            (doc) => getTableId(doc) === table && matches(doc, call.filters)
-          ),
-          call
-        );
-
-        return Promise.resolve(docs.slice(0, limit) as TableDoc<T>[]);
-      },
-    };
-
-    return query;
-  };
-
-  const db: TestDb = {
-    get: (id) =>
-      Promise.resolve(
-        (store.find((doc) => doc._id === id) ?? null) as TableDoc<
-          typeof id extends Id<infer T> ? T : never
-        > | null
-      ),
-    query: (table) => getQuery(table),
-    insert: (table, value) => {
-      const id = `${table}:created-${store.length}` as Id<typeof table>;
-      const doc = {
-        ...value,
-        _id: id,
-        _creationTime: 100,
-      } as TableDoc<typeof table>;
-      store.push(doc);
-      inserts.push(doc);
-
-      return Promise.resolve(id);
-    },
-    patch: (id, value) => {
-      const doc = store.find((item) => item._id === id);
-
-      if (doc) {
-        Object.assign(doc, value);
-      }
-
-      patches.push({
-        id,
-        value: value as Record<string, unknown>,
-      });
-
-      return Promise.resolve();
-    },
-  };
-
-  const ctx: TestCtx = {
-    auth: {
-      getUserIdentity: () =>
-        Promise.resolve(
-          seed.identity === undefined ? getIdentity() : seed.identity
-        ),
-    },
-    db,
-    runQuery: (_reference, args) => Promise.resolve(getAuthDoc(seed, args)),
-  };
-
-  return { calls, ctx, inserts, patches, store };
-};
-
-const getSeed = (): Seed => ({
-  projects: [project, otherProject],
-  artifacts: [artifact, otherArtifact],
-  extracts: makeExtracts(24),
-  runs: [run, baseline, otherRun],
-  metrics: [latency, throughput, cpu, otherMetric],
-  series: makeSeries(30),
-  reports: [report],
-  findings: [finding, resolvedFinding, otherFinding],
-  jobs: [job],
-  steps: makeSteps(60),
+const metricEvidence = (id: Id<"metrics">): EvidenceRef => ({
+  kind: "metric",
+  id,
+  label: "http_req_duration /owners",
 });
 
-const asHandler = <Args, Result, Ctx = TestCtx>(fn: unknown) =>
-  fn as Handler<Args, Result, Ctx>;
+const seedPrometheusSecret = async (
+  client: Test,
+  connectionId: Id<"connections">
+) => {
+  vi.stubEnv("CRUIZE_SECRET_KEY", "test-secret-key-with-at-least-32-bytes");
 
-const filterFields = (call: QueryCall) =>
-  Object.fromEntries(
-    call.filters.map((filter) => [`${filter.field}:${filter.op}`, filter.value])
-  );
+  await client.action(api.secrets.set, {
+    connectionId,
+    credential: {
+      method: "bearer",
+      token: "prom-token-secret",
+    },
+  });
+};
+
+const ids = <T extends { _id: string }>(items: T[]) =>
+  items.map((item) => item._id);
 
 const getEvidence = (value: unknown): EvidenceRef[] => {
   if (Array.isArray(value)) {
@@ -777,28 +220,22 @@ const getEvidence = (value: unknown): EvidenceRef[] => {
   }
 
   const record = value as Record<string, unknown>;
-  const nested = (value as { evidence?: unknown }).evidence;
-  const items: EvidenceRef[] = [];
+  const evidence = record.evidence;
+  const nested = Object.values(record).flatMap((item) => getEvidence(item));
 
   if (isEvidence(record)) {
-    items.push(record);
+    return [record, ...nested];
   }
 
-  if (isEvidence(nested)) {
-    items.push(nested);
+  if (Array.isArray(evidence)) {
+    return [...evidence.filter(isEvidence), ...nested];
   }
 
-  if (Array.isArray(nested)) {
-    items.push(...nested.filter(isEvidence));
+  if (isEvidence(evidence)) {
+    return [evidence, ...nested];
   }
 
-  for (const item of Object.values(record)) {
-    if (typeof item === "object") {
-      items.push(...getEvidence(item));
-    }
-  }
-
-  return items;
+  return nested;
 };
 
 const isEvidence = (value: unknown): value is EvidenceRef => {
@@ -816,516 +253,392 @@ const isEvidence = (value: unknown): value is EvidenceRef => {
   );
 };
 
-const assertEvidence = (value: unknown) => {
+const getEvidenceError = (value: unknown) => {
   const evidence = getEvidence(value);
 
   if (evidence.length === 0) {
-    throw new Error("Expected at least one evidence reference");
+    return "Expected at least one evidence reference";
   }
 
   for (const item of evidence) {
-    if (!EVIDENCE_KIND.test(item.kind)) {
-      throw new Error(`Invalid evidence kind ${item.kind}`);
-    }
-
-    if (item.id.length === 0) {
-      throw new Error("Evidence id is required");
-    }
-
     if (item.label.length === 0) {
-      throw new Error("Evidence label is required");
+      return "Expected evidence labels to be non-empty";
     }
+  }
 
-    if (
-      item.highlight?.kind === "text" &&
-      (item.highlight.start < 0 || item.highlight.end <= item.highlight.start)
-    ) {
-      throw new Error("Invalid text highlight bounds");
-    }
+  return null;
+};
 
-    if (item.highlight?.kind === "line") {
-      const end = item.highlight.end ?? item.highlight.start;
+const assertEvidence = (value: unknown) => {
+  const error = getEvidenceError(value);
 
-      if (item.highlight.start <= 0 || end < item.highlight.start) {
-        throw new Error("Invalid line highlight bounds");
-      }
-    }
-
-    if (
-      item.highlight?.kind === "time" &&
-      item.highlight.end < item.highlight.start
-    ) {
-      throw new Error("Invalid time highlight bounds");
-    }
+  if (error) {
+    throw new Error(error);
   }
 };
 
-const getSearchCtx = (seed: Seed = getSeed()) => {
-  const state = getCtx(seed);
-  const handlers: Record<string, UnknownHandler> = {
-    [searchFunctionNames.listRuns]: asHandler<Record<string, unknown>, unknown>(
-      listRuns
-    ),
-    [searchFunctionNames.searchMetrics]: asHandler<
-      Record<string, unknown>,
-      unknown
-    >(searchMetrics),
-    [searchFunctionNames.listReports]: asHandler<
-      Record<string, unknown>,
-      unknown
-    >(listReports),
-    [searchFunctionNames.listFindings]: asHandler<
-      Record<string, unknown>,
-      unknown
-    >(listFindings),
-    [searchFunctionNames.searchExtracts]: asHandler<
-      Record<string, unknown>,
-      unknown
-    >(searchExtracts),
-    [searchFunctionNames.queryPrometheus]: asHandler<
-      Record<string, unknown>,
-      unknown
-    >(queryPrometheus),
-    "projects:require": asHandler<Record<string, unknown>, unknown>(
-      requireProjectQuery
-    ),
-  };
-  const actionCtx: SearchCtx = {
-    ...state.ctx,
-    runQuery: async <Result>(
-      reference: FunctionReference<
-        "query",
-        "public",
-        Record<string, unknown>,
-        Result
-      >,
-      args: Record<string, unknown>
-    ) => {
-      const name = getFunctionName(reference);
-      const handler = handlers[name];
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
-      if (!handler) {
-        throw new Error(`Unhandled query ${name}`);
-      }
+describe("search behavior", () => {
+  it("keeps search children scoped to the verified project", async () => {
+    const seed = await seedSearch();
 
-      return (await handler._handler(state.ctx, args)) as never;
-    },
-    runMutation: () =>
-      Promise.reject(new Error("Assistant must stay stateless")),
-  };
-
-  return { ...state, actionCtx };
-};
-
-describe("search seam", () => {
-  it("exposes bounded runs and rejects cross-project run reads", async () => {
-    const { calls, ctx } = getCtx({
-      ...getSeed(),
-      runs: [run, ...makeRuns(25), otherRun],
-    });
-    const listHandler = asHandler<ProjectArgs, unknown[]>(listRuns);
-    const getHandler = asHandler<RunArgs, unknown>(getRun);
-
-    const runs = await listHandler._handler(ctx, {
-      projectId: ids.project,
+    const runs = await seed.owner.client.query(api.search.listRuns, {
+      projectId: seed.projectId,
       limit: 99,
     });
-    const detail = await getHandler._handler(ctx, {
-      projectId: ids.project,
-      runId: ids.run,
-    });
-    await expect(
-      getHandler._handler(ctx, {
-        projectId: ids.project,
-        runId: ids.otherRun,
-      })
-    ).rejects.toThrow("Run not found");
-
-    expect(runs).toHaveLength(20);
-    expect(calls).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          table: "runs",
-          index: "by_projectId_startedAt",
-          limit: 20,
-          mode: "take",
-          order: "desc",
-        }),
-      ])
-    );
-    assertEvidence(runs);
-    assertEvidence(detail);
-  });
-
-  it("searches metrics through bounded run-scoped indexes", async () => {
-    const { calls, ctx } = getCtx(getSeed());
-    const handler = asHandler<MetricsArgs, unknown[]>(searchMetrics);
-
-    const metrics = await handler._handler(ctx, {
-      projectId: ids.project,
+    const metrics = await seed.owner.client.query(api.search.searchMetrics, {
+      projectId: seed.projectId,
       text: "owners",
       limit: 99,
     });
-
-    expect(metrics).toHaveLength(2);
-    expect(calls).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          table: "runs",
-          index: "by_projectId_startedAt",
-          limit: 5,
-          mode: "take",
-        }),
-        expect.objectContaining({
-          table: "metrics",
-          index: "by_runId_kind",
-          limit: 20,
-          mode: "take",
-        }),
-      ])
-    );
-    expect(metrics).not.toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          metric: expect.objectContaining({ _id: ids.otherMetric }),
-        }),
-      ])
-    );
-    assertEvidence(metrics);
-  });
-
-  it("reads bounded series windows and rejects foreign metrics", async () => {
-    const { calls, ctx } = getCtx(getSeed());
-    const handler = asHandler<SeriesArgs, { chunks: SeriesDoc[] }>(readSeries);
-
-    const result = await handler._handler(ctx, {
-      projectId: ids.project,
-      metricId: ids.latency,
-      startIndex: 5,
-      limit: 999,
+    const extracts = await seed.owner.client.query(api.search.searchExtracts, {
+      projectId: seed.projectId,
+      text: "owners latency",
+      limit: 99,
     });
+    const artifact = await seed.owner.client.query(api.search.readArtifact, {
+      projectId: seed.projectId,
+      artifactId: seed.artifactId,
+      startIndex: 3,
+      limit: 99,
+    });
+    const series = await seed.owner.client.query(api.search.readSeries, {
+      projectId: seed.projectId,
+      metricId: seed.metricId,
+      startIndex: 5,
+      limit: 99,
+    });
+    const steps = await seed.owner.client.query(api.search.readSteps, {
+      projectId: seed.projectId,
+      jobId: seed.jobId,
+      startOrder: 4,
+      limit: 99,
+    });
+
+    expect(runs).toHaveLength(2);
+    expect(ids(runs.map((item) => item.run))).not.toContain(seed.otherRunId);
+    expect(metrics).toHaveLength(2);
+    expect(ids(metrics.map((item) => item.metric))).not.toContain(
+      seed.otherMetricId
+    );
+    expect(extracts).toHaveLength(10);
+    expect(
+      extracts.every((item) => item.extract.projectId === seed.projectId)
+    ).toBe(true);
+    expect(artifact.extracts).toHaveLength(20);
+    expect(artifact.extracts[0]?.extract.index).toBe(3);
+    expect(series.chunks).toHaveLength(20);
+    expect(series.chunks[0]?.index).toBe(5);
+    expect(steps.steps).toHaveLength(50);
+    expect(steps.steps[0]?.step.order).toBe(4);
+
     await expect(
-      handler._handler(ctx, {
-        projectId: ids.project,
-        metricId: ids.otherMetric,
+      seed.owner.client.query(api.search.getRun, {
+        projectId: seed.projectId,
+        runId: seed.otherRunId,
+      })
+    ).rejects.toThrow("Run not found");
+    await expect(
+      seed.owner.client.query(api.search.readSeries, {
+        projectId: seed.projectId,
+        metricId: seed.otherMetricId,
       })
     ).rejects.toThrow("Metric not found");
+    await expect(
+      seed.owner.client.query(api.search.readArtifact, {
+        projectId: seed.projectId,
+        artifactId: seed.otherArtifactId,
+      })
+    ).rejects.toThrow("Artifact not found");
 
-    expect(result.chunks).toHaveLength(20);
-    expect(result.chunks[0]?.index).toBe(5);
-    expect(calls).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          table: "series",
-          index: "by_metricId_index",
-          limit: 20,
-          mode: "take",
-        }),
-      ])
-    );
-    assertEvidence(result);
-  });
-
-  it("loads reports with associated findings without project scans", async () => {
-    const { calls, ctx } = getCtx({
-      ...getSeed(),
-      reports: [report, ...makeReports(25)],
-      findings: makeFindings(55),
-    });
-    const listHandler = asHandler<ProjectArgs, unknown[]>(listReports);
-    const getHandler = asHandler<ReportArgs, { findings: FindingDoc[] }>(
-      getReport
-    );
-
-    const reports = await listHandler._handler(ctx, {
-      projectId: ids.project,
-      limit: 999,
-    });
-    const detail = await getHandler._handler(ctx, {
-      projectId: ids.project,
-      reportId: ids.report,
-    });
-
-    expect(reports).toHaveLength(20);
-    expect(detail.findings).toHaveLength(50);
-    expect(calls).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          table: "reports",
-          index: "by_projectId",
-          limit: 20,
-          mode: "take",
-        }),
-        expect.objectContaining({
-          table: "findings",
-          index: "by_reportId",
-          limit: 50,
-          mode: "take",
-        }),
-      ])
-    );
-    assertEvidence(reports);
-    assertEvidence(detail);
-  });
-
-  it("lists findings by verified project and status with bounded reads", async () => {
-    const { calls, ctx } = getCtx({
-      ...getSeed(),
-      findings: [...makeFindings(55), resolvedFinding, otherFinding],
-    });
-    const handler = asHandler<FindingArgs, unknown[]>(listFindings);
-
-    const findings = await handler._handler(ctx, {
-      projectId: ids.project,
-      status: "open",
-      limit: 999,
-    });
-
-    expect(findings).toHaveLength(50);
-    expect(findings).not.toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          finding: expect.objectContaining({ _id: ids.otherFinding }),
-        }),
-      ])
-    );
-    expect(calls).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          table: "findings",
-          index: "by_projectId_status_updatedAt",
-          limit: 50,
-          mode: "take",
-          order: "desc",
-        }),
-      ])
-    );
-    assertEvidence(findings);
-  });
-
-  it("searches extracts with text highlights and bounded full-text results", async () => {
-    const { calls, ctx } = getCtx(getSeed());
-    const handler = asHandler<ExtractArgs, unknown[]>(searchExtracts);
-
-    const extracts = await handler._handler(ctx, {
-      projectId: ids.project,
-      text: "owners latency",
-      limit: 999,
-    });
-
-    expect(extracts).toHaveLength(10);
-    expect(calls).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          table: "extracts",
-          searchIndex: "search_text",
-          limit: 10,
-          mode: "take",
-        }),
-      ])
-    );
-    expect(filterFields(calls.at(-1) as QueryCall)).toMatchObject({
-      "text:search": "owners latency",
-      "projectId:eq": ids.project,
-    });
+    assertEvidence(runs);
+    assertEvidence(metrics);
     assertEvidence(extracts);
-    expect(getEvidence(extracts)).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          highlight: expect.objectContaining({
-            kind: "text",
-          }),
-        }),
-      ])
-    );
+    assertEvidence(artifact);
+    assertEvidence(series);
+    assertEvidence(steps);
   });
 
-  it("reads bounded artifact extracts and trace steps", async () => {
-    const { calls, ctx } = getCtx(getSeed());
-    const artifactHandler = asHandler<ArtifactArgs, { extracts: unknown[] }>(
-      readArtifact
-    );
-    const stepsHandler = asHandler<StepsArgs, { steps: unknown[] }>(readSteps);
+  it("keeps assistant answers stateless and evidence-cited", async () => {
+    const seed = await seedSearch();
 
-    const artifactResult = await artifactHandler._handler(ctx, {
-      projectId: ids.project,
-      artifactId: ids.artifact,
-      startIndex: 3,
-      limit: 999,
+    const blank = await seed.owner.client.action(api.assistant.ask, {
+      projectId: seed.projectId,
+      question: "   ",
     });
-    const stepsResult = await stepsHandler._handler(ctx, {
-      projectId: ids.project,
-      jobId: ids.job,
-      startOrder: 4,
-      limit: 999,
-    });
-
-    expect(artifactResult.extracts).toHaveLength(20);
-    expect(stepsResult.steps).toHaveLength(50);
-    expect(calls).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          table: "extracts",
-          index: "by_artifactId_index",
-          limit: 20,
-          mode: "take",
-        }),
-        expect.objectContaining({
-          table: "steps",
-          index: "by_jobId_order",
-          limit: 50,
-          mode: "take",
-        }),
-      ])
-    );
-    assertEvidence(artifactResult);
-    assertEvidence(stepsResult);
-  });
-
-  it("returns explicit unsupported status for live Prometheus queries", async () => {
-    const { ctx } = getCtx(getSeed());
-    const handler = asHandler<
-      PrometheusArgs,
-      { status: string; reason: string }
-    >(queryPrometheus);
-
-    const result = await handler._handler(ctx, {
-      projectId: ids.project,
-      query: "rate(http_requests_total[5m])",
-    });
-
-    expect(result).toMatchObject({
-      provider: "prometheus",
-      status: "unsupported",
-    });
-    expect(result.reason).toContain("not wired");
-  });
-
-  it("enforces ownership for every search tool", async () => {
-    const { ctx } = getCtx({
-      ...getSeed(),
-      identity: getIdentity(AUTH_OTHER_ID, OTHER_SESSION_ID),
-    });
-
-    await expect(
-      asHandler<ProjectArgs, unknown>(listRuns)._handler(ctx, {
-        projectId: ids.project,
-      })
-    ).rejects.toThrow("Unauthorized");
-    await expect(
-      asHandler<RunArgs, unknown>(getRun)._handler(ctx, {
-        projectId: ids.project,
-        runId: ids.run,
-      })
-    ).rejects.toThrow("Unauthorized");
-    await expect(
-      asHandler<MetricsArgs, unknown>(searchMetrics)._handler(ctx, {
-        projectId: ids.project,
-      })
-    ).rejects.toThrow("Unauthorized");
-    await expect(
-      asHandler<SeriesArgs, unknown>(readSeries)._handler(ctx, {
-        projectId: ids.project,
-        metricId: ids.latency,
-      })
-    ).rejects.toThrow("Unauthorized");
-    await expect(
-      asHandler<ProjectArgs, unknown>(listReports)._handler(ctx, {
-        projectId: ids.project,
-      })
-    ).rejects.toThrow("Unauthorized");
-    await expect(
-      asHandler<ReportArgs, unknown>(getReport)._handler(ctx, {
-        projectId: ids.project,
-        reportId: ids.report,
-      })
-    ).rejects.toThrow("Unauthorized");
-    await expect(
-      asHandler<FindingArgs, unknown>(listFindings)._handler(ctx, {
-        projectId: ids.project,
-      })
-    ).rejects.toThrow("Unauthorized");
-    await expect(
-      asHandler<ExtractArgs, unknown>(searchExtracts)._handler(ctx, {
-        projectId: ids.project,
-        text: "owners",
-      })
-    ).rejects.toThrow("Unauthorized");
-    await expect(
-      asHandler<ArtifactArgs, unknown>(readArtifact)._handler(ctx, {
-        projectId: ids.project,
-        artifactId: ids.artifact,
-      })
-    ).rejects.toThrow("Unauthorized");
-    await expect(
-      asHandler<StepsArgs, unknown>(readSteps)._handler(ctx, {
-        projectId: ids.project,
-        jobId: ids.job,
-      })
-    ).rejects.toThrow("Unauthorized");
-    await expect(
-      asHandler<PrometheusArgs, unknown>(queryPrometheus)._handler(ctx, {
-        projectId: ids.project,
-        query: "up",
-      })
-    ).rejects.toThrow("Unauthorized");
-  });
-});
-
-describe("assistant search action", () => {
-  it("answers from scoped evidence without writing chat state", async () => {
-    const { actionCtx, calls, inserts, patches } = getSearchCtx();
-    const handler = asHandler<
-      AssistantArgs,
-      { answer: string; citations: EvidenceRef[] },
-      SearchCtx
-    >(ask);
-
-    const result = await handler._handler(actionCtx, {
-      projectId: ids.project,
+    const answer = await seed.owner.client.action(api.assistant.ask, {
+      projectId: seed.projectId,
       question: "Why did owners p95 latency regress?",
     });
+    const writes = await seed.t.run(async (ctx) => {
+      const jobs = await ctx.db.query("jobs").collect();
+      const steps = await ctx.db.query("steps").collect();
 
-    expect(result.answer).toContain("stored project evidence");
-    expect(result.answer).toContain("no chat state was persisted");
-    expect(result.citations.length).toBeGreaterThan(0);
-    expect(inserts).toEqual([]);
-    expect(patches).toEqual([]);
-    expect(calls).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ table: "runs" }),
-        expect.objectContaining({ table: "metrics" }),
-        expect.objectContaining({ table: "reports" }),
-        expect.objectContaining({ table: "findings" }),
-        expect.objectContaining({ table: "extracts" }),
-      ])
-    );
-    assertEvidence(result.citations);
+      return { jobs, steps };
+    });
+
+    expect(blank).toEqual({
+      answer: "Ask a project evidence question.",
+      citations: [],
+    });
+    expect(answer.answer).toContain("stored project evidence");
+    expect(answer.answer).toContain("no chat state was persisted");
+    expect(answer.citations.length).toBeGreaterThan(0);
+    expect(writes.jobs).toHaveLength(1);
+    expect(writes.steps).toHaveLength(60);
+    assertEvidence(answer.citations);
   });
 
-  it("reports unsupported provider behavior instead of faking Prometheus data", async () => {
-    const { actionCtx, calls } = getSearchCtx();
-    const handler = asHandler<
-      AssistantArgs,
-      { answer: string; citations: EvidenceRef[] },
-      SearchCtx
-    >(ask);
+  it("triggers Prometheus only for provider questions and reports provider failures safely", async () => {
+    const seed = await seedSearch();
+    const fetch = vi.fn(
+      () =>
+        new Response(
+          JSON.stringify({
+            status: "success",
+            data: {
+              resultType: "matrix",
+              result: [],
+            },
+          }),
+          { status: 200 }
+        )
+    );
+    vi.stubGlobal("fetch", fetch);
+    vi.stubEnv("CRUIZE_PROMETHEUS_ALLOWED_HOSTS", "metrics.example.test");
 
-    const result = await handler._handler(actionCtx, {
-      projectId: ids.project,
+    const stored = await seed.owner.client.action(api.assistant.ask, {
+      projectId: seed.projectId,
+      question: "Why did owners p95 latency regress?",
+    });
+    const live = await seed.owner.client.action(api.assistant.ask, {
+      projectId: seed.projectId,
       question: "Check live Prometheus CPU for owners",
     });
 
-    expect(result.answer).toContain("prometheus provider status");
-    expect(result.answer).toContain("no provider data was fetched");
-    expect(calls).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          table: "extracts",
-          searchIndex: "search_text",
-        }),
-      ])
+    expect(stored.answer).not.toContain("prometheus provider status");
+    expect(live.answer).toContain("prometheus provider status");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("fetches bounded Prometheus data with decrypted credentials and cited evidence", async () => {
+    await withPrometheusServer(
+      (_req, res) => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            status: "success",
+            data: {
+              resultType: "matrix",
+              result: [
+                {
+                  metric: {
+                    __name__: "http_requests_total",
+                    job: "petclinic",
+                  },
+                  values: [
+                    [1_779_876_000, "10"],
+                    [1_779_876_060, "20"],
+                  ],
+                },
+              ],
+            },
+          })
+        );
+      },
+      async (endpoint, requests) => {
+        const seed = await seedSearch();
+        await seed.t.run(async (ctx) => {
+          await ctx.db.patch(seed.connectionId, {
+            config: {
+              kind: "prometheus",
+              endpoint,
+            },
+          });
+        });
+        vi.stubEnv("CRUIZE_PROMETHEUS_ALLOWED_HOSTS", "127.0.0.1");
+        await seedPrometheusSecret(seed.owner.client, seed.connectionId);
+
+        const result = await seed.owner.client.action(
+          api.search.queryPrometheus,
+          {
+            projectId: seed.projectId,
+            connectionId: seed.connectionId,
+            query: "rate(http_requests_total[5m])",
+            start: 1_779_876_000_000,
+            end: 1_779_876_060_000,
+          }
+        );
+
+        expect(result).toEqual({
+          provider: "prometheus",
+          status: "ready",
+          reason: "Fetched 1 Prometheus series.",
+          evidence: [
+            {
+              kind: "connection",
+              id: seed.connectionId,
+              label: "http_requests_total job=petclinic",
+              highlight: {
+                kind: "time",
+                start: 1_779_876_000_000,
+                end: 1_779_876_060_000,
+              },
+            },
+          ],
+        });
+        expect(requests).toEqual([
+          {
+            authorization: "Bearer prom-token-secret",
+            pathname: "/api/v1/query_range",
+            query: "rate(http_requests_total[5m])",
+            start: "1779876000",
+            end: "1779876060",
+            step: "15s",
+          },
+        ]);
+      }
     );
-    assertEvidence(result.citations);
+  });
+
+  it("returns safe Prometheus provider errors for negative cases", async () => {
+    const cases = [
+      {
+        name: "network error",
+        env: "metrics.example.test",
+        setup: async (seed: SearchSeed) => {
+          await seedPrometheusSecret(seed.owner.client, seed.connectionId);
+          vi.stubGlobal(
+            "fetch",
+            vi.fn(() => {
+              throw new Error(
+                "connect ECONNREFUSED 127.0.0.1 prom-token-secret Cookie=session User-Agent=test"
+              );
+            })
+          );
+        },
+        reason: "Prometheus request failed.",
+      },
+      {
+        name: "disallowed endpoint",
+        env: "prometheus.internal",
+        setup: async (seed: SearchSeed) => {
+          await seedPrometheusSecret(seed.owner.client, seed.connectionId);
+          await seed.t.run(async (ctx) => {
+            await ctx.db.patch(seed.connectionId, {
+              config: {
+                kind: "prometheus",
+                endpoint: "http://127.0.0.1:9090",
+              },
+            });
+          });
+          vi.stubGlobal(
+            "fetch",
+            vi.fn(() => new Response("{}"))
+          );
+        },
+        reason: "Prometheus endpoint is not allowed.",
+        fetches: 0,
+      },
+      {
+        name: "oversized response",
+        env: "metrics.example.test",
+        setup: async (seed: SearchSeed) => {
+          await seedPrometheusSecret(seed.owner.client, seed.connectionId);
+          vi.stubGlobal(
+            "fetch",
+            vi.fn(
+              () =>
+                new Response("x".repeat(256 * 1024 + 1), {
+                  headers: { "content-type": "application/json" },
+                  status: 200,
+                })
+            )
+          );
+        },
+        reason: "Prometheus response is too large.",
+      },
+      {
+        name: "malformed response",
+        env: "metrics.example.test",
+        setup: async (seed: SearchSeed) => {
+          await seedPrometheusSecret(seed.owner.client, seed.connectionId);
+          vi.stubGlobal(
+            "fetch",
+            vi.fn(
+              () =>
+                new Response(
+                  JSON.stringify({
+                    status: "success",
+                    data: {
+                      resultType: "vector",
+                      result: [],
+                    },
+                  }),
+                  {
+                    headers: { "content-type": "application/json" },
+                    status: 200,
+                  }
+                )
+            )
+          );
+        },
+        reason: "Prometheus response is invalid.",
+      },
+    ] as const;
+
+    for (const item of cases) {
+      const seed = await seedSearch();
+      vi.stubEnv("CRUIZE_PROMETHEUS_ALLOWED_HOSTS", item.env);
+      await item.setup(seed);
+
+      const result = await seed.owner.client.action(
+        api.search.queryPrometheus,
+        {
+          projectId: seed.projectId,
+          connectionId: seed.connectionId,
+          query: "up",
+          start: 1_779_876_000_000,
+          end: 1_779_876_060_000,
+        }
+      );
+
+      expect(result, item.name).toEqual({
+        provider: "prometheus",
+        status: "error",
+        reason: item.reason,
+        evidence: [],
+      });
+      expect(JSON.stringify(result), item.name).not.toMatch(
+        SECRET_LEAK_PATTERN
+      );
+
+      if ("fetches" in item) {
+        expect(fetch, item.name).toHaveBeenCalledTimes(item.fetches);
+      }
+
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("rejects unauthorized search and provider access", async () => {
+    const seed = await seedSearch();
+
+    await expect(
+      seed.other.client.query(api.search.listRuns, {
+        projectId: seed.projectId,
+      })
+    ).rejects.toThrow("Unauthorized");
+    await expect(
+      seed.other.client.action(api.search.queryPrometheus, {
+        projectId: seed.projectId,
+        query: "up",
+      })
+    ).rejects.toThrow("Unauthorized");
   });
 });

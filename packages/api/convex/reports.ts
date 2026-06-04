@@ -25,6 +25,7 @@ import {
   failReportJob,
   startReportJob,
 } from "@/report/jobs.report";
+import { orchestrateReport } from "@/report/orchestration.report";
 import {
   error,
   evidence,
@@ -240,9 +241,13 @@ export const generate = action({
         return started;
       }
 
+      const result = await orchestrateReport(
+        mapAnalysisOutput(analyzed.value, loaded.refs)
+      );
+
       await ctx.runMutation(completeReportMutation, {
         ...started,
-        result: mapAnalysisOutput(analyzed.value, loaded.refs),
+        result,
       });
 
       return started;

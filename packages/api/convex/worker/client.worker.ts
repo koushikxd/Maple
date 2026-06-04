@@ -35,7 +35,7 @@ export type WorkerInlinePayload = {
 };
 
 export type WorkerFilePayload = {
-  kind: "fileUrl";
+  kind: "url";
   url: string;
 };
 

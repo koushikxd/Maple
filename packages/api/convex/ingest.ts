@@ -5,9 +5,10 @@ import {
   action,
   internalMutation,
   internalQuery,
+  mutation,
   type QueryCtx,
 } from "@/_generated/server";
-import { requireProject } from "@/access/auth.access";
+import { requireProject, requireUser } from "@/access/auth.access";
 import { persistIngest } from "@/report/ingest.report";
 import {
   artifactKind,
@@ -30,8 +31,6 @@ import {
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
 const WORKER_URL_ENV = "CRUIZE_WORKER_URL";
-
-const textEncoder = new TextEncoder();
 
 const runInput = v.object({
   source: runSource,
@@ -186,14 +185,6 @@ const getWorkerConfig = (): WorkerConfig => ({
   url: process.env[WORKER_URL_ENV],
 });
 
-const getBlobText = async (blob: Blob | null) => {
-  if (blob === null) {
-    throw new Error("Storage file not found");
-  }
-
-  return await blob.text();
-};
-
 const getStorageMetadata = async (
   ctx: StorageMetadataCtx,
   storageId: Id<"_storage">
@@ -212,15 +203,9 @@ const getContentType = (metadata: StorageMetadata) =>
 
 const getChecksum = (metadata: StorageMetadata) => `sha256:${metadata.sha256}`;
 
-const getSize = (metadata: StorageMetadata, content: string) =>
-  metadata.size === textEncoder.encode(content).byteLength
-    ? metadata.size
-    : textEncoder.encode(content).byteLength;
-
 const toArtifactInput = (
   args: UploadIngestArgs,
-  metadata: StorageMetadata,
-  content: string
+  metadata: StorageMetadata
 ): Infer<typeof artifactInput> => ({
   ...(args.connectionId === undefined
     ? {}
@@ -231,7 +216,7 @@ const toArtifactInput = (
   name: args.name,
   contentType: getContentType(metadata),
   checksum: getChecksum(metadata),
-  size: getSize(metadata, content),
+  size: metadata.size,
 });
 
 const toIngestError = (error: WorkerError): Infer<typeof ingestResult> => ({
@@ -282,8 +267,24 @@ export const prepareUpload = internalQuery({
 
     return {
       authId,
-      metadata,
+      metadata: {
+        sha256: metadata.sha256,
+        size: metadata.size,
+        ...(metadata.contentType === undefined
+          ? {}
+          : { contentType: metadata.contentType }),
+      },
     };
+  },
+});
+
+export const generateUploadUrl = mutation({
+  args: {},
+  returns: v.string(),
+  handler: async (ctx) => {
+    await requireUser(ctx);
+
+    return await ctx.storage.generateUploadUrl();
   },
 });
 
@@ -314,20 +315,24 @@ export const upload = action({
         : { connectionId: args.connectionId }),
       storageId: args.storageId,
     });
-    const blob = await ctx.storage.get(args.storageId);
-    const content = await getBlobText(blob);
+    const url = await ctx.storage.getUrl(args.storageId);
+
+    if (url === null) {
+      throw new Error("Storage file URL not found");
+    }
+
     const result = await ingestWorker(getWorkerConfig(), {
       source: "k6",
       name: args.name,
       payload: {
-        kind: "inline",
-        content,
+        kind: "url",
+        url,
       },
     });
     return await ctx.runMutation(persistMutation, {
       authId: access.authId,
       projectId: args.projectId,
-      artifact: toArtifactInput(args, access.metadata, content),
+      artifact: toArtifactInput(args, access.metadata),
       result: toIngestResult(result),
     });
   },

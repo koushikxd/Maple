@@ -25,7 +25,9 @@ export const runs = defineTable({
   summary: runSummary,
   error: v.optional(error),
   updatedAt: v.number(),
-}).index("by_projectId_startedAt", ["projectId", "startedAt"]);
+})
+  .index("by_projectId_startedAt", ["projectId", "startedAt"])
+  .index("by_artifactId", ["artifactId"]);
 
 export const metrics = defineTable(
   v.union(

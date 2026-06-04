@@ -2,7 +2,7 @@
   "source": "k6",
   "name": "k6-baseline.jsonl",
   "payload": {
-    "kind": "fileUrl",
-    "url": "convex://artifacts/k6-baseline.jsonl"
+    "kind": "url",
+    "url": "https://files.example.test/artifacts/k6-baseline.jsonl"
   }
 }

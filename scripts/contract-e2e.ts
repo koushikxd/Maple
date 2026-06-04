@@ -27,6 +27,17 @@ const COMMANDS = [
     args: ["exec", "tsx", "scripts/worker-smoke.ts"],
   },
   {
+    label: "upload ingest E2E",
+    command: "pnpm",
+    args: [
+      "--filter",
+      "@workspace/api",
+      "exec",
+      "tsx",
+      "../../scripts/upload-ingest-e2e.ts",
+    ],
+  },
+  {
     label: "API contract tests",
     command: "pnpm",
     args: [
@@ -36,7 +47,6 @@ const COMMANDS = [
       "vitest",
       "run",
       "convex/tests/contract.test.ts",
-      "convex/tests/ingest.contract.test.ts",
       "convex/tests/worker.contract.test.ts",
     ],
   },
