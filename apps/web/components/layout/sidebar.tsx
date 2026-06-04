@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 
-import { NAV } from "./nav";
+import { useNav } from "./nav";
 import { NavGroup } from "./nav-group";
 
 const ThemeToggle = () => {
@@ -47,6 +47,7 @@ const ThemeToggle = () => {
 
 export const AppSidebar = () => {
   const { state, toggleSidebar } = useSidebar();
+  const nav = useNav();
 
   return (
     <Sidebar collapsible="icon" variant="inset">
@@ -107,7 +108,7 @@ export const AppSidebar = () => {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        {NAV.map((group) => (
+        {nav.map((group) => (
           <NavGroup group={group} key={group.label} />
         ))}
       </SidebarContent>

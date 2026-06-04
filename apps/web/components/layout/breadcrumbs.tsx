@@ -14,21 +14,26 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 
-import { NAV } from "./nav";
-
 type Crumb = {
   label: string;
   href: string;
 };
 
-const flatNav = NAV.flatMap((group) => group.items);
+const SEGMENT_LABELS: Record<string, string> = {
+  dashboard: "Dashboard",
+  chat: "Chat",
+  settings: "Settings",
+};
 
-const labelFor = (segment: string, href: string) => {
-  const match = flatNav.find((item) => item.href === href);
-  if (match) {
-    return match.label;
+const labelFor = (segment: string, prev: string | undefined) => {
+  // The `[projectId]` segment immediately follows `dashboard`.
+  if (prev === "dashboard") {
+    return "Project";
   }
-  return segment.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  return (
+    SEGMENT_LABELS[segment] ??
+    segment.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+  );
 };
 
 const buildCrumbs = (pathname: string): Crumb[] => {
@@ -38,10 +43,10 @@ const buildCrumbs = (pathname: string): Crumb[] => {
   const segments = pathname.split("/").filter(Boolean);
   const crumbs: Crumb[] = [{ label: "Home", href: "/" }];
   let acc = "";
-  for (const segment of segments) {
+  segments.forEach((segment, index) => {
     acc += `/${segment}`;
-    crumbs.push({ label: labelFor(segment, acc), href: acc });
-  }
+    crumbs.push({ label: labelFor(segment, segments[index - 1]), href: acc });
+  });
   return crumbs;
 };
 
