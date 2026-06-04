@@ -1,8 +1,10 @@
 import { Geist_Mono, IBM_Plex_Sans, Roboto } from "next/font/google";
 
 import "@/app/globals.css";
+import { Shell } from "@/components/layout/shell";
 import { ConvexClientProvider } from "@/components/providers/convex";
 import { ThemeProvider } from "@/components/providers/theme";
+import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 
 const ibmPlexSansHeading = IBM_Plex_Sans({
@@ -31,7 +33,10 @@ export const RootLayout = ({ children }: Readonly<React.PropsWithChildren>) => (
   >
     <body suppressHydrationWarning>
       <ConvexClientProvider>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <Shell>{children}</Shell>
+          <Toaster />
+        </ThemeProvider>
       </ConvexClientProvider>
     </body>
   </html>
