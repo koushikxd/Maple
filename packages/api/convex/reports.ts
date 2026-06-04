@@ -43,7 +43,7 @@ import {
   type WorkerError,
 } from "@/worker/client.worker";
 
-const WORKER_URL_ENV = "CRUIZE_WORKER_URL";
+const WORKER_URL_ENV = "MAPLE_WORKER_URL";
 
 const reportStartArgs = v.object({
   projectId: v.id("projects"),

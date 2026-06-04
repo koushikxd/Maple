@@ -340,7 +340,7 @@ describe("ingest behavior", () => {
   });
 
   it("uploads through Convex storage, worker client, and persistence", async () => {
-    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+    vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
 
     const t = createTest();
     const { client, user } = await seedUser(t);
@@ -393,7 +393,7 @@ describe("ingest behavior", () => {
   });
 
   it("rejects oversized uploads before reading storage or calling the worker", async () => {
-    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+    vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
 
     const projectId = "projects:oversized" as Id<"projects">;
     const storageId = "10000_storage" as Id<"_storage">;
@@ -433,7 +433,7 @@ describe("ingest behavior", () => {
   });
 
   it("rejects upload before worker call when the connection belongs to another project", async () => {
-    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+    vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
 
     const t = createTest();
     const owner = await seedUser(t);
@@ -466,7 +466,7 @@ describe("ingest behavior", () => {
   });
 
   it("persists safe failed state for worker parse failures during upload", async () => {
-    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+    vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
 
     const t = createTest();
     const { client, user } = await seedUser(t);

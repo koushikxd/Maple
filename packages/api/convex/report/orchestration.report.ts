@@ -1,7 +1,7 @@
 import type { AnalysisResult } from "@/reports";
 
-const URL_ENV = "CRUIZE_MASTRA_REPORT_URL";
-const KEY_ENV = "CRUIZE_MASTRA_REPORT_KEY";
+const URL_ENV = "MAPLE_MASTRA_REPORT_URL";
+const KEY_ENV = "MAPLE_MASTRA_REPORT_KEY";
 const MAX_CONTEXT_EVIDENCE = 8;
 const MAX_CONTEXT_CHARS = 4000;
 const MAX_RESPONSE_CHARS = 2048;

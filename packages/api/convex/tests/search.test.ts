@@ -196,7 +196,7 @@ const seedPrometheusSecret = async (
   client: Test,
   connectionId: Id<"connections">
 ) => {
-  vi.stubEnv("CRUIZE_SECRET_KEY", "test-secret-key-with-at-least-32-bytes");
+  vi.stubEnv("MAPLE_SECRET_KEY", "test-secret-key-with-at-least-32-bytes");
 
   await client.action(api.secrets.set, {
     connectionId,
@@ -409,7 +409,7 @@ describe("search behavior", () => {
         )
     );
     vi.stubGlobal("fetch", fetch);
-    vi.stubEnv("CRUIZE_PROMETHEUS_ALLOWED_HOSTS", "metrics.example.test");
+    vi.stubEnv("MAPLE_PROMETHEUS_ALLOWED_HOSTS", "metrics.example.test");
 
     const stored = await seed.owner.client.action(api.assistant.ask, {
       projectId: seed.projectId,
@@ -460,7 +460,7 @@ describe("search behavior", () => {
             },
           });
         });
-        vi.stubEnv("CRUIZE_PROMETHEUS_ALLOWED_HOSTS", "127.0.0.1");
+        vi.stubEnv("MAPLE_PROMETHEUS_ALLOWED_HOSTS", "127.0.0.1");
         await seedPrometheusSecret(seed.owner.client, seed.connectionId);
 
         const result = await seed.owner.client.action(
@@ -605,7 +605,7 @@ describe("search behavior", () => {
 
     for (const item of cases) {
       const seed = await seedSearch();
-      vi.stubEnv("CRUIZE_PROMETHEUS_ALLOWED_HOSTS", item.env);
+      vi.stubEnv("MAPLE_PROMETHEUS_ALLOWED_HOSTS", item.env);
       await item.setup(seed);
 
       const result = await seed.owner.client.action(
@@ -669,7 +669,7 @@ describe("search behavior", () => {
           )
       )
     );
-    vi.stubEnv("CRUIZE_PROMETHEUS_ALLOWED_HOSTS", "metrics.example.test");
+    vi.stubEnv("MAPLE_PROMETHEUS_ALLOWED_HOSTS", "metrics.example.test");
     const seed = await seedSearch();
     await seedPrometheusSecret(seed.owner.client, seed.connectionId);
 

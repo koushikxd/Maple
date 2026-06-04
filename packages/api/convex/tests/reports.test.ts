@@ -387,7 +387,7 @@ describe("report lifecycle", () => {
   });
 
   it("does not rerun worker analysis when report generation reuses an in-flight report", async () => {
-    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+    vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
     const seed = await seedReportData();
     const fetchWorker = vi.fn(
       async () =>
@@ -456,7 +456,7 @@ describe("report lifecycle", () => {
   });
 
   it("generates a ready cited report from stored runs through worker analyze", async () => {
-    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+    vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
     const seed = await seedReportData();
     const fetchWorker = vi.fn((_url: string, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as WorkerAnalysisRequest;
@@ -538,9 +538,9 @@ describe("report lifecycle", () => {
   });
 
   it("adds grounded report narration without changing deterministic verdict fields", async () => {
-    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
-    vi.stubEnv("CRUIZE_MASTRA_REPORT_URL", "http://agent.test/orchestrate");
-    vi.stubEnv("CRUIZE_MASTRA_REPORT_KEY", "agent-key");
+    vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
+    vi.stubEnv("MAPLE_MASTRA_REPORT_URL", "http://agent.test/orchestrate");
+    vi.stubEnv("MAPLE_MASTRA_REPORT_KEY", "agent-key");
     const seed = await seedReportData();
     const agentBodies: AgentRequest[] = [];
     const fetchBoundary = vi.fn((url: string, init?: RequestInit) => {
@@ -621,8 +621,8 @@ describe("report lifecycle", () => {
   });
 
   it("inserts report challenge before the structural write step when write title changes", async () => {
-    vi.stubEnv("CRUIZE_MASTRA_REPORT_URL", "http://agent.test/orchestrate");
-    vi.stubEnv("CRUIZE_MASTRA_REPORT_KEY", "agent-key");
+    vi.stubEnv("MAPLE_MASTRA_REPORT_URL", "http://agent.test/orchestrate");
+    vi.stubEnv("MAPLE_MASTRA_REPORT_KEY", "agent-key");
     const seed = await seedReportData();
     const started = await startReport(seed);
     const analysis = mapAnalysisOutput(
@@ -680,9 +680,9 @@ describe("report lifecycle", () => {
   });
 
   it("ignores report agent output that attempts to change deterministic fields", async () => {
-    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
-    vi.stubEnv("CRUIZE_MASTRA_REPORT_URL", "http://agent.test/orchestrate");
-    vi.stubEnv("CRUIZE_MASTRA_REPORT_KEY", "agent-key");
+    vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
+    vi.stubEnv("MAPLE_MASTRA_REPORT_URL", "http://agent.test/orchestrate");
+    vi.stubEnv("MAPLE_MASTRA_REPORT_KEY", "agent-key");
     const seed = await seedReportData();
     vi.stubGlobal(
       "fetch",
@@ -745,7 +745,7 @@ describe("report lifecycle", () => {
   });
 
   it("marks report generation failed when worker analyze fails safely", async () => {
-    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+    vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
     const seed = await seedReportData();
     vi.stubGlobal(
       "fetch",

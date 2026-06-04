@@ -31,7 +31,7 @@ import {
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
 const MAX_UPLOAD_BYTES = 250 * 1024 * 1024;
-const WORKER_URL_ENV = "CRUIZE_WORKER_URL";
+const WORKER_URL_ENV = "MAPLE_WORKER_URL";
 
 const runInput = v.object({
   source: runSource,

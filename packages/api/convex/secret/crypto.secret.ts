@@ -16,7 +16,7 @@ import {
   storedSecret,
 } from "@/secret/validators.secret";
 
-const KEY_ENV = "CRUIZE_SECRET_KEY";
+const KEY_ENV = "MAPLE_SECRET_KEY";
 const CIPHER = "aes-256-gcm";
 const VERSION = "v1";
 
