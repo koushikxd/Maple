@@ -35,6 +35,7 @@ type FindArgs = {
 
 const PRODUCT_NOUNS = {
   artifact: true,
+  connection: true,
   extract: true,
   metric: true,
   report: true,
@@ -67,6 +68,16 @@ const assertEvidence = async (
 ) => {
   assertEvidenceKind(evidence);
   assertNonEmpty(evidence.label, `${field} label`);
+
+  if (evidence.kind === "connection") {
+    const connection = await ctx.db.get(evidence.id);
+
+    if (!connection || connection.projectId !== projectId) {
+      throw new Error(`${field} connection evidence not found`);
+    }
+
+    return;
+  }
 
   if (evidence.kind === "metric") {
     const metric = await ctx.db.get(evidence.id);
@@ -253,6 +264,45 @@ const assertRuns = async (ctx: MutationCtx, args: ReportStartArgs) => {
   }
 };
 
+const hasSameBaselines = (left: Id<"runs">[], right: Id<"runs">[]) => {
+  if (left.length !== right.length) {
+    return false;
+  }
+
+  const values = new Set(left);
+
+  return right.every((id) => values.has(id));
+};
+
+const getGeneratingReport = async (
+  ctx: MutationCtx,
+  args: ReportStartArgs
+): Promise<ReportStartResult | null> => {
+  const reports = await ctx.db
+    .query("reports")
+    .withIndex("by_runId", (q) => q.eq("runId", args.runId))
+    .take(20);
+  const report = reports.find(
+    (item) =>
+      item.projectId === args.projectId &&
+      item.status === "generating" &&
+      item.jobId !== undefined &&
+      hasSameBaselines(item.baselineIds, args.baselineIds)
+  );
+
+  if (report?.jobId === undefined) {
+    return null;
+  }
+
+  const job = await ctx.db.get(report.jobId);
+
+  if (!job || job.status === "done" || job.status === "failed") {
+    return null;
+  }
+
+  return { jobId: job._id, reportId: report._id, reused: true };
+};
+
 const appendStep = async (
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -336,6 +386,12 @@ export const startReportJob = async (
 ): Promise<ReportStartResult> => {
   await assertRuns(ctx, args);
 
+  const generating = await getGeneratingReport(ctx, args);
+
+  if (generating) {
+    return generating;
+  }
+
   const now = Date.now();
   const jobId = await ctx.db.insert("jobs", {
     projectId: args.projectId,
@@ -365,7 +421,7 @@ export const startReportJob = async (
     ],
   });
 
-  return { jobId, reportId };
+  return { jobId, reportId, reused: false };
 };
 
 export const completeReportJob = async (

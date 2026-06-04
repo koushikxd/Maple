@@ -195,13 +195,6 @@ export const searchStepsView = v.object({
   ),
 });
 
-export const prometheusResultView = v.object({
-  provider: v.literal("prometheus"),
-  status: v.literal("unsupported"),
-  reason: v.string(),
-  evidence: v.array(evidence),
-});
-
 export const searchMetricsArgs = v.object({
   projectId: v.id("projects"),
   runId: v.optional(v.id("runs")),
@@ -227,7 +220,6 @@ type SearchFinding = Infer<typeof searchFindingView>;
 type SearchExtract = Infer<typeof searchExtractView>;
 type SearchArtifact = Infer<typeof searchArtifactView>;
 type SearchSteps = Infer<typeof searchStepsView>;
-type PrometheusResult = Infer<typeof prometheusResultView>;
 type SearchMetricsArgs = Infer<typeof searchMetricsArgs>;
 type ListFindingsArgs = Infer<typeof listFindingsArgs>;
 
@@ -255,12 +247,6 @@ type StepRead = {
   jobId: Id<"jobs">;
   startOrder?: number;
   limit?: number;
-};
-
-type PrometheusQuery = {
-  query: string;
-  start?: number;
-  end?: number;
 };
 
 const getLimit = ({ limit, max }: LimitOptions) =>
@@ -670,14 +656,6 @@ export const readSteps = async (
       })),
   };
 };
-
-export const queryPrometheus = (_query: PrometheusQuery): PrometheusResult => ({
-  provider: "prometheus",
-  status: "unsupported",
-  reason:
-    "Live Prometheus querying is not wired to callable secrets or network fetching in PS-1; no provider data was fetched.",
-  evidence: [],
-});
 
 const findingEvidence = (finding: Doc<"findings">): EvidenceRef[] => [
   ...finding.evidence,

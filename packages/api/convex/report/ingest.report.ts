@@ -209,6 +209,70 @@ const toSafeError = (error: ErrorPayload): ErrorPayload => ({
   message: error.message,
 });
 
+const getExistingArtifact = async (
+  ctx: MutationCtx,
+  args: PersistIngestArgs
+) => {
+  const artifact = await ctx.db
+    .query("artifacts")
+    .withIndex("by_storageId", (q) =>
+      q.eq("storageId", args.artifact.storageId)
+    )
+    .unique();
+
+  if (!artifact) {
+    return null;
+  }
+
+  if (artifact.projectId !== args.projectId) {
+    throw new Error("Artifact not found");
+  }
+
+  return artifact;
+};
+
+const getExistingRun = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  artifactId: Id<"artifacts">
+) => {
+  const run = await ctx.db
+    .query("runs")
+    .withIndex("by_artifactId", (q) => q.eq("artifactId", artifactId))
+    .unique();
+
+  if (run && run.projectId !== projectId) {
+    throw new Error("Run not found");
+  }
+
+  return run;
+};
+
+const reusePersistedArtifact = async (
+  ctx: MutationCtx,
+  args: PersistIngestArgs
+): Promise<PersistIngestResult | null> => {
+  const artifact = await getExistingArtifact(ctx, args);
+
+  if (!artifact) {
+    return null;
+  }
+
+  const run = await getExistingRun(ctx, args.projectId, artifact._id);
+
+  return {
+    artifactId: artifact._id,
+    runId: run?._id ?? null,
+    counts: {
+      artifacts: 0,
+      runs: 0,
+      metrics: 0,
+      series: 0,
+      extracts: 0,
+    },
+  };
+};
+
 const toMetricBase = (
   projectId: Id<"projects">,
   runId: Id<"runs">,
@@ -388,6 +452,12 @@ export const persistIngest = async (
   await requireProjectForAuth(ctx, args.projectId, args.authId);
   assertArtifactInput(args);
   await assertConnection(ctx, args);
+
+  const existing = await reusePersistedArtifact(ctx, args);
+
+  if (existing) {
+    return existing;
+  }
 
   if (args.result.ok) {
     return await persistReady(ctx, args);

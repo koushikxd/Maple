@@ -25,6 +25,17 @@ impl WorkerError {
             },
         }
     }
+
+    pub(crate) fn invalid_artifact(detail: &str) -> Self {
+        Self {
+            ok: false,
+            error: ErrorBody {
+                code: "invalid_artifact",
+                message: "artifact is invalid",
+                detail: Some(detail.to_owned()),
+            },
+        }
+    }
 }
 
 impl IntoResponse for WorkerError {

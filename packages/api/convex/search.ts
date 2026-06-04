@@ -1,5 +1,7 @@
+import { makeFunctionReference } from "convex/server";
 import { v } from "convex/values";
-import { query } from "@/_generated/server";
+import type { Id } from "@/_generated/dataModel";
+import { action, internalQuery, query } from "@/_generated/server";
 import { requireProject } from "@/access/auth.access";
 import {
   getReport as getReportResult,
@@ -8,8 +10,6 @@ import {
   listFindingsArgs,
   listReports as listReportResults,
   listRuns as listRunResults,
-  prometheusResultView,
-  queryPrometheus as queryPrometheusResult,
   readArtifact as readArtifactResult,
   readSeries as readSeriesResult,
   readSteps as readStepsResult,
@@ -27,6 +27,76 @@ import {
   searchSeriesView,
   searchStepsView,
 } from "@/model/search.model";
+import {
+  preparePrometheus as preparePrometheusResult,
+  prometheusResultView,
+  queryPrometheus as queryPrometheusResult,
+} from "@/provider/prometheus.provider";
+import {
+  type SecretCredential,
+  type StoredSecret,
+  storedSecret,
+} from "@/secret/validators.secret";
+
+type PrometheusArgs = {
+  projectId: Id<"projects">;
+  connectionId?: Id<"connections">;
+  query: string;
+  start?: number;
+  end?: number;
+};
+
+type PrometheusReady = {
+  connectionId: Id<"connections">;
+  endpoint: string;
+  secret: StoredSecret | null;
+};
+
+type PreparePrometheusResult =
+  | {
+      ok: true;
+      value: PrometheusReady;
+    }
+  | {
+      ok: false;
+      error: {
+        provider: "prometheus";
+        status: "ready" | "unsupported" | "error";
+        reason: string;
+        evidence: [];
+      };
+    };
+
+type SecretCryptoError = {
+  code: string;
+  message: string;
+};
+
+type SecretOpenResult =
+  | {
+      ok: true;
+      value: SecretCredential;
+    }
+  | {
+      ok: false;
+      error: SecretCryptoError;
+    };
+
+type OpenSecretArgs = {
+  stored: StoredSecret;
+};
+
+const preparePrometheusQuery = makeFunctionReference<
+  "query",
+  PrometheusArgs,
+  PreparePrometheusResult
+>("search:preparePrometheus");
+
+const openSecretAction = makeFunctionReference<
+  "action",
+  OpenSecretArgs,
+  SecretOpenResult
+>("secret/crypto.secret:open");
 
 export const listRuns = query({
   args: {
@@ -166,17 +236,73 @@ export const readSteps = query({
   },
 });
 
-export const queryPrometheus = query({
+export const queryPrometheus = action({
   args: {
     projectId: v.id("projects"),
+    connectionId: v.optional(v.id("connections")),
     query: v.string(),
     start: v.optional(v.number()),
     end: v.optional(v.number()),
   },
   returns: prometheusResultView,
   handler: async (ctx, args) => {
+    const ready = await ctx.runQuery(preparePrometheusQuery, args);
+
+    if (!ready.ok) {
+      return ready.error;
+    }
+
+    if (!ready.value.secret) {
+      return await queryPrometheusResult(args, ready.value, null);
+    }
+
+    const credential = await ctx.runAction(openSecretAction, {
+      stored: ready.value.secret,
+    });
+
+    if (!credential.ok) {
+      return {
+        provider: "prometheus" as const,
+        status: "error" as const,
+        reason: "Prometheus credential is invalid.",
+        evidence: [],
+      };
+    }
+
+    return await queryPrometheusResult(args, ready.value, credential.value);
+  },
+});
+
+export const preparePrometheus = internalQuery({
+  args: {
+    projectId: v.id("projects"),
+    connectionId: v.optional(v.id("connections")),
+    query: v.string(),
+    start: v.optional(v.number()),
+    end: v.optional(v.number()),
+  },
+  returns: v.union(
+    v.object({
+      ok: v.literal(true),
+      value: v.object({
+        connectionId: v.id("connections"),
+        endpoint: v.string(),
+        secret: v.union(storedSecret, v.null()),
+      }),
+    }),
+    v.object({
+      ok: v.literal(false),
+      error: prometheusResultView,
+    })
+  ),
+  handler: async (ctx, args) => {
     await requireProject(ctx, args.projectId);
 
-    return queryPrometheusResult(args);
+    const ready = await preparePrometheusResult(ctx, args);
+
+    return ready.match(
+      (value) => ({ ok: true as const, value }),
+      (error) => ({ ok: false as const, error })
+    );
   },
 });

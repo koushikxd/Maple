@@ -5,9 +5,10 @@ import {
   action,
   internalMutation,
   internalQuery,
+  mutation,
   type QueryCtx,
 } from "@/_generated/server";
-import { requireProject } from "@/access/auth.access";
+import { requireProject, requireUser } from "@/access/auth.access";
 import { persistIngest } from "@/report/ingest.report";
 import {
   artifactKind,
@@ -29,9 +30,8 @@ import {
 } from "@/worker/client.worker";
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const WORKER_URL_ENV = "CRUIZE_WORKER_URL";
-
-const textEncoder = new TextEncoder();
 
 const runInput = v.object({
   source: runSource,
@@ -187,8 +187,12 @@ const getWorkerConfig = (): WorkerConfig => ({
 });
 
 const getBlobText = async (blob: Blob | null) => {
-  if (blob === null) {
+  if (!blob) {
     throw new Error("Storage file not found");
+  }
+
+  if (blob.size > MAX_UPLOAD_BYTES) {
+    throw new Error("Upload exceeds maximum allowed size");
   }
 
   return await blob.text();
@@ -207,20 +211,20 @@ const getStorageMetadata = async (
   return metadata;
 };
 
+const validateUploadSize = (size: number) => {
+  if (size > MAX_UPLOAD_BYTES) {
+    throw new Error("Upload exceeds maximum allowed size");
+  }
+};
+
 const getContentType = (metadata: StorageMetadata) =>
   metadata.contentType ?? DEFAULT_CONTENT_TYPE;
 
 const getChecksum = (metadata: StorageMetadata) => `sha256:${metadata.sha256}`;
 
-const getSize = (metadata: StorageMetadata, content: string) =>
-  metadata.size === textEncoder.encode(content).byteLength
-    ? metadata.size
-    : textEncoder.encode(content).byteLength;
-
 const toArtifactInput = (
   args: UploadIngestArgs,
-  metadata: StorageMetadata,
-  content: string
+  metadata: StorageMetadata
 ): Infer<typeof artifactInput> => ({
   ...(args.connectionId === undefined
     ? {}
@@ -231,7 +235,7 @@ const toArtifactInput = (
   name: args.name,
   contentType: getContentType(metadata),
   checksum: getChecksum(metadata),
-  size: getSize(metadata, content),
+  size: metadata.size,
 });
 
 const toIngestError = (error: WorkerError): Infer<typeof ingestResult> => ({
@@ -280,10 +284,28 @@ export const prepareUpload = internalQuery({
 
     const metadata = await getStorageMetadata(ctx, args.storageId);
 
+    validateUploadSize(metadata.size);
+
     return {
       authId,
-      metadata,
+      metadata: {
+        sha256: metadata.sha256,
+        size: metadata.size,
+        ...(metadata.contentType === undefined
+          ? {}
+          : { contentType: metadata.contentType }),
+      },
     };
+  },
+});
+
+export const generateUploadUrl = mutation({
+  args: {},
+  returns: v.string(),
+  handler: async (ctx) => {
+    await requireUser(ctx);
+
+    return await ctx.storage.generateUploadUrl();
   },
 });
 
@@ -314,20 +336,20 @@ export const upload = action({
         : { connectionId: args.connectionId }),
       storageId: args.storageId,
     });
-    const blob = await ctx.storage.get(args.storageId);
-    const content = await getBlobText(blob);
+    const content = await getBlobText(await ctx.storage.get(args.storageId));
+
     const result = await ingestWorker(getWorkerConfig(), {
       source: "k6",
       name: args.name,
       payload: {
-        kind: "inline",
         content,
+        kind: "inline",
       },
     });
     return await ctx.runMutation(persistMutation, {
       authId: access.authId,
       projectId: args.projectId,
-      artifact: toArtifactInput(args, access.metadata, content),
+      artifact: toArtifactInput(args, access.metadata),
       result: toIngestResult(result),
     });
   },

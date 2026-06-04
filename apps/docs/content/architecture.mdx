@@ -17,26 +17,26 @@ Status terms:
 | Status | Meaning |
 | --- | --- |
 | Implemented | Verified in live code and tests. |
-| Partially implemented | The seam exists, but the full flow is not wired. |
+| Partially implemented | The first slice works, but broader production scope or non-demo providers remain. |
 | Planned | Still part of PS-1, but not implemented yet. |
 | Deferred | Not in the first slice unless explicitly pulled forward. |
 
 ## Current stack status
 
-Verified against code on 2026-05-28.
+Verified against code on 2026-05-29.
 
 | Layer | Choice | Status |
 | --- | --- | --- |
-| Data and reactivity | Convex DB, functions, live queries, file storage | Partially implemented |
-| API runtime | Convex queries, mutations, and actions | Partially implemented |
-| Core logic | Rust crates behind a small HTTP worker | Partially implemented |
+| Data and reactivity | Convex DB, functions, live queries, file storage | Implemented for PS-1 |
+| API runtime | Convex queries, mutations, and actions | Implemented for PS-1 |
+| Core logic | Rust crates behind a small HTTP worker | Implemented for PS-1 |
 | Statistics | Rust deterministic gate | Implemented |
-| Ingestion | Rust source adapters | k6 and recorded Prometheus implemented; JMeter, Gatling, OTLP planned |
+| Ingestion | Rust source adapters | k6 and recorded Prometheus implemented; JMeter, Gatling, OTLP deferred |
 | Frontend | Next.js, React, shadcn/ui, Recharts | Scaffold |
-| Auth | Better Auth | Planned; not installed yet |
-| Agent framework | Mastra | Planned; not wired |
-| LLM | Provider selected through agent layer | Planned; not selected |
-| Storage | Convex DB plus file storage references | Partially implemented |
+| Auth | Better Auth Convex component | Implemented |
+| Agent framework | Mastra-compatible report provider hook | Partially implemented |
+| LLM | Optional report narration/challenge provider | Partially implemented |
+| Storage | Convex DB plus file storage references | Implemented for PS-1 |
 | Skill | Thin descriptor around API/report contract | Deferred |
 
 There is no `packages/cli` in the current PS-1 plan. Do not add a CLI package unless that scope is
@@ -72,14 +72,14 @@ flowchart LR
 
     subgraph API["packages/api - Convex"]
         Schema["Schema and indexes<br/>implemented"]
-        IngestPersist["Ingest persistence<br/>partially implemented"]
-        ReportJob["Report job helpers<br/>partially implemented"]
-        Search["Stored-evidence search<br/>partially implemented"]
-        Agent["Mastra orchestration<br/>planned"]
+        IngestPersist["Upload ingest action<br/>implemented for PS-1"]
+        ReportJob["Report generation<br/>implemented for PS-1"]
+        Search["Stored-evidence + guarded Prometheus search<br/>implemented for PS-1"]
+        Agent["Report narration provider<br/>optional"]
     end
 
     subgraph Rust["Rust worker"]
-        Worker["/health /ingest /analyze<br/>partially implemented"]
+        Worker["/health /ingest /analyze<br/>implemented for PS-1"]
         Ingest["crates/ingest<br/>k6 + recorded Prometheus"]
         Analysis["crates/analysis<br/>implemented"]
     end
@@ -91,14 +91,14 @@ flowchart LR
     Dashboard --> IngestPersist
     Dashboard --> ReportJob
     AssistantUI --> Search
-    IngestPersist -. planned worker call .-> Worker
-    ReportJob -. planned analysis call .-> Worker
+    IngestPersist --> Worker
+    ReportJob --> Worker
     Worker --> Ingest
     Worker --> Analysis
     IngestPersist --> Store
     ReportJob --> Store
     Search --> Store
-    Agent -. planned narration .-> ReportJob
+    Agent -. optional narration .-> ReportJob
 ```
 
 The UI talks only to Convex. Rust owns parsing and deterministic analysis. Convex owns user/project
@@ -110,8 +110,8 @@ authorization, file storage references, persistence, search, report state, and U
 | --- | --- | --- |
 | `crates/analysis` | Deterministic verdicts, guard thresholds, findings, change points, correlations, evidence values | Implemented |
 | `crates/ingest` | Source adapters that parse bytes into `IngestOutput` | Partially implemented |
-| `crates/worker` | Coarse HTTP boundary over ingest and analysis | Partially implemented |
-| `packages/api` | Convex schema, auth checks, persistence, search, reports, assistant action, worker response validation | Partially implemented |
+| `crates/worker` | Coarse HTTP boundary over ingest and analysis | Implemented for PS-1 |
+| `packages/api` | Convex schema, auth checks, persistence, search, reports, assistant action, worker response validation | Implemented for PS-1 |
 | `packages/engine` | Turbo adapter for Cargo commands | Implemented |
 | `apps/web` | Product UI over Convex APIs | Scaffold |
 | `apps/docs` | Fumadocs documentation site | Implemented |
@@ -122,8 +122,7 @@ Rules:
 - `crates/ingest` parses and validates source data. It does not write Convex documents.
 - `crates/worker` owns no auth, project permissions, Convex IDs, persistence, reports, or agent
   behavior.
-- `packages/api` calls Rust and validates responses before persistence. That worker client is planned,
-  not implemented.
+- `packages/api` calls Rust and validates ingest and analysis responses before persistence.
 - `apps/web` imports only the API package boundary, not Convex implementation modules.
 
 ## Ingestion design
@@ -138,6 +137,7 @@ The planned upload path:
 
 ```text
 upload source
+-> request a Convex storage upload URL
 -> store raw artifact in Convex file storage
 -> call Rust worker once
 -> validate worker JSON in packages/api
@@ -150,11 +150,11 @@ Implementation status:
 | Source | Status | Notes |
 | --- | --- | --- |
 | k6 JSONL | Implemented | Parses latency, throughput, error rate, bounded series, and extracts. |
-| Prometheus `query_range` JSON | Implemented for recorded responses | Parses provided matrix bytes into infra metrics. It does not fetch live Prometheus. |
-| JMeter JTL | Planned | Adapter exists and returns `NotImplemented`. |
-| Gatling | Planned | Adapter exists and returns `NotImplemented`. |
-| OTLP | Planned | Adapter exists and returns `NotImplemented`. |
-| Worker `fileUrl` payload | Planned | Schema accepts it, route returns `source_unreachable`. |
+| Prometheus `query_range` JSON | Implemented for recorded and guarded live responses | Recorded responses parse through Rust ingest. Live fetches happen only from Convex actions after secret decrypt and hostname allowlist checks. |
+| JMeter JTL | Deferred | Adapter exists and returns `NotImplemented`. |
+| Gatling | Deferred | Adapter exists and returns `NotImplemented`. |
+| OTLP | Deferred | Adapter exists and returns `NotImplemented`. |
+| Worker URL payload | Implemented for PS-1 | Fetches HTTP/S artifacts with no redirects, 30s timeout, 25MB cap, and UTF-8 validation. |
 
 LLM extraction is not part of canonical ingest. No model creates metrics, percentiles, series,
 extracts, or verdicts.
@@ -217,11 +217,14 @@ sequenceDiagram
 
 Current status:
 
-- `reports.generate` authorizes the project and starts queued report state.
-- Internal completion and failure mutations can persist ready/failed reports, findings, and steps.
-- No code maps stored Convex runs into `AnalysisRequest`.
-- No code calls worker `/analyze` from `packages/api`.
-- No Mastra team or LLM provider is wired.
+- `reports.generate` authorizes the project and starts or reuses a generating report.
+- Stored Convex runs map into `AnalysisRequest`.
+- `packages/api` calls worker `/analyze` and validates worker output.
+- Analysis output maps into report summary, recommendation, evidence, steps, and findings.
+- Success marks reports ready and jobs done; failure stores safe failed state.
+- Optional report narration can use a configured provider, but deterministic report fields remain
+  worker-owned.
+- A production Mastra team is not wired; the live seam is a guarded provider hook.
 
 ## Search and assistant
 
@@ -232,9 +235,9 @@ question + projectId -> scoped stored-evidence reads -> answer + citations
 ```
 
 Implemented search reads cover runs, metrics, series, reports, findings, extracts, artifacts, steps,
-and an explicit unsupported response for live Prometheus queries. The current assistant is a
-deterministic action that builds an answer from those stored-evidence reads and does not persist chat
-state.
+and guarded live Prometheus queries. Live Prometheus requires callable secrets and an exact hostname
+allowlist before any fetch. The current assistant is a deterministic action that builds an answer from
+stored-evidence reads and provider status without persisting chat state.
 
 Planned agent behavior may improve orchestration and narration, but search stays source-of-truth:
 structured tables, exact search, Convex full-text search over `extracts`, and bounded reads. Semantic
@@ -245,26 +248,29 @@ retrieval is deferred and must return the same evidence-reference shape.
 Deferred for the first slice.
 
 A scheduled check cannot create new performance-test data. It can only analyze newly uploaded runs or
-pull a fresh window from a connected source once live source fetching and callable secrets exist.
+pull a fresh window from a connected source once scheduling exists. The only live source currently
+wired is guarded Prometheus.
 
 Do not build scheduler UI, Slack/email delivery, or alert routing until the uploaded k6 report path is
 complete.
 
 ## Security and trust boundaries
 
-- Better Auth is planned as the identity system, but it is not installed yet.
-- Current Convex access expects `users.by_authId` rows to already exist.
+- Better Auth owns identity and sessions through the official Convex component.
+- Product rows store Better Auth user ids for ownership. There is no hand-rolled `users.sync` path.
 - Public reads must return UI-safe data only.
-- Callable secret encryption/decryption is planned. The current `secrets` table shape exists, but
-  `internal.secrets.get` is a placeholder and no live provider fetch uses secrets.
+- Callable secret encryption/decryption is isolated to Node actions. Queries and mutations only see
+  encrypted stored payloads or fingerprint-only views.
+- Live Prometheus fetches require `CRUIZE_PROMETHEUS_ALLOWED_HOSTS`, reject non-http protocols,
+  embedded credentials, missing hostnames, and non-allowlisted hostnames before fetch.
 - Do not log PII, auth headers, cookies, raw request headers, user agents, or secret-bearing payloads.
 
 ## Next backend seam
 
-The next backend step is not a new abstraction. It is one worker client in `packages/api` that:
+The next backend work is production hardening, not first wiring:
 
-1. Validates worker URL configuration.
-2. Calls `/ingest` and `/analyze`.
-3. Validates worker JSON before persistence.
-4. Maps safe worker errors to API errors.
-5. Lets uploaded k6 data become a ready run and then a ready cited report.
+1. Review Convex storage URL lifetime against deployed worker topology.
+2. Tune large-artifact limits and streaming strategy beyond the current 25MB worker cap.
+3. Replace the optional report-provider hook with a production Mastra team if needed.
+4. Add non-demo live providers only after Prometheus and uploaded k6 remain stable.
+5. Keep the web app on typed Convex APIs without importing implementation modules.

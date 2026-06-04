@@ -18,6 +18,7 @@ workspace = true
 axum.workspace = true
 cruize-analysis = { path = "../analysis" }
 cruize-ingest = { path = "../ingest" }
+reqwest = { version = "0.13.4", default-features = false, features = ["rustls"] }
 serde.workspace = true
 tokio.workspace = true
 

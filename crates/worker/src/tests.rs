@@ -80,6 +80,93 @@ async fn ingest_malformed_payload_returns_safe_error() -> Result<(), Box<dyn std
 }
 
 #[tokio::test]
+async fn ingest_url_payload_rejects_non_http_urls() -> Result<(), Box<dyn std::error::Error>> {
+    let body = json!({
+        "source": "k6",
+        "name": "quickpizza.jsonl",
+        "payload": {
+            "kind": "url",
+            "url": "file:///tmp/quickpizza.jsonl"
+        }
+    });
+    let response = post_json("/ingest", body).await?;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let body = json_body(response).await?;
+
+    assert_eq!(body["ok"], false);
+    assert_eq!(body["error"]["code"], "invalid_artifact");
+    assert_eq!(body["error"]["message"], "artifact is invalid");
+    assert_eq!(
+        body["error"]["detail"],
+        "artifact URL must use http or https"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn ingest_url_payload_rejects_loopback_hosts() -> Result<(), Box<dyn std::error::Error>> {
+    let cases = [
+        "http://127.0.0.1/artifact",
+        "http://10.0.0.1/artifact",
+        "http://169.254.169.254/latest",
+        "http://[::1]/artifact",
+        "http://[::ffff:127.0.0.1]/artifact",
+    ];
+
+    for url in cases {
+        let body = json!({
+            "source": "k6",
+            "name": "quickpizza.jsonl",
+            "payload": {
+                "kind": "url",
+                "url": url
+            }
+        });
+        let response = post_json("/ingest", body).await?;
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        let body = json_body(response).await?;
+
+        assert_eq!(body["ok"], false);
+        assert_eq!(body["error"]["code"], "invalid_artifact");
+        assert_eq!(body["error"]["message"], "artifact is invalid");
+        assert_eq!(body["error"]["detail"], "artifact URL host is not allowed");
+    }
+
+    Ok(())
+}
+
+#[tokio::test]
+async fn ingest_inline_payload_rejects_oversized_content() -> Result<(), Box<dyn std::error::Error>>
+{
+    let body = json!({
+        "source": "k6",
+        "name": "quickpizza.jsonl",
+        "payload": {
+            "kind": "inline",
+            "content": "x".repeat(25 * 1024 * 1024 + 1)
+        }
+    });
+    let response = post_json("/ingest", body).await?;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let body = json_body(response).await?;
+
+    assert_eq!(body["ok"], false);
+    assert_eq!(body["error"]["code"], "invalid_artifact");
+    assert_eq!(body["error"]["message"], "artifact is invalid");
+    assert_eq!(
+        body["error"]["detail"],
+        "artifact exceeds maximum allowed size"
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn analyze_known_regression_returns_failed_verdict() -> Result<(), Box<dyn std::error::Error>>
 {
     let request = AnalysisRequest {

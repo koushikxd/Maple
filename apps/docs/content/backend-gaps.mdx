@@ -7,16 +7,16 @@ icon: TriangleAlert
 This page is an implementation audit. `/docs/architecture` and `/docs/database` remain the intended
 PS-1 design.
 
-Verified against code on 2026-05-28.
+Verified against code on 2026-05-29.
 
 ## Summary
 
 | Field | Value |
 | --- | --- |
 | Target slice | Uploaded k6 artifact to deterministic cited report |
-| Backend status | Partially implemented |
-| Primary blocker | Convex does not call the Rust worker for ingest or analysis |
-| Keep deferred | JMeter, Gatling, OTLP, live Prometheus fetches, monitors, semantic chunks |
+| Backend status | PS-1 backend path implemented and validated |
+| Primary blocker | Frontend integration and production hardening, not first backend wiring |
+| Keep deferred | JMeter, Gatling, OTLP, monitors, semantic chunks |
 
 ## Implemented
 
@@ -31,22 +31,22 @@ Verified against code on 2026-05-28.
 | Ingest persistence | `internal.ingest.persist` validates worker-shaped output and writes artifact, run, metric, series, and extract rows. |
 | Report persistence | report start, completion, failure, finding, job, and step helpers exist. |
 | Search tools | Stored-evidence reads are bounded across runs, metrics, series, reports, findings, extracts, artifacts, and steps. |
+| Callable secrets | Public secret writes run through a Node action boundary, store encrypted method-specific payloads, replace rotated rows, and return fingerprint-only metadata. |
+| Live Prometheus | `search.queryPrometheus` decrypts inside an action, requires `CRUIZE_PROMETHEUS_ALLOWED_HOSTS`, fetches only exact allowlisted hostnames, and returns cited connection evidence. |
 | Assistant | `assistant.ask` is stateless and deterministic over stored evidence. |
+| Better Auth | Official Better Auth Convex component owns users and sessions; product ownership stores Better Auth user ids without `users.sync`. |
+| Uploaded k6 action | `ingest.upload` authorizes storage, calls worker `/ingest`, validates output, persists rows, and reuses existing storage-id rows. |
+| Ready reports | `reports.generate` authorizes runs, calls worker `/analyze`, maps output, optionally asks a narration provider, and persists ready or failed reports. |
+| Performance | Duplicate upload persistence and duplicate in-flight report generation are idempotent for the known PS-1 paths. |
 
-## Not wired yet
+## Remaining gaps
 
 | Gap | Evidence |
 | --- | --- |
-| Worker client in `packages/api` | No API code fetches the Rust worker or validates a live worker response. |
-| Uploaded artifact ingest action | No public action accepts a storage id, calls `/ingest`, then persists output. |
-| Worker `fileUrl` ingest | Worker schema accepts `fileUrl`, but the route returns `source_unreachable`. |
-| Completed report generation | `reports.generate` starts report/job state only. |
-| Analysis request mapping | No code maps stored runs, metrics, and series into Rust `AnalysisRequest`. |
-| Analysis output mapping | No code maps Rust `AnalysisOutput` into Convex reports, findings, evidence, and steps. |
-| Better Auth sync | Public functions expect `users.by_authId`, but no first-sign-in local user sync is implemented. |
-| Callable secrets | Secret table shapes exist, but encryption/decryption and callable secret reads are placeholders. |
-| Live Prometheus | `queryPrometheus` returns an explicit unsupported result and fetches no provider data. |
-| Mastra orchestration | No production Mastra team or LLM provider is wired into report generation. |
+| Production upload hardening | Uploaded k6 works by passing a Convex storage URL to `/ingest`. The worker enforces HTTP/S, no redirects, a 30s timeout, a 25MB cap, and UTF-8 validation, but deployed URL lifetime and very large artifacts still need review. |
+| Broad live-provider coverage | Only guarded Prometheus `query_range` is wired. JMeter, Gatling, and OTLP remain deferred. |
+| Production Mastra team | No production Mastra team is wired. Report narration is optional provider-backed behavior, not required for deterministic verdicts. |
+| Product UI | The web app remains scaffold-level and still needs screens for project, upload, overview, report, finding, assistant, and auth workflows. |
 
 ## Backend target
 
@@ -74,26 +74,43 @@ flowchart LR
 
 ## Priority backlog
 
-### P0: Add a worker client in `packages/api`
+### P0: Harden the worker client in `packages/api`
+
+Status: complete for PS-1.
 
 Done when:
 
-- Worker URL configuration is validated.
-- `/ingest` and `/analyze` responses are runtime-validated before persistence.
+- Worker URL configuration stays validated.
+- `/ingest` and `/analyze` responses stay runtime-validated before persistence.
 - Worker errors map to safe API errors.
 - Tests cover success, unavailable worker, invalid worker JSON, and sanitized failures.
+- Storage URL lifetime and large-file behavior have demo guardrails and still need deployment-scale
+  review.
 
-### P0: Wire uploaded k6 ingest end to end
+### P0: Harden uploaded k6 ingest end to end
+
+Status: complete for PS-1.
 
 Done when:
 
-- Backend can create or consume a Convex upload artifact for k6 data.
+- Backend creates or consumes a Convex upload artifact for k6 data.
 - Convex calls worker `/ingest`.
 - Worker output is validated and persisted into `artifacts`, `runs`, `metrics`, `series`, and
   `extracts`.
 - Failed parses persist safe failed state without raw payloads, headers, user agents, or credentials.
+- The path has guardrails for large artifacts and short-lived storage URLs; production deployment
+  review remains.
 
-### P0: Make `reports.generate` produce ready reports
+Current implementation note:
+
+- The uploaded k6 path is functionally wired through the worker URL payload: Convex resolves a
+  storage URL, sends it to `/ingest`, and persists the validated output.
+- Worker URL ingest rejects non-HTTP/S URLs, redirects, oversized artifacts, unsuccessful responses,
+  and non-UTF-8 bodies.
+
+### P0: Harden ready report generation
+
+Status: complete for PS-1.
 
 Done when:
 
@@ -105,31 +122,35 @@ Done when:
 - Failure marks report and job failed with safe errors.
 - Tests cover candidate plus baseline producing a ready report with an open cited finding.
 
-### P1: Add Better Auth user synchronization
+### P1: Wire Better Auth
 
-Done when:
+Status: complete.
 
-- First sign-in creates or updates a local `users` row.
-- Project creation works for a real authenticated user.
-- Tests cover first sync, missing local user behavior, and non-owner rejection.
+The official Better Auth Convex component owns the auth user tables. Product tables store the Better
+Auth user id directly for ownership. The old hand-rolled `users.sync` path is intentionally absent.
 
-### P2: Add callable secrets and live Prometheus only if needed
+### P2: Keep live Prometheus guarded
 
-Uploaded k6 is the shortest complete PS-1 demo path. Live Prometheus adds encryption, network
-failures, provider limits, and more security surface.
+Status: complete for PS-1.
 
-Done when:
+Uploaded k6 remains the shortest complete PS-1 demo path. Live Prometheus is wired only behind an
+operator-managed hostname allowlist.
 
-- Secret write/read paths encrypt callable credentials and expose only safe fingerprints.
-- Live Prometheus validates ownership, reads a connection, decrypts internally, fetches a bounded
-  window, and returns cited evidence.
+Current constraints:
+
+- `secrets.set` is an action because encryption requires the Node runtime.
+- `secrets.get` returns fingerprint-only metadata.
+- Prometheus endpoints must be `http` or `https`, contain no embedded credentials, and match
+  `CRUIZE_PROMETHEUS_ALLOWED_HOSTS` by exact hostname before any fetch occurs.
+- Transport, parse, and size failures return safe errors without credential, header, host, or payload
+  details.
 
 ## LLM instructions
 
 When using this document as implementation context:
 
 1. Treat `/docs/architecture`, `/docs/database`, and current code as higher authority than this audit.
-2. Start with P0 tasks in order.
-3. Do not implement deferred backend work while the k6 report path is incomplete.
+2. Treat uploaded k6 to ready cited report as wired for PS-1 unless code or tests prove otherwise.
+3. Do not implement deferred backend work unless it directly supports the first product UI slice.
 4. Keep verdict logic in Rust and persistence/auth/report orchestration in Convex.
 5. Fact-check any status claim against code before turning it into an issue or implementation plan.

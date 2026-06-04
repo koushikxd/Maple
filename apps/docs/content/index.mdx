@@ -89,18 +89,18 @@ every flow is already wired.
 
 ## Status snapshot
 
-Verified against code on 2026-05-28.
+Verified against code on 2026-05-29.
 
 | Area | Status | Code evidence |
 | --- | --- | --- |
 | Docs platform | Implemented | `apps/docs` is a Fumadocs app with content in `apps/docs/content`. |
 | Rust analysis | Implemented | `crates/analysis` returns deterministic verdicts, findings, change points, correlations, and guard thresholds. |
 | Rust ingest | Partially implemented | k6 JSONL and recorded Prometheus `query_range` parse. JMeter, Gatling, and OTLP return `NotImplemented`. |
-| Rust worker | Partially implemented | `/health`, `/ingest`, and `/analyze` exist. `fileUrl` ingest returns `source_unreachable`. |
+| Rust worker | Implemented for PS-1 | `/health`, `/ingest`, and `/analyze` exist. URL ingest fetches guarded HTTP/S artifacts with timeout, redirect, size, and UTF-8 checks. |
 | Convex schema | Implemented for first slice | Product tables, indexes, validators, and generated API exports exist under `packages/api/convex`. |
-| Convex ingest persistence | Partially implemented | `internal.ingest.persist` validates worker-shaped output and writes artifacts, runs, metrics, series, and extracts. No upload action calls the worker yet. |
-| Report generation | Partially implemented | report start, completion, failure, findings, and steps helpers exist. `reports.generate` only starts queued state. |
-| Search and assistant | Partially implemented | stored-evidence search and deterministic stateless assistant exist. No Mastra or LLM provider is wired. |
+| Convex ingest | Implemented for PS-1 | `ingest.upload` authorizes storage, calls worker `/ingest`, validates output, persists artifacts/runs/metrics/series/extracts, and reuses existing storage-id rows. |
+| Report generation | Implemented for PS-1 | `reports.generate` authorizes runs, calls worker `/analyze`, maps deterministic output, optionally asks a narration provider, and persists ready/failed reports. |
+| Search and assistant | Implemented for PS-1 | stored-evidence search, guarded live Prometheus, callable secrets, and deterministic stateless assistant answers are wired. |
 | Web app | Scaffold | Convex provider and shadcn shell exist. Dashboard, upload, report, finding, assistant, and auth screens are not implemented. |
 | CLI and skill | Deferred | No `packages/cli` or project skill exists. Keep any future skill thin around the API/report contract. |
 
@@ -124,12 +124,12 @@ flowchart LR
     Report --> UI
 ```
 
-Current gap: the Rust and Convex pieces exist separately, but Convex does not yet call the worker for
-uploaded ingest or report analysis.
+Current gap: the backend PS-1 path is wired and validated. The product UI still needs dashboard,
+upload, report, finding, assistant, and auth screens over the existing Convex APIs.
 
 ## Developer setup
 
-Use pnpm 11.4.0 and Node 22 or newer.
+Use the pnpm version pinned in `package.json` and Node 22 or newer.
 
 ```bash tab="Dev servers"
 pnpm install
@@ -157,9 +157,8 @@ cargo test --manifest-path crates/Cargo.toml --all-targets --all-features --lock
 
 ## Next actions
 
-- Backend: wire Convex to the Rust worker for uploaded k6 ingest, then map analysis output into ready
-  reports and findings.
-- Frontend: replace the scaffold with project, upload, overview, report, finding, and assistant
+- Frontend: replace the scaffold with project, upload, overview, report, finding, assistant, and auth
   screens backed by typed Convex APIs.
-- DX: fix or remove the broken web smoke/integration commands before treating root smoke or
-  integration suites as reliable.
+- Backend hardening: review production storage URL lifetime, large artifact limits, and deployment
+  topology for worker-readable uploads.
+- Product integration: connect the web upload/report flow to the validated Convex actions and reads.

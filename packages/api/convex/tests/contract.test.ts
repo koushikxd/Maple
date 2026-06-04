@@ -1,224 +1,57 @@
-import type { ValidatorJSON } from "convex/values";
 import { describe, expect, it } from "vitest";
+import { k6Quickpizza, prometheusQueryRange } from "@/fixtures/ingest.fixture";
 import { latencyRegressionReport } from "@/fixtures/report.fixture";
 import { type IngestOutput, persist } from "@/ingest";
 import { assertIngestOutput } from "@/report/ingest.report";
 import { complete } from "@/reports";
-import { readFixture } from "../../tests/support/fixture";
+import { readFixture } from "./support/fixture";
+import { assertMatches, getFunctionArgs } from "./validator";
 
-type Field = {
-  fieldType: ValidatorJSON;
-  optional: boolean;
-};
-
-type Fields = Record<string, Field>;
-
-type ExportableFunction = {
-  exportArgs: () => string;
-};
-
-type WorkerSuccess = {
+type WorkerSuccess<T> = {
   ok: true;
-  data: unknown;
+  data: T;
 };
-
-const getFunctionArgs = (fn: ExportableFunction): Fields => {
-  const validator = JSON.parse(fn.exportArgs()) as ValidatorJSON;
-
-  if (validator.type !== "object") {
-    throw new Error("function args validator must be an object");
-  }
-
-  return validator.value;
-};
-
-const assertMatches = (
-  validator: ValidatorJSON,
-  value: unknown,
-  path = "value"
-) => {
-  if (validator.type === "any") {
-    return;
-  }
-
-  if (validator.type === "null") {
-    if (value !== null) {
-      throw new Error(`${path} must be null`);
-    }
-
-    return;
-  }
-
-  if (validator.type === "number") {
-    if (typeof value !== "number" || !Number.isFinite(value)) {
-      throw new Error(`${path} must be a finite number`);
-    }
-
-    return;
-  }
-
-  if (validator.type === "bigint") {
-    if (typeof value !== "bigint") {
-      throw new Error(`${path} must be a bigint`);
-    }
-
-    return;
-  }
-
-  if (validator.type === "boolean") {
-    if (typeof value !== "boolean") {
-      throw new Error(`${path} must be a boolean`);
-    }
-
-    return;
-  }
-
-  if (validator.type === "string" || validator.type === "id") {
-    if (typeof value !== "string") {
-      throw new Error(`${path} must be a string`);
-    }
-
-    return;
-  }
-
-  if (validator.type === "bytes") {
-    if (!(value instanceof ArrayBuffer)) {
-      throw new Error(`${path} must be bytes`);
-    }
-
-    return;
-  }
-
-  if (validator.type === "literal") {
-    if (value !== validator.value) {
-      throw new Error(
-        `${path} must equal ${String(validator.value)}; received ${String(value)}`
-      );
-    }
-
-    return;
-  }
-
-  if (validator.type === "array") {
-    if (!Array.isArray(value)) {
-      throw new Error(`${path} must be an array`);
-    }
-
-    value.forEach((item, index) => {
-      assertMatches(validator.value, item, `${path}[${index}]`);
-    });
-
-    return;
-  }
-
-  if (validator.type === "record") {
-    if (!isRecord(value)) {
-      throw new Error(`${path} must be a record`);
-    }
-
-    for (const [key, item] of Object.entries(value)) {
-      assertRecordKey(validator.keys, key, `${path}.${key}`);
-      assertMatches(validator.values.fieldType, item, `${path}.${key}`);
-    }
-
-    return;
-  }
-
-  if (validator.type === "object") {
-    assertObject(validator.value, value, path);
-
-    return;
-  }
-
-  const errors: string[] = [];
-
-  for (const member of validator.value) {
-    try {
-      assertMatches(member, value, path);
-
-      return;
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  throw new Error(`${path} did not match union: ${errors.join("; ")}`);
-};
-
-const assertObject = (fields: Fields, value: unknown, path: string) => {
-  if (!isRecord(value)) {
-    throw new Error(`${path} must be an object`);
-  }
-
-  for (const [key, field] of Object.entries(fields)) {
-    const child = value[key];
-
-    if (child === undefined) {
-      if (!field.optional) {
-        throw new Error(`${path}.${key} is required`);
-      }
-
-      continue;
-    }
-
-    assertMatches(field.fieldType, child, `${path}.${key}`);
-  }
-};
-
-const assertRecordKey = (
-  validator: ValidatorJSON,
-  value: string,
-  path: string
-) => {
-  if (validator.type === "string" || validator.type === "id") {
-    return;
-  }
-
-  if (validator.type === "literal") {
-    if (value !== validator.value) {
-      throw new Error(`${path} key must equal ${String(validator.value)}`);
-    }
-
-    return;
-  }
-
-  if (
-    validator.type === "union" &&
-    !validator.value.some((member) => {
-      try {
-        assertRecordKey(member, value, path);
-
-        return true;
-      } catch {
-        return false;
-      }
-    })
-  ) {
-    throw new Error(`${path} key did not match union`);
-  }
-};
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const clone = <T>(value: T): T => structuredClone(value);
+const mutableOutput = (value: unknown): IngestOutput =>
+  structuredClone(value) as IngestOutput;
 
 describe("contract E2E boundary validators", () => {
-  it("accepts Rust ingest worker fixtures through the Convex ingest args validator", () => {
-    const args = getFunctionArgs(persist as unknown as ExportableFunction);
-    const output = readFixture("worker/normalized-run.json");
-    const k6 = readFixture<WorkerSuccess>(
+  it("accepts serialized ingest fixtures at the Convex persistence boundary", () => {
+    const args = getFunctionArgs(persist);
+    const k6 = readFixture<WorkerSuccess<IngestOutput>>(
       "worker/ingest-k6-captured-response.json"
     );
+    const prometheus = readFixture<WorkerSuccess<IngestOutput>>(
+      "worker/ingest-prometheus-captured-response.json"
+    );
+    const normalized = readFixture<IngestOutput>("worker/normalized-run.json");
 
-    assertMatches(args.result.fieldType, {
-      ok: true,
-      output,
-    });
-    assertMatches(args.result.fieldType, {
-      ok: true,
-      output: k6.data,
-    });
+    for (const output of [
+      mutableOutput(k6Quickpizza),
+      mutableOutput(prometheusQueryRange),
+      k6.data,
+      prometheus.data,
+      normalized,
+    ]) {
+      assertMatches(args.result.fieldType, {
+        ok: true,
+        output,
+      });
+      expect(() => assertIngestOutput(output)).not.toThrow();
+    }
+
+    expect(k6.data.run.name).toBe("k6-baseline.jsonl");
+    expect(k6.data.run.summary.requestCount).toBeGreaterThanOrEqual(1000);
+    expect(prometheus.data.run.name).toBe("prometheus-baseline.json");
+    expect(
+      prometheus.data.metrics.some((metric) => metric.unit === "bytes")
+    ).toBe(true);
+  });
+
+  it("accepts worker parse failures at the Convex persistence boundary", () => {
+    const args = getFunctionArgs(persist);
+
     assertMatches(args.result.fieldType, {
       ok: false,
       error: {
@@ -229,10 +62,11 @@ describe("contract E2E boundary validators", () => {
     });
   });
 
-  it("rejects ingest drift at the Convex ingest args validator", () => {
-    const args = getFunctionArgs(persist as unknown as ExportableFunction);
+  it("rejects ingest drift through validators that back runtime behavior", () => {
+    const args = getFunctionArgs(persist);
     const output = readFixture<IngestOutput>("worker/normalized-run.json");
     const wrongMetricKind = clone(output);
+    const unexpectedField = clone(output);
     const unboundedExtract = clone(output);
     const metrics = wrongMetricKind.metrics as unknown as { kind: string }[];
 
@@ -241,6 +75,7 @@ describe("contract E2E boundary validators", () => {
     }
 
     metrics[0].kind = "error_rate";
+    (unexpectedField.run as Record<string, unknown>).extra = true;
     unboundedExtract.extracts.push(
       ...Array.from({ length: 9 }, (_, index) => ({
         kind: "json" as const,
@@ -258,6 +93,12 @@ describe("contract E2E boundary validators", () => {
     expect(() =>
       assertMatches(args.result.fieldType, {
         ok: true,
+        output: unexpectedField,
+      })
+    ).toThrow("extra");
+    expect(() =>
+      assertMatches(args.result.fieldType, {
+        ok: true,
         output: unboundedExtract,
       })
     ).not.toThrow();
@@ -265,13 +106,13 @@ describe("contract E2E boundary validators", () => {
   });
 
   it("accepts report persistence fixtures through the Convex report args validator", () => {
-    const args = getFunctionArgs(complete as unknown as ExportableFunction);
+    const args = getFunctionArgs(complete);
 
     assertMatches(args.result.fieldType, latencyRegressionReport);
   });
 
   it("rejects report drift at the Convex report args validator", () => {
-    const args = getFunctionArgs(complete as unknown as ExportableFunction);
+    const args = getFunctionArgs(complete);
     const unsupportedVerdict = {
       ...latencyRegressionReport,
       verdict: "warning",
@@ -281,7 +122,7 @@ describe("contract E2E boundary validators", () => {
       evidence: [
         {
           kind: "run",
-          id: "runs:candidate",
+          id: "10000runs",
         },
       ],
     };

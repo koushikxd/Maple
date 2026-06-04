@@ -204,6 +204,12 @@ export const highlight = v.union(
 
 export const evidence = v.union(
   v.object({
+    kind: v.literal("connection"),
+    id: v.id("connections"),
+    label: v.string(),
+    highlight: v.optional(highlight),
+  }),
+  v.object({
     kind: v.literal("metric"),
     id: v.id("metrics"),
     label: v.string(),

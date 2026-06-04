@@ -1,6 +1,6 @@
 ---
 title: QA and verification
-description: Current checks, known broken commands, and required gates for Cruize.
+description: Current checks and required gates for Cruize.
 icon: CircleCheckBig
 ---
 
@@ -11,11 +11,11 @@ pnpm typecheck
 pnpm check
 ```
 
-Do not treat the smoke or integration suites as fully reliable until the web test target is fixed.
+Smoke, integration, and custom validation commands are wired at the root.
 
 ## Command status
 
-Verified against package scripts on 2026-05-28.
+Verified against package scripts on 2026-05-29.
 
 | Scope | Command | Status |
 | --- | --- | --- |
@@ -24,11 +24,11 @@ Verified against package scripts on 2026-05-28.
 | API tests | `pnpm --filter @workspace/api test` | Implemented |
 | API smoke | `pnpm --filter @workspace/api test:smoke` | Implemented |
 | API integration | `pnpm --filter @workspace/api test:integration` | Implemented, currently same target as API smoke |
-| Web tests | `pnpm --filter web test` | Not useful until web tests exist |
-| Web smoke | `pnpm --filter web test:smoke` | Broken: targets missing `app/page.test.tsx` |
-| Web integration | `pnpm --filter web test:integration` | Broken: targets missing `app/page.test.tsx` |
-| Root smoke | `pnpm test:smoke` | Broken because it chains web smoke |
-| Root integration | `pnpm test:integration` | Broken because it chains web integration |
+| Web tests | `pnpm --filter web test` | Implemented |
+| Web smoke | `pnpm --filter web test:smoke` | Implemented |
+| Web integration | `pnpm --filter web test:integration` | Implemented |
+| Root smoke | `pnpm test:smoke` | Implemented |
+| Root integration | `pnpm test:integration` | Implemented |
 | API script contract | `pnpm validate:contracts` | Implemented |
 | Web import boundary | `pnpm validate:imports` | Implemented |
 | Fixture corpus budget | `pnpm validate:corpus` | Implemented |
@@ -81,10 +81,28 @@ The worker smoke script exercises the local worker over HTTP:
 tsx scripts/worker-smoke.ts
 ```
 
-## Known DX gap
+The hermetic upload ingest E2E starts the real Rust worker, serves local artifact URLs, and verifies
+ready plus safe failed persistence:
 
-Fix `apps/web/package.json` smoke and integration scripts once the first web test lands. Until then,
-report web smoke/integration failures as pre-existing script drift, not product behavior failures.
+```bash
+pnpm --filter @workspace/api exec tsx ../../scripts/upload-ingest-e2e.ts
+```
+
+The live Convex storage smoke is opt-in. It needs `CONVEX_URL`, `CONVEX_ADMIN_KEY`, and a
+deployment-visible `CRUIZE_WORKER_URL`:
+
+```bash
+pnpm --filter @workspace/api exec tsx ../../scripts/upload-ingest-live.ts
+```
+
+It creates a unique Better Auth user, project, connection, storage upload, artifact, and run, then
+prints created ids for manual cleanup. It is not part of default CI because it depends on a running
+Convex deployment and storage URL topology.
+
+## Current DX note
+
+API smoke and integration currently target the same grid test file, and web smoke and integration
+currently target the same scaffold page test. Broaden these targets as product flows land.
 
 ## Demo path (Slice 1)
 
@@ -96,8 +114,8 @@ Manual smoke pass for the home upload + dashboard:
   - Drop a `.txt` file: red status row, sonner error toast, and `File rejected` message.
   - Drop an oversized `.json` (> 25 MB): same rejection path, message names the cap.
   - Drop a valid `.json` / `.jtl` / `.log`: status progresses to `Uploading`, then settles on
-    `Failed` with the inline `Ingest pipeline lands next.` alert. This is expected until
-    `artifacts.generateUploadUrl` and the public ingest action ship.
+    `Failed` with the inline placeholder alert. This is expected until the UI calls
+    `ingest.generateUploadUrl` and `ingest.upload`.
 - **Dashboard** (`/dashboard`) — `Demo view` banner above three card placeholders that render the
   empty states from `components/empty/*`. Authenticated project data lands with Better Auth screens.
 - **Breadcrumb** reflects the active route. **User menu** offers theme toggle and a disabled

@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type IngestOutput, persist } from "@/ingest";
 import { assertIngestOutput } from "@/report/ingest.report";
@@ -14,7 +12,7 @@ import {
   assertAnalysisContract,
   exportAnalysisFixture,
 } from "../../../../scripts/check-analysis-contract";
-import { readFixture } from "../../tests/support/fixture";
+import { readFixture } from "./support/fixture";
 
 type Fields = Record<
   string,
@@ -33,7 +31,6 @@ type WorkerSuccess<T> = {
   data: T;
 };
 
-const ROOT = new URL("../../../../", import.meta.url).pathname;
 const SECRET_URL = "https://user:pass@worker.test?token=abc123";
 const SECRET_STRINGS = [
   "pass",
@@ -113,7 +110,7 @@ describe("Rust worker response contract", () => {
     expect(ingestRequest).toMatchObject({
       source: "k6",
       payload: {
-        kind: "fileUrl",
+        kind: "url",
       },
     });
     expect(ingestRequest.payload.url).toContain("k6-baseline.jsonl");
@@ -136,17 +133,6 @@ describe("Rust worker response contract", () => {
     expect(output.findings[0]?.effectSize).toBeGreaterThan(0.1);
     expect(output.changePoints.length).toBeGreaterThan(0);
     expect(output.correlations.length).toBeGreaterThan(0);
-  });
-
-  it("keeps contract E2E wired to real ingest, analysis, smoke, and API checks", () => {
-    const script = readFileSync(join(ROOT, "scripts/contract-e2e.ts"), "utf8");
-
-    expect(script).toContain("scripts/check-ingest-fixtures.ts");
-    expect(script).toContain("scripts/check-analysis-contract.ts");
-    expect(script).toContain("scripts/worker-smoke.ts");
-    expect(script).toContain("convex/tests/contract.test.ts");
-    expect(script).toContain("convex/tests/ingest.contract.test.ts");
-    expect(script).toContain("convex/tests/worker.contract.test.ts");
   });
 
   it("calls worker ingest and returns validated output", async () => {

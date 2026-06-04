@@ -23,14 +23,14 @@ This page describes the intended PS-1 Convex design and marks what is live today
 
 ## Status
 
-Verified against code on 2026-05-28.
+Verified against code on 2026-05-29.
 
 | Table | Status | Purpose |
 | --- | --- | --- |
-| `users` | Implemented | Local app user linked to auth identity. |
+| Better Auth `user` | Implemented | Auth component table for users and sessions. |
 | `projects` | Implemented | Project ownership root. |
 | `connections` | Implemented | Upload, Prometheus, and OTLP connection metadata. |
-| `secrets` | Partially implemented | Secret shapes exist. Encryption/decryption and callable reads are not wired. |
+| `secrets` | Implemented | Encrypted callable credential payloads plus fingerprint-only public metadata. |
 | `artifacts` | Implemented | Raw artifact metadata and Convex storage id. |
 | `extracts` | Implemented | Bounded searchable citation fragments. |
 | `runs` | Implemented | Normalized run envelope. |
@@ -85,7 +85,7 @@ navigation.
 
 ```mermaid
 erDiagram
-    users ||--o{ projects : owns
+    auth_user ||--o{ projects : owns
     projects ||--o{ connections : configures
     projects ||--o{ artifacts : stores
     projects ||--o{ extracts : indexes
@@ -114,33 +114,32 @@ chunks    semantic retrieval index derived from extracts
 
 ## Auth and ownership
 
-Planned identity owner: Better Auth.
+Identity owner: Better Auth through the official Convex component.
 
-Current Convex access expects the local user row to already exist:
+Product ownership stores the Better Auth user id directly:
 
 ```text
-auth identity subject -> users.authId -> users._id -> projects.userId
+Better Auth session -> Better Auth user._id -> projects.userId
 ```
 
 Current status:
 
-- `requireUser` reads `ctx.auth.getUserIdentity()`, uses `identity.subject`, and queries
-  `users.by_authId`.
+- `authComponent.registerRoutes(http, createAuth)` exposes the Better Auth HTTP routes.
+- `requireUser` uses `authComponent.safeGetAuthUser(ctx)`.
 - `requireProject` verifies `project.userId === user._id`.
-- No first-sign-in sync/upsert path is implemented yet.
+- There is no hand-rolled `users.sync` or first-sign-in upsert path in product code.
 - Application code must not use email as an ownership key.
 
 ## Live indexes
 
 | Table | Indexes |
 | --- | --- |
-| `users` | `by_authId`, `by_email` |
 | `projects` | `by_userId`, `by_userId_slug` |
 | `connections` | `by_projectId` |
 | `secrets` | `by_connectionId`, `by_projectId` |
 | `artifacts` | `by_projectId`, `by_storageId` |
 | `extracts` | `by_artifactId_index`, `by_projectId`, `search_text` |
-| `runs` | `by_projectId_startedAt` |
+| `runs` | `by_projectId_startedAt`, `by_artifactId` |
 | `metrics` | `by_runId_kind` |
 | `series` | `by_metricId_index`, `by_runId` |
 | `jobs` | `by_projectId` |
@@ -161,13 +160,13 @@ Internal functions handle server-only work:
 | `connections.ts` | Implemented | list, create, update status, redacted connection views |
 | `artifacts.ts` | Implemented | list and get artifact metadata plus storage URL |
 | `runs.ts` | Implemented | recent runs, run detail, bounded series reads |
-| `reports.ts` | Partially implemented | start/generate/status/get plus internal complete/fail |
+| `reports.ts` | Implemented for PS-1 | start/generate/status/get plus internal load/complete/fail |
 | `findings.ts` | Implemented | list and status update |
 | `jobs.ts` | Implemented | bounded trace reads and internal step append |
-| `search.ts` | Partially implemented | stored-evidence search; live Prometheus returns unsupported |
-| `assistant.ts` | Partially implemented | deterministic stateless stored-evidence answer |
-| `ingest.ts` | Partially implemented | internal persistence only; no public upload action |
-| `secrets.ts` | Planned | placeholder internal read returns `null` |
+| `search.ts` | Implemented for PS-1 | stored-evidence search plus guarded live Prometheus query action |
+| `assistant.ts` | Implemented for PS-1 | deterministic stateless stored-evidence answer |
+| `ingest.ts` | Implemented for PS-1 | public upload URL mutation and upload action call worker `/ingest`; production hardening remains |
+| `secrets.ts` | Implemented | public fingerprint read, Node-action encryption write, internal encrypted read |
 
 Root function modules stay shallow. Implementation lives under `access/`, `model/`, `report/`, and
 `tables/`. Do not add barrel files.
@@ -218,6 +217,7 @@ cheap.
 | Overview reports | Project -> reports | `reports.by_projectId` |
 | Overview findings | Project -> open findings | `findings.by_projectId_status_updatedAt` |
 | Connections | Project -> connections | `connections.by_projectId` |
+| Upload idempotency | Artifact -> run | `runs.by_artifactId` |
 | Run detail | Run -> metrics | `metrics.by_runId_kind` |
 | Series window | Metric -> series | `series.by_metricId_index` |
 | Report detail | Report -> findings | `findings.by_reportId` |
@@ -242,7 +242,8 @@ upload artifact
 -> mark artifact and run ready or failed
 ```
 
-Current status: only internal persistence exists. No public upload action calls the worker.
+Current status: a demo-suitable upload path can send a Convex storage URL to the worker. Production
+hardening for large files and URL lifetime remains deferred.
 
 ### Report generation
 
@@ -258,8 +259,25 @@ generate report
 -> mark report ready and job done
 ```
 
-Current status: report start and internal complete/fail helpers exist. Worker analysis mapping is not
-wired.
+Current status: report generation calls worker `/analyze`, maps output, and persists ready or failed
+state. Production hardening remains.
+
+### Live Prometheus query
+
+Current:
+
+```text
+query Prometheus
+-> authorize project and active Prometheus connection
+-> load encrypted stored secret
+-> decrypt inside a Node action
+-> require exact hostname match in CRUIZE_PROMETHEUS_ALLOWED_HOSTS
+-> fetch bounded query_range window
+-> return connection evidence or safe failure
+```
+
+`secrets.get` never returns credential fields. Secret rotation replaces the stored document so bearer,
+basic, and header method changes do not leave stale union fields behind.
 
 ## Deferred tables
 
