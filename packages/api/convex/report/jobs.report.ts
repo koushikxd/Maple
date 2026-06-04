@@ -300,7 +300,7 @@ const getGeneratingReport = async (
     return null;
   }
 
-  return { jobId: job._id, reportId: report._id };
+  return { jobId: job._id, reportId: report._id, reused: true };
 };
 
 const appendStep = async (
@@ -421,7 +421,7 @@ export const startReportJob = async (
     ],
   });
 
-  return { jobId, reportId };
+  return { jobId, reportId, reused: false };
 };
 
 export const completeReportJob = async (

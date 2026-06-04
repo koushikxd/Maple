@@ -2,11 +2,11 @@ import { type Infer, v } from "convex/values";
 import { err, fromPromise, fromThrowable, ok, type Result } from "neverthrow";
 import type { Id } from "@/_generated/dataModel";
 import type { QueryCtx } from "@/_generated/server";
-import {
-  getStoredSecret,
-  type SecretCredential,
-  type StoredSecret,
-} from "@/model/secrets.model";
+import { getStoredSecret } from "@/model/secrets.model";
+import type {
+  SecretCredential,
+  StoredSecret,
+} from "@/secret/validators.secret";
 import { evidence } from "@/tables/validators.table";
 
 const MAX_PROMETHEUS_RANGE_MS = 60 * 60 * 1000;
@@ -15,7 +15,8 @@ const PROMETHEUS_STEP_SECONDS = 15;
 const PROMETHEUS_TIMEOUT_MS = 5000;
 const MAX_PROMETHEUS_BYTES = 256 * 1024;
 const MAX_PROMETHEUS_SERIES = 10;
-const MAX_PROMETHEUS_POINTS = 120;
+const MAX_PROMETHEUS_POINTS =
+  MAX_PROMETHEUS_RANGE_MS / (PROMETHEUS_STEP_SECONDS * 1000) + 1;
 const PROMETHEUS_ALLOWED_HOSTS_ENV = "CRUIZE_PROMETHEUS_ALLOWED_HOSTS";
 const TRAILING_SLASH = /\/$/;
 
@@ -121,6 +122,7 @@ export const queryPrometheus = async (
   const timeout = setTimeout(() => controller.abort(), PROMETHEUS_TIMEOUT_MS);
   const request = startPrometheusFetch(url.value, {
     headers: getPrometheusHeaders(credential),
+    redirect: "manual",
     signal: controller.signal,
   });
 

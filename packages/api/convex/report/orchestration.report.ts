@@ -241,16 +241,21 @@ const getChallenge = (data: AgentData) =>
     title: "Reviewed report agent output",
   };
 
+const isWriteStep = (step: Step | undefined): step is Step =>
+  step !== undefined &&
+  step.agent === "lead" &&
+  step.kind === "stage" &&
+  step.status === "succeeded" &&
+  step.evidence.some((item) => item.kind === "report");
+
 const insertChallengeStep = (
   result: AnalysisResult,
   challenge: NonNullable<AgentData["challenge"]>
 ) => {
   const write = result.steps.at(-1);
-  const head =
-    write?.title === "Wrote ready report"
-      ? result.steps.slice(0, -1)
-      : result.steps;
-  const tail = write?.title === "Wrote ready report" ? [write] : [];
+  const hasWrite = isWriteStep(write);
+  const head = hasWrite ? result.steps.slice(0, -1) : result.steps;
+  const tail = hasWrite ? [write] : [];
   const evidence = result.evidence.slice(0, MAX_CONTEXT_EVIDENCE);
   const step: Step = {
     agent: "skeptic",

@@ -17,6 +17,7 @@ import {
 } from "./harness";
 
 const k6 = structuredClone(k6Quickpizza) as unknown as IngestOutput;
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 const getArtifact = (
   storageId: Id<"_storage">,
@@ -334,13 +335,21 @@ describe("ingest behavior", () => {
           new Blob(["quickpizza"], { type: "application/jsonl" })
         )
     );
-    const fetchWorker = vi.fn(
-      async () =>
-        new Response(JSON.stringify({ ok: true, data: k6 }), {
-          headers: { "content-type": "application/json" },
-          status: 200,
-        })
-    );
+    const fetchWorker = vi.fn((_url: string, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        name: "quickpizza.jsonl",
+        payload: {
+          content: "quickpizza",
+          kind: "inline",
+        },
+        source: "k6",
+      });
+
+      return new Response(JSON.stringify({ ok: true, data: k6 }), {
+        headers: { "content-type": "application/json" },
+        status: 200,
+      });
+    });
     vi.stubGlobal("fetch", fetchWorker);
 
     const result = await client.action(api.ingest.upload, {
@@ -365,6 +374,30 @@ describe("ingest behavior", () => {
       storageId,
       status: "ready",
     });
+  });
+
+  it("rejects oversized uploads before reading storage or calling the worker", async () => {
+    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+
+    const t = createTest();
+    const { client, user } = await seedUser(t);
+    const projectId = await seedProject(client, user._id);
+    const storageId = await client.run(
+      async (ctx) =>
+        await ctx.storage.store(new Blob(["x".repeat(MAX_UPLOAD_BYTES + 1)]))
+    );
+    const fetchWorker = vi.fn();
+    vi.stubGlobal("fetch", fetchWorker);
+
+    await expect(
+      client.action(api.ingest.upload, {
+        projectId,
+        storageId,
+        name: "oversized.jsonl",
+      })
+    ).rejects.toThrow("Upload exceeds maximum allowed size");
+    expect(fetchWorker).not.toHaveBeenCalled();
+    await expect(getRows(t, "artifacts")).resolves.toHaveLength(0);
   });
 
   it("rejects upload before worker call when the connection belongs to another project", async () => {

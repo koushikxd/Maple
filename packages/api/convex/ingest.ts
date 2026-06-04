@@ -30,6 +30,7 @@ import {
 } from "@/worker/client.worker";
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const WORKER_URL_ENV = "CRUIZE_WORKER_URL";
 
 const runInput = v.object({
@@ -185,6 +186,18 @@ const getWorkerConfig = (): WorkerConfig => ({
   url: process.env[WORKER_URL_ENV],
 });
 
+const getBlobText = async (blob: Blob | null) => {
+  if (!blob) {
+    throw new Error("Storage file not found");
+  }
+
+  if (blob.size > MAX_UPLOAD_BYTES) {
+    throw new Error("Upload exceeds maximum allowed size");
+  }
+
+  return await blob.text();
+};
+
 const getStorageMetadata = async (
   ctx: StorageMetadataCtx,
   storageId: Id<"_storage">
@@ -196,6 +209,12 @@ const getStorageMetadata = async (
   }
 
   return metadata;
+};
+
+const validateUploadSize = (size: number) => {
+  if (size > MAX_UPLOAD_BYTES) {
+    throw new Error("Upload exceeds maximum allowed size");
+  }
 };
 
 const getContentType = (metadata: StorageMetadata) =>
@@ -265,6 +284,8 @@ export const prepareUpload = internalQuery({
 
     const metadata = await getStorageMetadata(ctx, args.storageId);
 
+    validateUploadSize(metadata.size);
+
     return {
       authId,
       metadata: {
@@ -315,18 +336,14 @@ export const upload = action({
         : { connectionId: args.connectionId }),
       storageId: args.storageId,
     });
-    const url = await ctx.storage.getUrl(args.storageId);
-
-    if (url === null) {
-      throw new Error("Storage file URL not found");
-    }
+    const content = await getBlobText(await ctx.storage.get(args.storageId));
 
     const result = await ingestWorker(getWorkerConfig(), {
       source: "k6",
       name: args.name,
       payload: {
-        kind: "url",
-        url,
+        content,
+        kind: "inline",
       },
     });
     return await ctx.runMutation(persistMutation, {

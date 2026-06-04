@@ -1,37 +1,9 @@
 import type { Doc, Id } from "@/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/_generated/server";
-
-export type SecretCredential =
-  | {
-      method: "bearer";
-      token: string;
-    }
-  | {
-      method: "basic";
-      username: string;
-      password: string;
-    }
-  | {
-      method: "header";
-      headerName: string;
-      headerValue: string;
-    };
-
-export type StoredSecret =
-  | {
-      method: "bearer";
-      token: string;
-    }
-  | {
-      method: "basic";
-      username: string;
-      password: string;
-    }
-  | {
-      method: "header";
-      headerName: string;
-      headerValue: string;
-    };
+import type {
+  SecretCredential,
+  StoredSecret,
+} from "@/secret/validators.secret";
 
 export type SecretView = {
   _id: Id<"secrets">;

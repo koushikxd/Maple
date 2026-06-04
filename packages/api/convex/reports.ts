@@ -54,6 +54,7 @@ const reportStartArgs = v.object({
 const reportStartResult = v.object({
   jobId: v.id("jobs"),
   reportId: v.id("reports"),
+  reused: v.boolean(),
 });
 
 const analysisStep = v.object({
@@ -195,6 +196,11 @@ const toReportError = (workerError: WorkerError): Infer<typeof error> => ({
   message: workerError.message,
 });
 
+const toReportIds = (started: ReportStartResult) => ({
+  jobId: started.jobId,
+  reportId: started.reportId,
+});
+
 export const list = query({
   args: {
     projectId: v.id("projects"),
@@ -225,6 +231,10 @@ export const generate = action({
 
     const started = await ctx.runMutation(startReportMutation, args);
 
+    if (started.reused) {
+      return started;
+    }
+
     try {
       const loaded = await ctx.runQuery(loadAnalysisQuery, {
         ...args,
@@ -234,7 +244,7 @@ export const generate = action({
 
       if (analyzed.isErr()) {
         await ctx.runMutation(failReportMutation, {
-          ...started,
+          ...toReportIds(started),
           error: toReportError(analyzed.error),
         });
 
@@ -246,14 +256,14 @@ export const generate = action({
       );
 
       await ctx.runMutation(completeReportMutation, {
-        ...started,
+        ...toReportIds(started),
         result,
       });
 
       return started;
     } catch (cause) {
       await ctx.runMutation(failReportMutation, {
-        ...started,
+        ...toReportIds(started),
         error: {
           code: "report_generation_failed",
           message:

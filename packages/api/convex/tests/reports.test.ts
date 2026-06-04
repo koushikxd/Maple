@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "@/_generated/api";
 import type { DataModel, Doc, Id } from "@/_generated/dataModel";
+import { mapAnalysisOutput } from "@/report/analysis.report";
+import { orchestrateReport } from "@/report/orchestration.report";
 import type { AnalysisResult } from "@/reports";
 import type { WorkerAnalysisRequest } from "@/worker/client.worker";
 import {
@@ -324,6 +326,34 @@ const completeReport = async (
 const getWorkerResponse = () =>
   readFixture<{ ok: true; data: unknown }>("worker/analyze-response.json");
 
+const getAnalysisRefs = (
+  seed: ReportSeed,
+  reportId: Id<"reports">
+): Parameters<typeof mapAnalysisOutput>[1] => ({
+  baselineIds: [seed.baselineId],
+  candidateId: seed.candidateId,
+  metrics: [
+    {
+      id: seed.latencyId,
+      kind: "latency",
+      labels: {
+        endpoint: "/owners",
+        method: "GET",
+      },
+      name: "http_req_duration",
+    },
+    {
+      id: seed.cpuId,
+      kind: "infra",
+      labels: {
+        service: "petclinic",
+      },
+      name: "process_cpu_seconds_total",
+    },
+  ],
+  reportId,
+});
+
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -338,7 +368,8 @@ describe("report lifecycle", () => {
     const reports = await listRows(seed.owner.client, "reports");
     const jobs = await listRows(seed.owner.client, "jobs");
 
-    expect(second).toEqual(first);
+    expect(first).toMatchObject({ reused: false });
+    expect(second).toEqual({ ...first, reused: true });
     expect(reports).toHaveLength(1);
     expect(jobs).toHaveLength(1);
     expect(reports[0]).toMatchObject({
@@ -353,6 +384,33 @@ describe("report lifecycle", () => {
         runEvidence(seed.baselineId, "Baseline run"),
       ],
     });
+  });
+
+  it("does not rerun worker analysis when report generation reuses an in-flight report", async () => {
+    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+    const seed = await seedReportData();
+    const fetchWorker = vi.fn(
+      async () =>
+        new Response(JSON.stringify(getWorkerResponse()), {
+          headers: { "content-type": "application/json" },
+          status: 200,
+        })
+    );
+    vi.stubGlobal("fetch", fetchWorker);
+
+    const first = await startReport(seed);
+    const second = await seed.owner.client.action(api.reports.generate, {
+      projectId: seed.projectId,
+      runId: seed.candidateId,
+      baselineIds: [seed.baselineId],
+    });
+    const reports = await listRows(seed.owner.client, "reports");
+    const jobs = await listRows(seed.owner.client, "jobs");
+
+    expect(second).toEqual({ ...first, reused: true });
+    expect(fetchWorker).not.toHaveBeenCalled();
+    expect(reports).toHaveLength(1);
+    expect(jobs).toHaveLength(1);
   });
 
   it("rejects missing, non-ready, and cross-project runs before worker analysis", async () => {
@@ -560,6 +618,65 @@ describe("report lifecycle", () => {
     expect(agentBodies).toHaveLength(1);
     expect(agentBodies[0]?.context.evidence).toHaveLength(3);
     expect(JSON.stringify(agentBodies)).not.toMatch(AGENT_CONTEXT_LEAK_PATTERN);
+  });
+
+  it("inserts report challenge before the structural write step when write title changes", async () => {
+    vi.stubEnv("CRUIZE_MASTRA_REPORT_URL", "http://agent.test/orchestrate");
+    vi.stubEnv("CRUIZE_MASTRA_REPORT_KEY", "agent-key");
+    const seed = await seedReportData();
+    const started = await startReport(seed);
+    const analysis = mapAnalysisOutput(
+      getWorkerResponse().data as Parameters<typeof mapAnalysisOutput>[0],
+      getAnalysisRefs(seed, started.reportId)
+    );
+    const steps = analysis.steps.map((step) =>
+      step.title === "Wrote ready report"
+        ? { ...step, title: "Persisted report rows" }
+        : step
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Response(
+            JSON.stringify({
+              ok: true,
+              data: {
+                challenge: {
+                  title: "Checked deterministic authority",
+                  summary: "The agent kept the deterministic write step last.",
+                },
+              },
+            }),
+            {
+              headers: { "content-type": "application/json" },
+              status: 200,
+            }
+          )
+      )
+    );
+    const result = await orchestrateReport({
+      ...analysis,
+      steps,
+    });
+
+    await seed.owner.client.mutation(internal.reports.complete, {
+      jobId: started.jobId,
+      reportId: started.reportId,
+      result,
+    });
+    const trace = await seed.owner.client.query(api.jobs.trace, {
+      jobId: started.jobId,
+      limit: 10,
+    });
+
+    expect(trace.steps.map((step) => step.title)).toEqual([
+      "Loaded report evidence",
+      "Analyzed stored runs",
+      "Mapped deterministic output",
+      "Checked deterministic authority",
+      "Persisted report rows",
+    ]);
   });
 
   it("ignores report agent output that attempts to change deterministic fields", async () => {

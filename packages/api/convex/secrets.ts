@@ -12,28 +12,15 @@ import { getConnection } from "@/model/connections.model";
 import {
   getSecretView,
   getStoredSecret,
-  type SecretCredential,
   type SecretView,
-  type StoredSecret,
   setSecret,
 } from "@/model/secrets.model";
-
-const secretCredential = v.union(
-  v.object({
-    method: v.literal("bearer"),
-    token: v.string(),
-  }),
-  v.object({
-    method: v.literal("basic"),
-    username: v.string(),
-    password: v.string(),
-  }),
-  v.object({
-    method: v.literal("header"),
-    headerName: v.string(),
-    headerValue: v.string(),
-  })
-);
+import {
+  type SecretCredential,
+  type StoredSecret,
+  secretCredential,
+  storedSecret,
+} from "@/secret/validators.secret";
 
 const secretView = v.object({
   _id: v.id("secrets"),
@@ -203,7 +190,7 @@ export const getConnectionForSecret = internalQuery({
 export const save = internalMutation({
   args: {
     connectionId: v.id("connections"),
-    stored: secretCredential,
+    stored: storedSecret,
     fingerprint: v.string(),
   },
   returns: secretView,
@@ -229,7 +216,7 @@ export const read = internalQuery({
     projectId: v.id("projects"),
     connectionId: v.id("connections"),
   },
-  returns: v.union(secretCredential, v.null()),
+  returns: v.union(storedSecret, v.null()),
   handler: async (ctx, args) => {
     const connection = await getConnection(ctx, args.connectionId);
 

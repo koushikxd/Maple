@@ -27,12 +27,16 @@ import {
   searchSeriesView,
   searchStepsView,
 } from "@/model/search.model";
-import type { SecretCredential, StoredSecret } from "@/model/secrets.model";
 import {
   preparePrometheus as preparePrometheusResult,
   prometheusResultView,
   queryPrometheus as queryPrometheusResult,
 } from "@/provider/prometheus.provider";
+import {
+  type SecretCredential,
+  type StoredSecret,
+  storedSecret,
+} from "@/secret/validators.secret";
 
 type PrometheusArgs = {
   projectId: Id<"projects">;
@@ -283,23 +287,7 @@ export const preparePrometheus = internalQuery({
       value: v.object({
         connectionId: v.id("connections"),
         endpoint: v.string(),
-        secret: v.union(
-          v.object({
-            method: v.literal("bearer"),
-            token: v.string(),
-          }),
-          v.object({
-            method: v.literal("basic"),
-            username: v.string(),
-            password: v.string(),
-          }),
-          v.object({
-            method: v.literal("header"),
-            headerName: v.string(),
-            headerValue: v.string(),
-          }),
-          v.null()
-        ),
+        secret: v.union(storedSecret, v.null()),
       }),
     }),
     v.object({

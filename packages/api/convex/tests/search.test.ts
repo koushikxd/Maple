@@ -545,6 +545,18 @@ describe("search behavior", () => {
         fetches: 0,
       },
       {
+        name: "redirect response",
+        env: "metrics.example.test",
+        setup: async (seed: SearchSeed) => {
+          await seedPrometheusSecret(seed.owner.client, seed.connectionId);
+          vi.stubGlobal(
+            "fetch",
+            vi.fn(() => Response.redirect("http://169.254.169.254/latest", 302))
+          );
+        },
+        reason: "Prometheus request failed.",
+      },
+      {
         name: "oversized response",
         env: "metrics.example.test",
         setup: async (seed: SearchSeed) => {
@@ -624,6 +636,56 @@ describe("search behavior", () => {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
     }
+  });
+
+  it("accepts a full allowed Prometheus window without tripping the point cap", async () => {
+    const values = Array.from({ length: 241 }, (_, index) => [
+      1_779_876_000 + index * 15,
+      String(index),
+    ]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Response(
+            JSON.stringify({
+              status: "success",
+              data: {
+                resultType: "matrix",
+                result: [
+                  {
+                    metric: {
+                      __name__: "http_requests_total",
+                    },
+                    values,
+                  },
+                ],
+              },
+            }),
+            {
+              headers: { "content-type": "application/json" },
+              status: 200,
+            }
+          )
+      )
+    );
+    vi.stubEnv("CRUIZE_PROMETHEUS_ALLOWED_HOSTS", "metrics.example.test");
+    const seed = await seedSearch();
+    await seedPrometheusSecret(seed.owner.client, seed.connectionId);
+
+    const result = await seed.owner.client.action(api.search.queryPrometheus, {
+      projectId: seed.projectId,
+      connectionId: seed.connectionId,
+      query: "up",
+      start: 1_779_876_000_000,
+      end: 1_779_879_600_000,
+    });
+
+    expect(result).toMatchObject({
+      provider: "prometheus",
+      status: "ready",
+      reason: "Fetched 1 Prometheus series.",
+    });
   });
 
   it("rejects unauthorized search and provider access", async () => {

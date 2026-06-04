@@ -9,44 +9,16 @@ import {
 import { type Infer, v } from "convex/values";
 import { err, fromThrowable, ok, type Result } from "neverthrow";
 import { internalAction } from "@/_generated/server";
+import {
+  type SecretCredential,
+  type StoredSecret,
+  secretCredential,
+  storedSecret,
+} from "@/secret/validators.secret";
 
 const KEY_ENV = "CRUIZE_SECRET_KEY";
 const CIPHER = "aes-256-gcm";
 const VERSION = "v1";
-
-const secretCredential = v.union(
-  v.object({
-    method: v.literal("bearer"),
-    token: v.string(),
-  }),
-  v.object({
-    method: v.literal("basic"),
-    username: v.string(),
-    password: v.string(),
-  }),
-  v.object({
-    method: v.literal("header"),
-    headerName: v.string(),
-    headerValue: v.string(),
-  })
-);
-
-const storedSecret = v.union(
-  v.object({
-    method: v.literal("bearer"),
-    token: v.string(),
-  }),
-  v.object({
-    method: v.literal("basic"),
-    username: v.string(),
-    password: v.string(),
-  }),
-  v.object({
-    method: v.literal("header"),
-    headerName: v.string(),
-    headerValue: v.string(),
-  })
-);
 
 const cryptoError = v.object({
   code: v.string(),
@@ -78,8 +50,6 @@ const secretCredentialResult = v.union(
   })
 );
 
-type SecretCredential = Infer<typeof secretCredential>;
-type StoredSecret = Infer<typeof storedSecret>;
 type CryptoError = Infer<typeof cryptoError>;
 
 const toCryptoError = (code: string): CryptoError => ({
