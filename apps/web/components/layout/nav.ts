@@ -1,16 +1,20 @@
-import {
-  FolderKanbanIcon,
-  HomeIcon,
-  LayoutDashboardIcon,
-  type LucideIcon,
-  MessageSquareIcon,
-  SettingsIcon,
-} from "lucide-react";
+import type { ElementType } from "react";
+
+import { ChartLineIcon } from "@/components/ui/chart-line";
+import { HomeIcon } from "@/components/ui/home";
+import { MessageCircleCheckIcon } from "@/components/ui/message-circle-check";
+import { SettingsIcon } from "@/components/ui/settings";
+
+type NavIcon = ElementType<{
+  "aria-hidden"?: boolean;
+  animate?: boolean;
+  className?: string;
+}>;
 
 export type NavItem = {
   label: string;
   href: string;
-  icon: LucideIcon;
+  icon: NavIcon;
 };
 
 export type NavGroup = {
@@ -18,18 +22,17 @@ export type NavGroup = {
   items: readonly NavItem[];
 };
 
-export const NAV = [
+export const NAV: readonly NavGroup[] = [
   {
     label: "Workspace",
     items: [
       { label: "Home", href: "/", icon: HomeIcon },
-      { label: "Dashboard", href: "/dashboard", icon: LayoutDashboardIcon },
-      { label: "Chat", href: "/chat", icon: MessageSquareIcon },
-      { label: "Projects", href: "/projects", icon: FolderKanbanIcon },
+      { label: "Dashboard", href: "/dashboard", icon: ChartLineIcon },
+      { label: "Chat", href: "/chat", icon: MessageCircleCheckIcon },
       { label: "Settings", href: "/settings", icon: SettingsIcon },
     ],
   },
-] as const satisfies readonly NavGroup[];
+] as const;
 
 export const isActive = (href: string, pathname: string) =>
   href === "/"

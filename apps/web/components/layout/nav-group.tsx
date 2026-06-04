@@ -60,7 +60,7 @@ export const NavGroup = ({ group }: NavGroupProps) => {
                 tooltip={item.label}
               >
                 <Link href={item.href}>
-                  <Icon aria-hidden />
+                  <Icon animate={isHovered} aria-hidden />
                   <span>{item.label}</span>
                 </Link>
               </SidebarMenuButton>
