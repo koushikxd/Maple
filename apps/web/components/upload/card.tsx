@@ -118,7 +118,7 @@ export const UploadCard = () => {
   }, []);
 
   return (
-    <div className="mx-auto w-full max-w-xl rounded-[2.5rem] bg-neutral-800 p-2 text-neutral-50 shadow-xl sm:p-3">
+    <div className="mx-auto w-full max-w-xl rounded-[2rem] bg-neutral-800 px-px pt-2 pb-px text-neutral-50 shadow-xl sm:pt-3">
       <div className="flex flex-col gap-1 px-6 pt-4 pb-6">
         <div className="flex items-center gap-2">
           <FileUpIcon aria-hidden className="size-5" />
