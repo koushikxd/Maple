@@ -4,7 +4,7 @@ import { MotionConfig, motion } from "motion/react";
 import Image from "next/image";
 
 const TAGLINE =
-  "Drop a load test, get answers. Cruize turns raw performance runs into clear, actionable insight.";
+  "Drop a load test, get answers. Maple turns raw performance runs into clear, actionable insight.";
 
 const STATS = [
   { label: "p50", value: "86" },
@@ -210,7 +210,7 @@ export const BrandPanel = () => (
       >
         <div className="relative size-[72px] overflow-hidden rounded-xl ring-1 ring-white/10">
           <Image
-            alt="Cruize"
+            alt="Maple"
             className="object-contain [image-rendering:pixelated]"
             fill
             priority
@@ -231,7 +231,7 @@ export const BrandPanel = () => (
             Performance Intelligence
           </span>
           <h2 className="font-heading font-semibold text-5xl tracking-tight">
-            Cruize
+            Maple
           </h2>
           <p className="max-w-sm text-balance text-neutral-400 text-sm leading-relaxed">
             {TAGLINE}

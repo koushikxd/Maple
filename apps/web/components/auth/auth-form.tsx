@@ -28,7 +28,7 @@ const schemas = {
 const copy = {
   signin: {
     title: "Welcome back",
-    subtitle: "Sign in to your Cruize account.",
+    subtitle: "Sign in to your Maple account.",
     action: "Sign in",
     pending: "Signing in…",
     switchPrompt: "Don't have an account?",

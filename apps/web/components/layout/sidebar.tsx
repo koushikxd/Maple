@@ -63,12 +63,12 @@ export const AppSidebar = () => {
                 }
               }}
               size="lg"
-              tooltip="Cruize"
+              tooltip="Maple"
             >
               <Link className="group/app-icon" href="/">
                 <span className="flex aspect-square size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg">
                   <Image
-                    alt="Cruize Logo"
+                    alt="Maple Logo"
                     className={cn(
                       "size-full rounded-lg object-cover",
                       state === "collapsed" && "group-hover/app-icon:hidden"
@@ -87,7 +87,7 @@ export const AppSidebar = () => {
                 </span>
                 <span className="grid flex-1 text-left leading-tight">
                   <span className="truncate font-heading font-semibold">
-                    Cruize
+                    Maple
                   </span>
                   <span className="truncate text-muted-foreground text-xs">
                     Performance signals
