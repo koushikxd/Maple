@@ -51,3 +51,15 @@ Manual smoke pass for the home upload + dashboard:
   empty states from `components/empty/*`. Authenticated project data lands with Better Auth screens.
 - **Breadcrumb** reflects the active route. **User menu** offers theme toggle and a disabled
   sign-out placeholder until Better Auth screens land.
+
+## Slice 2 — Chat
+
+Manual smoke pass for `/chat`:
+
+- Sidebar shows **Chat** entry with `MessageSquare` icon under Workspace.
+- Greeting renders "How can I help you today?"
+- Empty textarea: send button disabled. Typing enables it. `Enter` submits, `Shift+Enter` newlines.
+- After send: submitted message appears below the input.
+- `+` button opens file picker. Selected images render previews, other files render file cards. No network
+  upload happens until the chat backend lands.
+- Theme toggle (`d`) flips bubbles + container via shadcn tokens. 375 px width fits cleanly.

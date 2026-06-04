@@ -3,6 +3,7 @@ import {
   HomeIcon,
   LayoutDashboardIcon,
   type LucideIcon,
+  MessageSquareIcon,
   SettingsIcon,
 } from "lucide-react";
 
@@ -23,6 +24,7 @@ export const NAV = [
     items: [
       { label: "Home", href: "/", icon: HomeIcon },
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboardIcon },
+      { label: "Chat", href: "/chat", icon: MessageSquareIcon },
       { label: "Projects", href: "/projects", icon: FolderKanbanIcon },
       { label: "Settings", href: "/settings", icon: SettingsIcon },
     ],
