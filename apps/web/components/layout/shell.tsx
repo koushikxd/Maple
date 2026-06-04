@@ -24,7 +24,7 @@ export const Shell = ({ children }: ShellProps) => {
         defaultOpen={defaultOpen}
       >
         <AppSidebar />
-        <SidebarInset className="min-h-0 overflow-hidden">
+        <SidebarInset className="min-h-0 overflow-hidden transition-[margin,width] duration-500 ease-in-out">
           <AppHeader />
           <div className="no-scrollbar flex flex-1 flex-col gap-4 overflow-auto p-4 md:p-6">
             {children}
