@@ -29,7 +29,7 @@ export const RootLayout = ({ children }: Readonly<React.PropsWithChildren>) => (
     lang="en"
     suppressHydrationWarning
   >
-    <body>
+    <body suppressHydrationWarning>
       <ConvexClientProvider>
         <ThemeProvider>{children}</ThemeProvider>
       </ConvexClientProvider>
