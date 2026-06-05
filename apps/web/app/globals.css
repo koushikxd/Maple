@@ -141,3 +141,12 @@
     scrollbar-width: none;
   }
 }
+
+@keyframes upload-scan {
+  0% {
+    transform: translateX(-250%);
+  }
+  100% {
+    transform: translateX(450%);
+  }
+}
