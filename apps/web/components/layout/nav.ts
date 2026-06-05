@@ -1,5 +1,6 @@
 "use client";
 
+import { ActivityIcon, FileTextIcon, InboxIcon } from "lucide-react";
 import type { ElementType } from "react";
 
 import { ChartLineIcon } from "@/components/ui/chart-line";
@@ -33,6 +34,9 @@ const NAV: readonly NavGroup[] = [
     label: "Workspace",
     items: [
       { label: "Dashboard", href: "/", icon: ChartLineIcon },
+      { label: "Runs", href: "/runs", icon: ActivityIcon },
+      { label: "Reports", href: "/reports", icon: FileTextIcon },
+      { label: "Findings", href: "/findings", icon: InboxIcon },
       { label: "Chat", href: "/chat", icon: MessageCircleCheckIcon },
       { label: "Settings", href: "/settings", icon: SettingsIcon },
     ],

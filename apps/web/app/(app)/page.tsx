@@ -1,4 +1,9 @@
+"use client";
+
+import { Overview } from "@/components/dashboard/overview";
+import { Skeleton } from "@/components/ui/skeleton";
 import { UploadCard } from "@/components/upload/card";
+import { useActiveProjectId, useProjectOverview } from "@/lib/api";
 
 const steps = [
   {
@@ -18,7 +23,7 @@ const steps = [
   },
 ];
 
-const Page = () => (
+const FirstRun = () => (
   <section className="flex min-h-full w-full items-center justify-center">
     <div className="flex w-full max-w-4xl items-center gap-20 py-12">
       <div className="flex min-w-0 flex-1 flex-col gap-10">
@@ -65,5 +70,36 @@ const Page = () => (
     </div>
   </section>
 );
+
+const DashboardSkeleton = () => (
+  <div className="mx-auto w-full max-w-6xl space-y-6">
+    <Skeleton className="h-10 w-48" />
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {Array.from({ length: 4 }, (_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: static placeholder
+        <Skeleton className="h-24 rounded-xl" key={i} />
+      ))}
+    </div>
+    <div className="grid gap-4 lg:grid-cols-5">
+      <Skeleton className="h-72 rounded-xl lg:col-span-3" />
+      <Skeleton className="h-72 rounded-xl lg:col-span-2" />
+    </div>
+  </div>
+);
+
+const Page = () => {
+  const projectId = useActiveProjectId();
+  const overview = useProjectOverview(projectId);
+
+  if (overview === undefined) {
+    return <DashboardSkeleton />;
+  }
+
+  if (overview.runs.length === 0) {
+    return <FirstRun />;
+  }
+
+  return <Overview overview={overview} />;
+};
 
 export default Page;

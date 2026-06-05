@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const MAX_BYTES = 250 * 1024 * 1024;
 
-export const ACCEPTED_EXTENSIONS = [".json", ".jtl", ".log"] as const;
+export const ACCEPTED_EXTENSIONS = [".json", ".jsonl", ".jtl", ".log"] as const;
 
 export const ACCEPT_ATTR = ACCEPTED_EXTENSIONS.join(",");
 
