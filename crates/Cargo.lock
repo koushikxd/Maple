@@ -181,42 +181,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
 
 [[package]]
-name = "cruize-analysis"
-version = "0.0.0"
-dependencies = [
- "cruize-ingest",
- "ndarray",
- "ndarray-stats",
- "serde",
- "serde_json",
- "statrs",
- "thiserror",
-]
-
-[[package]]
-name = "cruize-ingest"
-version = "0.0.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "cruize-worker"
-version = "0.0.0"
-dependencies = [
- "axum",
- "cruize-analysis",
- "cruize-ingest",
- "reqwest",
- "serde",
- "serde_json",
- "tokio",
- "tower",
-]
-
-[[package]]
 name = "displaydoc"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -664,6 +628,42 @@ name = "lru-slab"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "112b39cec0b298b6c1999fee3e31427f74f676e4cb9879ed1a121b43661a4154"
+
+[[package]]
+name = "maple-analysis"
+version = "0.0.0"
+dependencies = [
+ "maple-ingest",
+ "ndarray",
+ "ndarray-stats",
+ "serde",
+ "serde_json",
+ "statrs",
+ "thiserror",
+]
+
+[[package]]
+name = "maple-ingest"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "maple-worker"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "maple-analysis",
+ "maple-ingest",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tower",
+]
 
 [[package]]
 name = "matchit"
