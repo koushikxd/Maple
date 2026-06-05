@@ -61,17 +61,20 @@ export const GenerateReportButton = ({
   );
   const [pending, setPending] = useState(false);
   const seenRef = useRef<Set<string>>(new Set());
+  const navigatedRef = useRef(false);
 
   // Navigate as soon as the freshly-created generating report shows up in the
-  // reactive query (the action resolves only at pipeline end).
+  // reactive query (the action resolves only at pipeline end). The ref guards
+  // against a second push once either path has navigated.
   useEffect(() => {
-    if (!(pending && reports)) {
+    if (!(pending && reports) || navigatedRef.current) {
       return;
     }
     const fresh = reports.find(
       (report) => report.runId === run._id && !seenRef.current.has(report._id)
     );
     if (fresh) {
+      navigatedRef.current = true;
       setPending(false);
       router.push(`/reports/${fresh._id}`);
     }
@@ -95,7 +98,10 @@ export const GenerateReportButton = ({
     generate({ projectId, runId: run._id, baselineIds: [effectiveBaseline] })
       .then((started) => {
         toast.success("Report ready", { id: "generate-report" });
-        router.push(`/reports/${started.reportId}`);
+        if (!navigatedRef.current) {
+          navigatedRef.current = true;
+          router.push(`/reports/${started.reportId}`);
+        }
       })
       .catch((cause) => {
         setPending(false);
