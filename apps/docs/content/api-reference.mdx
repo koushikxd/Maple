@@ -1,0 +1,428 @@
+---
+title: API Reference
+description: Every Convex query, mutation, and action exposed to the web client — args, return shapes, auth.
+icon: Plug
+---
+
+This page documents every public Convex function the web client may call, plus the client-side hook wrapper for each. Internal functions are listed at the end so consumers know they exist and why they are off-limits.
+
+<Callout title="All functions are auth-gated" type="info">
+  Every public function runs `requireUser` and (where a `projectId` or owned id is
+  passed) `requireProject`, so an unauthenticated or non-owning caller throws. Import
+  the generated reference with `import { api } from "@workspace/api/api";` and reach
+  each function through a domain hook under `apps/web/lib/api/`. The `internal*`
+  functions at the bottom are **not callable from the client**.
+</Callout>
+
+## Function kinds
+
+| Kind | Meaning |
+| --- | --- |
+| `query` | Reactive read. Subscribes via `useQuery`; re-runs live when underlying data changes. |
+| `mutation` | Transactional write. One-shot via `useMutation`. |
+| `action` | Side-effects: crypto, external HTTP, or the Rust worker. One-shot via `useAction`. |
+
+Verified against code on 2026-05-29. Inventory: **22 queries, 8 mutations, 5 actions**.
+
+## projects
+
+| Path | Kind | Auth | Wrapper |
+| --- | --- | --- | --- |
+| `api.projects.list` | query | user | `useProjects()` |
+| `api.projects.get` | query | project | `useProject(pid)` |
+| `api.projects.overview` | query | project | `useProjectOverview(pid)` |
+| `api.projects.create` | mutation | user | `useCreateProject()` |
+| `api.projects.archive` | mutation | project | `useArchiveProject()` |
+
+**`api.projects.list`** — no args. Returns `projectView[]`.
+
+**`api.projects.get`** — `{ projectId }`. Returns `projectView`.
+
+**`api.projects.create`** — `{ name: string, slug: string }`. Returns `Id<"projects">`.
+
+**`api.projects.archive`** — `{ projectId }`. Returns `null`.
+
+**`api.projects.overview`** — `{ projectId }`. Returns the dashboard rollup:
+
+```json
+{
+  "project": { "_id": "...", "name": "Checkout API", "slug": "checkout-api", "updatedAt": 0 },
+  "runs": [ /* runView[] */ ],
+  "reports": [ /* reportView[] */ ],
+  "findings": [ /* findingView[] */ ],
+  "connections": [ /* connectionView[] */ ]
+}
+```
+
+`projectView`:
+
+```json
+{ "_id": "...", "_creationTime": 0, "name": "Checkout API", "slug": "checkout-api", "archivedAt": null, "updatedAt": 0 }
+```
+
+## connections
+
+| Path | Kind | Auth | Wrapper |
+| --- | --- | --- | --- |
+| `api.connections.list` | query | project | `useConnections(pid)` |
+| `api.connections.get` | query | project | `useConnection(id)` |
+| `api.connections.create` | mutation | project | `useCreateConnection()` |
+| `api.connections.update` | mutation | project | `useUpdateConnection()` |
+| `api.connections.disable` | mutation | project | `useDisableConnection()` |
+
+**`api.connections.list`** — `{ projectId }`. Returns `connectionView[]`.
+
+**`api.connections.get`** — `{ connectionId }`. Returns `connectionView`.
+
+**`api.connections.create`** — `{ projectId, kind, name, config }`. Returns `Id<"connections">`.
+
+**`api.connections.update`** — `{ connectionId, kind, name, config }`. Returns `null`.
+
+**`api.connections.disable`** — `{ connectionId }`. Returns `null`.
+
+`kind ∈ { upload, prometheus, otlp }`. `config` is a discriminated union keyed by `kind`:
+
+```json
+{ "kind": "upload" }
+{ "kind": "prometheus", "endpoint": "https://prom.example.com" }
+{ "kind": "otlp", "endpoint": "https://otlp.example.com" }
+```
+
+`connectionView`:
+
+```json
+{
+  "_id": "...", "_creationTime": 0, "projectId": "...",
+  "kind": "prometheus", "name": "Prod Prometheus", "status": "ready",
+  "config": { "kind": "prometheus", "endpoint": "https://prom.example.com" },
+  "checkedAt": 0, "error": null, "updatedAt": 0
+}
+```
+
+## secrets
+
+| Path | Kind | Auth | Wrapper |
+| --- | --- | --- | --- |
+| `api.secrets.get` | query | project | `useSecret(connectionId)` |
+| `api.secrets.set` | action | project | `useSetSecret()` |
+
+**`api.secrets.get`** — `{ connectionId }`. Returns `secretView | null` (fingerprint only — never the raw secret).
+
+**`api.secrets.set`** — `{ connectionId, credential }`. Returns `secretView`. An **action** because it encrypts the credential server-side before storing.
+
+`credential` is a discriminated union keyed by `method`:
+
+```json
+{ "method": "bearer", "token": "..." }
+{ "method": "basic", "username": "...", "password": "..." }
+{ "method": "header", "headerName": "X-Api-Key", "headerValue": "..." }
+```
+
+`secretView` (no raw secret is ever returned):
+
+```json
+{ "_id": "...", "_creationTime": 0, "projectId": "...", "connectionId": "...", "kind": "prometheus", "method": "bearer", "fingerprint": "sha256:...", "updatedAt": 0 }
+```
+
+## artifacts
+
+| Path | Kind | Auth | Wrapper |
+| --- | --- | --- | --- |
+| `api.artifacts.list` | query | project | `useArtifacts(pid)` |
+| `api.artifacts.get` | query | project | `useArtifact(id)` |
+
+**`api.artifacts.list`** — `{ projectId }`. Returns `artifactView[]`.
+
+**`api.artifacts.get`** — `{ artifactId }`. Returns `{ artifact: artifactView, url: string | null }` (signed download URL, `null` if storage object is gone).
+
+`artifactView`:
+
+```json
+{
+  "_id": "...", "_creationTime": 0, "projectId": "...", "connectionId": null,
+  "storageId": "...", "source": "k6", "kind": "result", "name": "load-test.json",
+  "contentType": "application/json", "checksum": "sha256:...", "size": 10485,
+  "status": "ready", "error": null, "deletedAt": null
+}
+```
+
+See [Upload flow](#upload-flow) for how artifacts are created.
+
+## runs
+
+| Path | Kind | Auth | Wrapper |
+| --- | --- | --- | --- |
+| `api.runs.listRecent` | query | project | `useRecentRuns(pid)` |
+| `api.runs.get` | query | project | `useRun(runId)` |
+| `api.runs.listSeries` | query | project | `useRunSeries(metricId, kind)` |
+
+**`api.runs.listRecent`** — `{ projectId }`. Returns `runView[]`.
+
+**`api.runs.get`** — `{ runId }`. Returns `{ run: runView, metrics: metricView[] }`.
+
+**`api.runs.listSeries`** — `{ metricId, kind, startIndex?, limit? }`. Returns `seriesView[]` (bounded point windows).
+
+`runView`:
+
+```json
+{
+  "_id": "...", "_creationTime": 0, "projectId": "...", "connectionId": null, "artifactId": "...",
+  "source": "k6", "name": "load-test.json", "status": "ready",
+  "startedAt": 0, "endedAt": 0,
+  "summary": { "durationMs": 60000, "requestCount": 120000, "errorRate": 0.002, "p95": 412 },
+  "error": null, "updatedAt": 0
+}
+```
+
+`metricView` is a union keyed by `kind`:
+
+```json
+{ "kind": "latency", "unit": "ms", "name": "http_req_duration", "labels": { "endpoint": "/checkout", "method": "POST" }, "stats": { "count": 120000, "p50": 180, "p95": 412, "p99": 905, "mean": 210 } }
+{ "kind": "throughput", "unit": "req/s", "stats": { "count": 120000, "rate": 2000 } }
+{ "kind": "errorRate", "unit": "ratio", "stats": { "count": 120000, "rate": 0.002 } }
+{ "kind": "infra", "unit": "percent", "stats": { "count": 600, "mean": 47.2, "max": 88.1 } }
+```
+
+`labels`: `{ endpoint?, method?, service?, host?, extra?: Record<string,string> }`.
+
+`seriesView`:
+
+```json
+{ "_id": "...", "_creationTime": 0, "projectId": "...", "runId": "...", "metricId": "...", "index": 0, "points": [ { "t": 0, "v": 180 }, { "t": 1000, "v": 192 } ] }
+```
+
+## reports
+
+| Path | Kind | Auth | Wrapper |
+| --- | --- | --- | --- |
+| `api.reports.list` | query | project | `useReports(pid)` |
+| `api.reports.get` | query | project | `useReport(reportId)` |
+| `api.reports.status` | query | project | `useReportStatus(reportId)` |
+| `api.reports.generate` | action | project | `useGenerateReport()` |
+| `api.reports.start` | mutation | project | `useStartReport()` |
+
+**`api.reports.list`** — `{ projectId }`. Returns `reportView[]`.
+
+**`api.reports.get`** — `{ reportId }`. Returns `{ report: reportView, findings: findingView[] }`.
+
+**`api.reports.status`** — `{ reportId }`. Returns `{ _id, status, jobId?, error?, updatedAt }`.
+
+**`api.reports.generate`** — `{ projectId, runId, baselineIds }`. Returns `{ jobId, reportId, reused }`. **This is the primary trigger.**
+
+**`api.reports.start`** — `{ projectId, runId, baselineIds }`. Returns `{ jobId, reportId, reused }`.
+
+<Callout title="Use generate, not start" type="warn">
+  `start` only inserts a `queued` job + `generating` report and returns ids — it
+  **runs nothing**, and there is no scheduler/cron in the backend, so a report created
+  via `start` alone is orphaned (stuck `generating` forever). `generate` is the only
+  path that calls `start` internally, loads the analysis, runs the Rust worker, and
+  then marks `complete`/`fail`. `start` is exposed only as `generate`'s low-level
+  building block; **do not call it standalone.**
+</Callout>
+
+<Callout title="Live-trace pattern" type="info">
+  `generate` resolves only *after* the whole worker pipeline finishes, so you don't get
+  `jobId` from its return until the end — but its internal `start` mutation commits
+  immediately, so the `generating` report shows up in a reactive `useReports` /
+  `useReportStatus` query right away. Fire `generate` **without blocking on it**, then
+  drive live progress from reactive `useReports` + `useReportStatus(reportId)` +
+  `useJobTrace(jobId)`. The `generate` promise resolving is just the terminal
+  done/failed signal.
+</Callout>
+
+`reportView`:
+
+```json
+{
+  "_id": "...", "_creationTime": 0, "projectId": "...", "runId": "...", "baselineIds": ["..."],
+  "jobId": "...", "status": "ready", "verdict": "failed", "title": "Checkout p95 regression",
+  "summary": { "headline": "p95 up 38%", "body": "..." },
+  "evidence": [ /* evidence[] */ ],
+  "recommendation": { "title": "Roll back deploy", "body": "..." },
+  "error": null, "updatedAt": 0
+}
+```
+
+## findings
+
+| Path | Kind | Auth | Wrapper |
+| --- | --- | --- | --- |
+| `api.findings.listOpen` | query | project | `useOpenFindings(pid)` |
+| `api.findings.list` | query | project | `useFindings(pid, status)` |
+| `api.findings.get` | query | project | `useFinding(id)` |
+| `api.findings.updateStatus` | mutation | project | `useUpdateFindingStatus()` |
+
+**`api.findings.listOpen`** — `{ projectId }`. Returns `findingView[]`.
+
+**`api.findings.list`** — `{ projectId, status, limit? }`. Returns `findingView[]`.
+
+**`api.findings.get`** — `{ findingId }`. Returns `findingView`.
+
+**`api.findings.updateStatus`** — `{ findingId, projectId, status }`. Returns `null`. `status ∈ { open, acknowledged, resolved }`.
+
+`findingView`:
+
+```json
+{
+  "_id": "...", "_creationTime": 0, "projectId": "...", "reportId": "...", "runId": "...", "metricId": "...",
+  "type": "regression", "severity": "high", "status": "open",
+  "title": "Checkout p95 regression", "summary": "p95 up 38% vs baseline",
+  "evidence": [ /* evidence[] */ ],
+  "recommendation": { "title": "...", "body": "..." }, "updatedAt": 0
+}
+```
+
+## jobs
+
+| Path | Kind | Auth | Wrapper |
+| --- | --- | --- | --- |
+| `api.jobs.trace` | query | project | `useJobTrace(jobId)` |
+
+**`api.jobs.trace`** — `{ jobId, limit? }`. Returns `{ job: jobView, steps: stepView[] }`. Live query — drives the agent step-trace UI in real time as the report job runs.
+
+`jobView`:
+
+```json
+{ "_id": "...", "_creationTime": 0, "projectId": "...", "runId": "...", "kind": "report", "status": "running", "step": "detect", "error": null, "startedAt": 0, "endedAt": null, "updatedAt": 0 }
+```
+
+`stepView`:
+
+```json
+{ "_id": "...", "_creationTime": 0, "projectId": "...", "jobId": "...", "agent": "detector", "kind": "detect", "status": "done", "title": "Detected latency regression", "summary": "...", "evidence": [ /* evidence[] */ ], "order": 0 }
+```
+
+## search
+
+Read-side / agentic views. Each returns its standard view wrapped with an `evidence` field, for citation surfaces.
+
+| Path | Kind | Auth | Wrapper |
+| --- | --- | --- | --- |
+| `api.search.listRuns` | query | project | `useSearchRuns(pid)` |
+| `api.search.getRun` | query | project | `useSearchRun(pid, runId)` |
+| `api.search.searchMetrics` | query | project | `useSearchMetrics(pid)` |
+| `api.search.readSeries` | query | project | `useSearchSeries(pid, metricId)` |
+| `api.search.listReports` | query | project | `useSearchReports(pid)` |
+| `api.search.getReport` | query | project | `useSearchReport(pid, reportId)` |
+| `api.search.listFindings` | query | project | `useSearchFindings(pid)` |
+| `api.search.searchExtracts` | query | project | `useSearchExtracts(pid, text)` |
+| `api.search.readArtifact` | query | project | `useReadArtifact(pid, artifactId)` |
+| `api.search.readSteps` | query | project | `useReadSteps(pid, jobId)` |
+| `api.search.queryPrometheus` | action | project | `useQueryPrometheus()` |
+
+Args:
+
+| Path | Args |
+| --- | --- |
+| `api.search.listRuns` | `{ projectId, limit? }` |
+| `api.search.getRun` | `{ projectId, runId }` |
+| `api.search.searchMetrics` | `{ projectId, runId?, name?, kind? }` |
+| `api.search.readSeries` | `{ projectId, metricId, startIndex?, limit? }` |
+| `api.search.listReports` | `{ projectId, limit? }` |
+| `api.search.getReport` | `{ projectId, reportId }` |
+| `api.search.listFindings` | `{ projectId, status?, type?, severity?, limit? }` |
+| `api.search.searchExtracts` | `{ projectId, text, limit? }` |
+| `api.search.readArtifact` | `{ projectId, artifactId, startIndex?, limit? }` |
+| `api.search.readSteps` | `{ projectId, jobId, startOrder?, limit? }` |
+| `api.search.queryPrometheus` | `{ projectId, connectionId?, query, start?, end? }` |
+
+<Callout title="Overlap with the plain read hooks" type="warn">
+  The `search.*` views overlap with the plain `runs` / `reports` / `findings` hooks but
+  are evidence-wrapped for agent/citation UI. **Default the dashboard to the plain
+  hooks; reserve `search.*` for the assistant/evidence surfaces** to avoid accidental
+  dual wiring.
+</Callout>
+
+`extractView` (returned within `searchExtracts` / `readArtifact`):
+
+```json
+{ "_id": "...", "_creationTime": 0, "projectId": "...", "artifactId": "...", "kind": "log", "text": "...", "lineStart": 12, "lineEnd": 14, "path": null, "index": 0 }
+```
+
+`api.search.queryPrometheus` returns a `prometheusResultView`:
+
+```json
+{ "provider": "prometheus", "status": "ready", "reason": "", "evidence": [ /* evidence[] */ ] }
+```
+
+`status ∈ { ready, unsupported, error }`; `reason` explains non-`ready` results.
+
+## assistant
+
+| Path | Kind | Auth | Wrapper |
+| --- | --- | --- | --- |
+| `api.assistant.ask` | action | project | `useAskAssistant()` |
+
+**`api.assistant.ask`** — `{ projectId, question }`. Returns an `assistantView`. Powers the chat surface.
+
+```json
+{ "answer": "p95 latency on /checkout regressed 38% after the 14:02 deploy.", "citations": [ /* evidence[] */ ] }
+```
+
+## Upload flow
+
+Artifact upload is a 3-step orchestration (wrapped by `useUploadArtifact()` in `apps/web/lib/api/upload.ts`), not a single function:
+
+1. **`api.ingest.generateUploadUrl`** — mutation, no args → returns a one-time upload URL.
+2. **`fetch(url, { method: "POST", body: file })`** → returns `{ storageId }` from Convex storage.
+3. **`api.ingest.upload`** — action `{ projectId, storageId, name }` → parses, persists runs + metrics + series + extracts → returns `{ artifactId, runId, counts }`.
+
+<Callout title="k6 results only, manual uploads omit connectionId" type="info">
+  `connectionId` is omitted for manual uploads (it is optional and only validated when
+  present). The `upload` action hardcodes `source: "k6"` regardless of file type, so UI
+  copy/validation should say **k6 result files** (250 MB cap, enforced server-side in
+  `prepareUpload`). Auto-uploads from a Prometheus/OTLP connection are a separate, later
+  flow.
+</Callout>
+
+`api.ingest.generateUploadUrl` and `api.ingest.upload` are **public** and used by this flow. The other `ingest` functions (`prepareUpload`, `persist`) are internal — see below.
+
+## Shared shapes
+
+`evidence` is a union keyed by `kind`, each entry pointing at an owned record, with an optional `highlight`:
+
+```json
+{ "kind": "run",        "id": "...", "label": "load-test.json", "highlight": { "time": { "start": 0, "end": 60000 } } }
+{ "kind": "metric",     "id": "...", "label": "http_req_duration" }
+{ "kind": "artifact",   "id": "...", "label": "load-test.json", "highlight": { "line": { "start": 12, "end": 14 } } }
+{ "kind": "extract",    "id": "...", "label": "error log",       "highlight": { "text": { "start": 0, "end": 40 } } }
+{ "kind": "step",       "id": "...", "label": "Detector" }
+{ "kind": "report",     "id": "...", "label": "Checkout p95 regression" }
+{ "kind": "connection", "id": "...", "label": "Prod Prometheus",  "highlight": { "path": { "path": "$.data.result" } } }
+```
+
+`highlight ∈ { line {start, end?} | time {start, end} | path {path} | text {start, end} }`.
+
+## Enum glossary
+
+| Enum | Values |
+| --- | --- |
+| `runSource` | `k6`, `jmeter`, `gatling`, `prometheus`, `otlp` |
+| `runStatus` | `processing`, `ready`, `failed` |
+| `artifactStatus` | `ready`, `failed`, `deleted` |
+| `reportStatus` | `generating`, `ready`, `failed` |
+| `verdict` | `passed`, `failed`, `inconclusive` |
+| `findingType` | `regression`, `anomaly`, `correlation`, `warning`, `baseline`, `ingest` |
+| `findingStatus` | `open`, `acknowledged`, `resolved` |
+| `severity` | `low`, `medium`, `high`, `critical` |
+| `jobStatus` | `queued`, `running`, `done`, `failed` |
+| `jobStep` | `detect`, `correlate`, `review`, `write` |
+| `stepAgent` | `lead`, `detector`, `correlator`, `skeptic` |
+
+## Internal — do not call
+
+These 9 functions are `internalQuery` / `internalMutation` and are **not callable from `apps/web`**. They run only server-to-server inside actions/the worker pipeline. Listed so consumers know they exist and why they're off-limits.
+
+| Function | Why it's internal |
+| --- | --- |
+| `projects.require` | Ownership assertion helper used by other functions. |
+| `search.preparePrometheus` | Resolves a connection + decrypted secret for the Prometheus action. |
+| `reports.complete` | Worker writes the finished report; called only by `generate`. |
+| `reports.loadAnalysis` | Loads run/metric analysis for the worker; called only by `generate`. |
+| `reports.fail` | Marks a report failed; called only by the worker on error. |
+| `jobs.appendStep` | Appends an agent step to a running job's trace. |
+| `ingest.prepareUpload` | Validates size/type + reserves the artifact before parse. |
+| `ingest.persist` | Persists parsed runs/metrics/series/extracts after parse. |
+| `secrets.getConnectionForSecret` | Resolves the connection for a secret operation. |
+| `secrets.save` | Writes the encrypted credential. |
+| `secrets.read` | Reads + decrypts a credential for server-side use (Prometheus/OTLP). |
