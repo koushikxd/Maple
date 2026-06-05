@@ -1,3 +1,6 @@
+"use client";
+
+import { useParams } from "next/navigation";
 import type { ElementType } from "react";
 
 import { ChartLineIcon } from "@/components/ui/chart-line";
@@ -22,17 +25,45 @@ export type NavGroup = {
   items: readonly NavItem[];
 };
 
-export const NAV: readonly NavGroup[] = [
-  {
-    label: "Workspace",
-    items: [
-      { label: "Home", href: "/", icon: HomeIcon },
-      { label: "Dashboard", href: "/dashboard", icon: ChartLineIcon },
-      { label: "Chat", href: "/chat", icon: MessageCircleCheckIcon },
-      { label: "Settings", href: "/settings", icon: SettingsIcon },
-    ],
-  },
-] as const;
+/**
+ * Nav built from the active route param — the URL is the project selector.
+ * "Projects" (index) is always present; the project-scoped items only appear
+ * once a `projectId` is in scope (i.e. inside `/dashboard/[projectId]/...`).
+ */
+export const useNav = (): readonly NavGroup[] => {
+  const params = useParams<{ projectId?: string }>();
+  const projectId = params?.projectId;
+
+  const projectItems: readonly NavItem[] = projectId
+    ? [
+        {
+          label: "Dashboard",
+          href: `/dashboard/${projectId}`,
+          icon: ChartLineIcon,
+        },
+        {
+          label: "Chat",
+          href: `/dashboard/${projectId}/chat`,
+          icon: MessageCircleCheckIcon,
+        },
+        {
+          label: "Settings",
+          href: `/dashboard/${projectId}/settings`,
+          icon: SettingsIcon,
+        },
+      ]
+    : [];
+
+  return [
+    {
+      label: "Workspace",
+      items: [
+        { label: "Projects", href: "/", icon: HomeIcon },
+        ...projectItems,
+      ],
+    },
+  ];
+};
 
 export const isActive = (href: string, pathname: string) =>
   href === "/"

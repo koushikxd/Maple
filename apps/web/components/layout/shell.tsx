@@ -15,18 +15,13 @@ type ShellProps = {
 
 export const Shell = ({ children }: ShellProps) => {
   const pathname = usePathname();
-  const defaultOpen = pathname !== "/";
-
   if (pathname.startsWith("/auth")) {
     return <>{children}</>;
   }
 
   return (
     <TooltipProvider>
-      <SidebarProvider
-        className="h-svh overflow-hidden"
-        defaultOpen={defaultOpen}
-      >
+      <SidebarProvider className="h-svh overflow-hidden">
         <AppSidebar />
         <SidebarInset className="min-h-0 overflow-hidden transition-[margin,width] duration-500 ease-in-out">
           <AppHeader />

@@ -44,13 +44,13 @@ export const UserMenu = () => {
         <DropdownMenuLabel>Signed out</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link href="/settings">
+          <Link href="/">
             <UserIcon aria-hidden />
             <span>Profile</span>
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link href="/settings">
+          <Link href="/">
             <SettingsIcon aria-hidden />
             <span>Settings</span>
           </Link>

@@ -14,7 +14,14 @@
     "noEmit": true,
     "noUncheckedIndexedAccess": true,
     "paths": {
-      "@/*": ["./*"],
+      // First candidate (./*) is web's own alias and always wins for web code.
+      // The second is a deliberate fallback: importing `@workspace/api/api`
+      // pulls the api package's *source* .ts, whose own `@/*` alias would
+      // otherwise resolve against the web root and fail. Safe only because the
+      // api convex dirs (access/model/secret/_generated/…) are disjoint from
+      // web's top-level dirs. Real fix is a project reference / built .d.ts —
+      // do not remove this without that in place or the build breaks.
+      "@/*": ["./*", "../../packages/api/convex/*"],
       "*": ["./*"]
     },
     "plugins": [

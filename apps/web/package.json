@@ -10,8 +10,8 @@
     "typecheck": "tsgo --noEmit",
     "check": "ultracite check",
     "test": "vitest run",
-    "test:smoke": "vitest run app/page.test.tsx",
-    "test:integration": "vitest run app/page.test.tsx",
+    "test:smoke": "vitest run page.test.tsx",
+    "test:integration": "vitest run page.test.tsx",
     "validate:imports": "tsx ../../scripts/check-web-imports.ts"
   },
   "dependencies": {
