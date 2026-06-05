@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import {
   Composer,
@@ -8,19 +8,12 @@ import {
   Transcript,
   useAssistantThread,
 } from "@/components/assistant/thread";
+import { useScrollToBottom } from "@/hooks/use-scroll-to-bottom";
 
 const Page = () => {
   const { turns, busy, submit } = useAssistantThread();
   const [draft, setDraft] = useState("");
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  // Keep the newest turn in view as the transcript grows.
-  useEffect(() => {
-    scrollRef.current?.scrollTo({
-      top: scrollRef.current.scrollHeight,
-      behavior: "smooth",
-    });
-  }, [turns.length]);
+  const scrollRef = useScrollToBottom<HTMLDivElement>(turns.length);
 
   const onSend = () => {
     submit(draft);

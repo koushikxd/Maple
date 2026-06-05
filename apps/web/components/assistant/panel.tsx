@@ -1,7 +1,7 @@
 "use client";
 
 import { SparklesIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useAssistant } from "@/components/assistant/context";
 import {
@@ -17,6 +17,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useScrollToBottom } from "@/hooks/use-scroll-to-bottom";
 
 export const AssistantPanel = () => {
   const { open, setOpen, prefill, clearPrefill, openAssistant } =
@@ -24,7 +25,7 @@ export const AssistantPanel = () => {
   const { turns, busy, submit } = useAssistantThread();
 
   const [draft, setDraft] = useState("");
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useScrollToBottom<HTMLDivElement>(turns.length);
 
   // ⌘K / Ctrl+K toggles the panel globally — a window subscription, the
   // legitimate use of an effect.
@@ -46,14 +47,6 @@ export const AssistantPanel = () => {
       clearPrefill();
     }
   }, [prefill, clearPrefill]);
-
-  // Keep the newest turn in view as the transcript grows.
-  useEffect(() => {
-    scrollRef.current?.scrollTo({
-      top: scrollRef.current.scrollHeight,
-      behavior: "smooth",
-    });
-  }, [turns.length]);
 
   const onSend = () => {
     submit(draft);
