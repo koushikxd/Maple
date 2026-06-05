@@ -10,6 +10,7 @@ import {
   toConnectionView,
   toProjectView,
 } from "@/access/view.access";
+import { authComponent } from "@/auth/auth";
 import { listConnections } from "@/model/connections.model";
 import { listOpenFindings } from "@/model/findings.model";
 import {
@@ -32,7 +33,8 @@ export const list = query({
   args: {},
   returns: v.array(projectView),
   handler: async (ctx) => {
-    const { user } = await requireUser(ctx);
+    const user = await authComponent.safeGetAuthUser(ctx);
+    if (!user) return [];
 
     return (await listProjects(ctx, user._id)).map(toProjectView);
   },

@@ -2,10 +2,13 @@
 
 import { api } from "@workspace/api/api";
 import type { Id } from "@workspace/api/model";
-import { useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 
 /** All projects owned by the authenticated user. Reactive. */
-export const useProjects = () => useQuery(api.projects.list);
+export const useProjects = () => {
+  const { isAuthenticated } = useConvexAuth();
+  return useQuery(api.projects.list, isAuthenticated ? {} : "skip");
+};
 
 /** A single project. Inert until `projectId` is known. */
 export const useProject = (projectId: Id<"projects"> | undefined) =>
