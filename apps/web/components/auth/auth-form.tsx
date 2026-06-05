@@ -88,7 +88,12 @@ export const AuthForm = () => {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-sm flex-col gap-8">
+    <motion.div
+      animate={{ opacity: 1, y: 0 }}
+      className="mx-auto flex w-full max-w-sm flex-col gap-8"
+      initial={{ opacity: 0, y: 12 }}
+      transition={{ duration: 0.3, ease: "easeOut" }}
+    >
       <AnimatePresence initial={false} mode="wait">
         <motion.div
           animate={{ opacity: 1, y: 0 }}
@@ -137,7 +142,6 @@ export const AuthForm = () => {
             }
             id="password"
             name="password"
-            placeholder="••••••••"
             type="password"
           />
         </div>
@@ -163,6 +167,6 @@ export const AuthForm = () => {
           {text.switchAction}
         </button>
       </p>
-    </div>
+    </motion.div>
   );
 };
