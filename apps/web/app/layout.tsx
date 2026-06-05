@@ -37,13 +37,6 @@ export const RootLayout = async ({
       lang="en"
       suppressHydrationWarning
     >
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||((!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.add(d?'dark':'light');}catch(e){}})()`,
-          }}
-        />
-      </head>
       <body suppressHydrationWarning>
         <ConvexClientProvider initialToken={token}>
           <ThemeProvider>
