@@ -3,24 +3,22 @@ import { describe, expect, it, vi } from "vitest";
 
 import Page from "./page";
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
-}));
-
 vi.mock("@/lib/api", () => ({
-  useProjects: () => [],
-  useCreateProject: () => vi.fn(),
+  useActiveProjectId: () => "project_test_id",
+  useUploadArtifact: () => vi.fn(),
 }));
 
-describe("Projects index", () => {
-  it("renders the projects landing content", () => {
+describe("Dashboard (upload) page", () => {
+  it("renders the upload artifact surface", () => {
     render(<Page />);
 
     expect(
-      screen.getByRole("heading", { name: "Projects" })
+      screen.getByRole("heading", { name: "Upload File" })
     ).toBeInTheDocument();
     expect(
-      screen.getByText("No projects yet. Create your first one above.")
+      screen.getByText(
+        "Please drop a performance test file here to start the analysis."
+      )
     ).toBeInTheDocument();
   });
 });

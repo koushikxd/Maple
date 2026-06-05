@@ -1,18 +1,15 @@
 "use client";
 
 import type { Id } from "@workspace/api/model";
-import { useParams } from "next/navigation";
+
+import { useActiveProject } from "@/components/providers/active-project";
 
 /**
- * Single source of truth for the active `projectId`, read from the route param
- * (`/dashboard/[projectId]/...`). The URL is the project selector — no global
- * store or context. Returns `undefined` when not inside a project-scoped route,
- * which lets domain hooks stay inert (`"skip"`) until a project is in scope.
+ * Single source of truth for the active `projectId`, read from the cookie-backed
+ * `ActiveProjectProvider` (not the URL). Domain hooks call this to scope their
+ * Convex queries; switching projects in the sidebar re-renders consumers and
+ * refetches their data. Always defined inside the app shell — the server layout
+ * guarantees a project is active before the provider mounts.
  */
-export const useActiveProjectId = (): Id<"projects"> | undefined => {
-  const params = useParams<{ projectId?: string }>();
-  // The route segment is an arbitrary string; this cast does not validate it.
-  // The backend is the validation boundary — `requireProject` rejects any
-  // unknown/unowned id, so a malformed URL fails server-side, not here.
-  return (params?.projectId as Id<"projects"> | undefined) ?? undefined;
-};
+export const useActiveProjectId = (): Id<"projects"> =>
+  useActiveProject().activeProjectId;

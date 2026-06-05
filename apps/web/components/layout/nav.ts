@@ -1,10 +1,8 @@
 "use client";
 
-import { useParams } from "next/navigation";
 import type { ElementType } from "react";
 
 import { ChartLineIcon } from "@/components/ui/chart-line";
-import { HomeIcon } from "@/components/ui/home";
 import { MessageCircleCheckIcon } from "@/components/ui/message-circle-check";
 import { SettingsIcon } from "@/components/ui/settings";
 
@@ -26,44 +24,22 @@ export type NavGroup = {
 };
 
 /**
- * Nav built from the active route param — the URL is the project selector.
- * "Projects" (index) is always present; the project-scoped items only appear
- * once a `projectId` is in scope (i.e. inside `/dashboard/[projectId]/...`).
+ * Project-scoped nav. The active project lives in a cookie (not the URL), so
+ * routes are flat and stable — `/`, `/chat`, `/settings`. Switching projects in
+ * the sidebar keeps you on the same section.
  */
-export const useNav = (): readonly NavGroup[] => {
-  const params = useParams<{ projectId?: string }>();
-  const projectId = params?.projectId;
+const NAV: readonly NavGroup[] = [
+  {
+    label: "Workspace",
+    items: [
+      { label: "Dashboard", href: "/", icon: ChartLineIcon },
+      { label: "Chat", href: "/chat", icon: MessageCircleCheckIcon },
+      { label: "Settings", href: "/settings", icon: SettingsIcon },
+    ],
+  },
+];
 
-  const projectItems: readonly NavItem[] = projectId
-    ? [
-        {
-          label: "Dashboard",
-          href: `/dashboard/${projectId}`,
-          icon: ChartLineIcon,
-        },
-        {
-          label: "Chat",
-          href: `/dashboard/${projectId}/chat`,
-          icon: MessageCircleCheckIcon,
-        },
-        {
-          label: "Settings",
-          href: `/dashboard/${projectId}/settings`,
-          icon: SettingsIcon,
-        },
-      ]
-    : [];
-
-  return [
-    {
-      label: "Workspace",
-      items: [
-        { label: "Projects", href: "/", icon: HomeIcon },
-        ...projectItems,
-      ],
-    },
-  ];
-};
+export const useNav = (): readonly NavGroup[] => NAV;
 
 export const isActive = (href: string, pathname: string) =>
   href === "/"
