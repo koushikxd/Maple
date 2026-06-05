@@ -1,13 +1,16 @@
 "use client";
 
 import type { Id } from "@workspace/api/model";
+import { UploadIcon } from "lucide-react";
 
 import { TrendChart } from "@/components/dashboard/trend";
 import { GenerateReportButton } from "@/components/runs/generate-report";
 import { Section } from "@/components/shared/section";
 import { type RunStatus, runStatusTone } from "@/components/shared/tone";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { UploadDialog } from "@/components/upload/dialog";
 import { useRecentRuns, useRun, useRunSeries } from "@/lib/api";
 import {
   formatCount,
@@ -78,6 +81,26 @@ const MetricTrend = ({ metric }: { metric: Metric }) => {
   );
 };
 
+const BaselineBanner = () => (
+  <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/20 bg-primary/[0.04] px-5 py-4">
+    <div className="min-w-0 space-y-1">
+      <p className="font-medium text-sm">◇ Baseline established</p>
+      <p className="text-muted-foreground text-sm">
+        This run is now a baseline. Upload a second run to detect regressions
+        against it.
+      </p>
+    </div>
+    <UploadDialog
+      trigger={
+        <Button size="sm">
+          <UploadIcon aria-hidden />
+          Upload a second run
+        </Button>
+      }
+    />
+  </div>
+);
+
 const RunDetailView = ({
   run,
   metrics,
@@ -89,6 +112,16 @@ const RunDetailView = ({
   const latencyMetrics = metrics.filter((metric) => metric.kind === "latency");
   const { durationMs, requestCount, errorRate, p95 } = run.summary;
   const rps = durationMs > 0 ? (requestCount / durationMs) * 1000 : undefined;
+
+  // Ready runs older than this one are valid baseline candidates. With none,
+  // this run can only *be* a baseline — show the banner instead of a disabled
+  // button (the worker + Convex both reject an empty baseline set).
+  const hasCandidates = (runs ?? []).some(
+    (candidate) =>
+      candidate._id !== run._id &&
+      candidate.status === "ready" &&
+      candidate.startedAt < run.startedAt
+  );
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6">
@@ -104,12 +137,16 @@ const RunDetailView = ({
             <Badge variant={runStatusTone[run.status]}>{run.status}</Badge>
           </div>
         </div>
-        <GenerateReportButton
-          projectId={run.projectId}
-          run={run}
-          runs={runs ?? []}
-        />
+        {hasCandidates ? (
+          <GenerateReportButton
+            projectId={run.projectId}
+            run={run}
+            runs={runs ?? []}
+          />
+        ) : null}
       </div>
+
+      {hasCandidates ? null : <BaselineBanner />}
 
       <Section title="Summary">
         <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">
