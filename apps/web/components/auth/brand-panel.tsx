@@ -18,7 +18,7 @@ export const BrandPanel = () => (
             className="size-full object-cover"
             height={128}
             loading="eager"
-            src="/logo.jpeg"
+            src="/app-logo.jpeg"
             width={128}
           />
         </span>

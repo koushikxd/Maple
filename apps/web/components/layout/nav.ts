@@ -20,7 +20,7 @@ export type NavItem = {
 };
 
 export type NavGroup = {
-  label: string;
+  label?: string;
   items: readonly NavItem[];
 };
 
@@ -31,7 +31,6 @@ export type NavGroup = {
  */
 const NAV: readonly NavGroup[] = [
   {
-    label: "Workspace",
     items: [
       { label: "Dashboard", href: "/", icon: ChartLineIcon },
       { label: "Runs", href: "/runs", icon: ActivityIcon },

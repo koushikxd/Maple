@@ -22,9 +22,11 @@ export const NavGroup = ({ group }: NavGroupProps) => {
 
   return (
     <SidebarGroup>
-      <SidebarGroupLabel className="group-data-[collapsible=icon]:!mt-0">
-        {group.label}
-      </SidebarGroupLabel>
+      {group.label && (
+        <SidebarGroupLabel className="group-data-[collapsible=icon]:mt-0">
+          {group.label}
+        </SidebarGroupLabel>
+      )}
       <SidebarMenu className="gap-1">
         {group.items.map((item) => {
           const Icon = item.icon;

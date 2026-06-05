@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
+  SidebarGroup,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -48,10 +49,26 @@ const Logo = () => (
       className="size-full rounded-lg object-cover"
       height={64}
       loading="eager"
-      src="/logo.jpeg"
+      src="/app-logo.jpeg"
       width={64}
     />
   </span>
+);
+
+export const AppLogo = () => (
+  <SidebarMenu>
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        className="group-data-[collapsible=icon]:!size-12 group-data-[collapsible=icon]:!px-2 cursor-default px-2 hover:bg-transparent"
+        size="lg"
+      >
+        <Logo />
+        <span className="ml-2 min-w-0 flex-1 truncate text-left font-heading font-semibold text-lg capitalize">
+          Maple
+        </span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  </SidebarMenu>
 );
 
 const CreateProjectDialog = ({
@@ -151,63 +168,70 @@ export const ProjectSwitcher = () => {
 
   return (
     <>
-      <SidebarMenu>
-        <SidebarMenuItem>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <SidebarMenuButton
-                className="group-data-[collapsible=icon]:!size-12 group-data-[collapsible=icon]:!px-2 px-2"
-                size="lg"
-                tooltip={activeName}
+      <SidebarGroup className="pt-px">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <SidebarMenuButton
+                  size="default"
+                  tooltip={activeName}
+                  variant="outline"
+                >
+                  <div className="flex aspect-square size-4 items-center justify-center rounded-sm bg-primary/10 font-medium text-[10px] text-primary uppercase">
+                    {activeName ? activeName.charAt(0) : "P"}
+                  </div>
+                  <span className="min-w-0 flex-1 truncate text-left font-medium">
+                    {activeName}
+                  </span>
+                  <ChevronsUpDownIcon aria-hidden className="ml-auto size-4" />
+                </SidebarMenuButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="start"
+                className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
+                side="bottom"
+                sideOffset={4}
               >
-                <Logo />
-                <span className="min-w-0 flex-1 truncate text-left font-heading font-semibold capitalize">
-                  {activeName}
-                </span>
-                <ChevronsUpDownIcon aria-hidden className="ml-auto size-4" />
-              </SidebarMenuButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
-              side="bottom"
-              sideOffset={4}
-            >
-              <DropdownMenuLabel className="text-muted-foreground text-xs">
-                Projects
-              </DropdownMenuLabel>
-              {projects?.map((project) => (
+                <DropdownMenuLabel className="text-muted-foreground text-xs">
+                  Projects
+                </DropdownMenuLabel>
+                {projects?.map((project) => (
+                  <DropdownMenuItem
+                    className="gap-2"
+                    key={project._id}
+                    onSelect={() => select(project._id)}
+                  >
+                    <div className="flex aspect-square size-4 items-center justify-center rounded-sm border bg-background font-medium text-[9px] text-muted-foreground uppercase">
+                      {project.name.charAt(0)}
+                    </div>
+                    <span className="truncate">{project.name}</span>
+                    <CheckIcon
+                      aria-hidden
+                      className={cn(
+                        "ml-auto size-4",
+                        project._id === activeProjectId
+                          ? "opacity-100"
+                          : "opacity-0"
+                      )}
+                    />
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
                 <DropdownMenuItem
                   className="gap-2"
-                  key={project._id}
-                  onSelect={() => select(project._id)}
+                  onSelect={() => setDialogOpen(true)}
                 >
-                  <span className="truncate">{project.name}</span>
-                  <CheckIcon
-                    aria-hidden
-                    className={cn(
-                      "ml-auto size-4",
-                      project._id === activeProjectId
-                        ? "opacity-100"
-                        : "opacity-0"
-                    )}
-                  />
+                  <span className="flex size-5 items-center justify-center rounded-md border bg-background">
+                    <PlusIcon aria-hidden className="size-3.5" />
+                  </span>
+                  <span className="text-muted-foreground">Create project</span>
                 </DropdownMenuItem>
-              ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="gap-2"
-                onSelect={() => setDialogOpen(true)}
-              >
-                <span className="flex size-5 items-center justify-center rounded-md border bg-background">
-                  <PlusIcon aria-hidden className="size-3.5" />
-                </span>
-                <span className="text-muted-foreground">Create project</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </SidebarMenuItem>
-      </SidebarMenu>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
 
       <CreateProjectDialog onOpenChange={setDialogOpen} open={dialogOpen} />
     </>

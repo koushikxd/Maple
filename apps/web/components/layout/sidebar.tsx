@@ -1,43 +1,52 @@
 "use client";
 
-import { MoonIcon, SunIcon } from "lucide-react";
-
-import { useTheme } from "@/components/providers/theme";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarHeader,
   SidebarMenu,
-  SidebarMenuButton,
   SidebarMenuItem,
+  SidebarSeparator,
+  useSidebar,
 } from "@/components/ui/sidebar";
 
 import { useNav } from "./nav";
 import { NavGroup } from "./nav-group";
-import { ProjectSwitcher } from "./project-switcher";
+import { AppLogo, ProjectSwitcher } from "./project-switcher";
+import { UserMenu } from "./user-menu";
 
-const ThemeToggle = () => {
-  const { mounted, resolvedTheme, setTheme } = useTheme();
-  const dark = resolvedTheme === "dark";
+const SidebarToggleButton = () => {
+  const { state, toggleSidebar } = useSidebar();
 
-  if (!mounted) {
+  if (state === "expanded") {
     return (
-      <SidebarMenuButton tooltip="Toggle Theme">
-        <MoonIcon aria-hidden />
-        <span>Toggle Theme</span>
-      </SidebarMenuButton>
+      <Button
+        className="absolute top-1/2 right-2 size-8 -translate-y-1/2 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+        onClick={toggleSidebar}
+        size="icon"
+        variant="ghost"
+      >
+        <PanelLeftClose className="size-4" />
+        <span className="sr-only">Toggle Sidebar</span>
+      </Button>
     );
   }
 
   return (
-    <SidebarMenuButton
-      onClick={() => setTheme(dark ? "light" : "dark")}
-      tooltip={dark ? "Switch to light mode" : "Switch to dark mode"}
-    >
-      {dark ? <SunIcon aria-hidden /> : <MoonIcon aria-hidden />}
-      <span>{dark ? "Light Mode" : "Dark Mode"}</span>
-    </SidebarMenuButton>
+    <div className="absolute top-1/2 left-1/2 size-10 -translate-x-1/2 -translate-y-1/2 rounded-md bg-sidebar opacity-0 transition-opacity group-hover:opacity-100">
+      <Button
+        className="size-full text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+        onClick={toggleSidebar}
+        size="icon"
+        variant="ghost"
+      >
+        <PanelLeftOpen className="size-4" />
+        <span className="sr-only">Toggle Sidebar</span>
+      </Button>
+    </div>
   );
 };
 
@@ -46,18 +55,21 @@ export const AppSidebar = () => {
 
   return (
     <Sidebar collapsible="icon" variant="inset">
-      <SidebarHeader className="px-0">
-        <ProjectSwitcher />
+      <SidebarHeader className="relative px-0">
+        <AppLogo />
+        <SidebarToggleButton />
       </SidebarHeader>
       <SidebarContent>
-        {nav.map((group) => (
-          <NavGroup group={group} key={group.label} />
+        <ProjectSwitcher />
+        <SidebarSeparator className="mx-auto my-2 w-8 group-data-[collapsible=icon]:w-4" />
+        {nav.map((group, index) => (
+          <NavGroup group={group} key={group.label ?? index} />
         ))}
       </SidebarContent>
-      <SidebarFooter>
+      <SidebarFooter className="px-0">
         <SidebarMenu>
           <SidebarMenuItem>
-            <ThemeToggle />
+            <UserMenu />
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

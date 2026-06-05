@@ -60,7 +60,7 @@ export const Onboarding = () => {
               className="size-full object-cover"
               height={96}
               priority
-              src="/logo.jpeg"
+              src="/app-logo.jpeg"
               width={96}
             />
           </span>
