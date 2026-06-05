@@ -38,7 +38,6 @@ const Page = () => {
           </p>
           <h1 className="font-semibold text-2xl tracking-tight">Runs</h1>
         </div>
-        <UploadDialog />
       </div>
 
       <Section bodyClassName="p-2" title="All runs">

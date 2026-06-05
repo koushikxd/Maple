@@ -21,7 +21,6 @@ import type {
   Severity,
   Verdict,
 } from "@/components/shared/tone";
-import { UploadDialog } from "@/components/upload/dialog";
 
 type Run = {
   _id: string;
@@ -79,7 +78,6 @@ export const Overview = ({ overview }: { overview: OverviewData }) => {
             {project.name}
           </h1>
         </div>
-        <UploadDialog />
       </div>
 
       <StatCards
