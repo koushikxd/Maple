@@ -6,19 +6,22 @@ import Page from "./page";
 vi.mock("@/lib/api", () => ({
   useActiveProjectId: () => "project_test_id",
   useUploadArtifact: () => vi.fn(),
+  // No runs yet → the dashboard renders the first-run upload hero.
+  useProjectOverview: () => ({
+    project: { name: "Test project" },
+    runs: [],
+    reports: [],
+    findings: [],
+  }),
 }));
 
-describe("Dashboard (upload) page", () => {
+describe("Dashboard (first run) page", () => {
   it("renders the upload artifact surface", () => {
     render(<Page />);
 
+    expect(screen.getByText("Drop to analyze")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Upload File" })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Please drop a performance test file here to start the analysis."
-      )
+      screen.getByText("k6, JMeter, or Gatling result file")
     ).toBeInTheDocument();
   });
 });
