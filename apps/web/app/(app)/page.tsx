@@ -9,7 +9,7 @@ const steps = [
   {
     n: "01",
     title: "Parse artifact",
-    body: "Runs, metrics, and time-series extracted from your k6, JMeter, or Gatling output.",
+    body: "Runs, metrics, and time-series extracted from your k6 result file.",
   },
   {
     n: "02",
