@@ -1,52 +1,66 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { ChatInput, type ChatMessageDraft } from "@/components/ui/chat-input";
-
-type SentMessage = ChatMessageDraft & {
-  id: string;
-};
+import {
+  Composer,
+  ExamplePrompts,
+  Transcript,
+  useAssistantThread,
+} from "@/components/assistant/thread";
 
 const Page = () => {
-  const [sentMessages, setSentMessages] = useState<SentMessage[]>([]);
+  const { turns, busy, submit } = useAssistantThread();
+  const [draft, setDraft] = useState("");
+  const scrollRef = useRef<HTMLDivElement>(null);
 
-  const handleSendMessage = (data: ChatMessageDraft) => {
-    setSentMessages((prev) => [...prev, { ...data, id: crypto.randomUUID() }]);
+  // Keep the newest turn in view as the transcript grows.
+  useEffect(() => {
+    scrollRef.current?.scrollTo({
+      top: scrollRef.current.scrollHeight,
+      behavior: "smooth",
+    });
+  }, [turns.length]);
+
+  const onSend = () => {
+    submit(draft);
+    setDraft("");
   };
 
+  const empty = turns.length === 0;
+
   return (
-    <div className="flex min-h-[80vh] flex-col items-center justify-center p-4">
-      <div className="flex w-full max-w-3xl flex-col items-center">
-        <h2 className="mb-12 font-heading text-3xl text-foreground">
-          How can I help you today?
-        </h2>
-
-        <ChatInput onSendMessage={handleSendMessage} />
-      </div>
-
-      {sentMessages.length > 0 && (
-        <div className="mt-8 w-full max-w-2xl">
-          {sentMessages.map((msg) => (
-            <div
-              className="mb-4 rounded-lg border border-border bg-muted p-4"
-              key={msg.id}
-            >
-              <p className="text-muted-foreground">{msg.message}</p>
-              {msg.files?.length > 0 && (
-                <div className="mt-2 text-muted-foreground text-sm">
-                  Attached: {msg.files.map((file) => file.file.name).join(", ")}
-                </div>
-              )}
-              {msg.pastedContent?.length > 0 && (
-                <div className="mt-2 text-muted-foreground text-sm">
-                  Pasted: {msg.pastedContent.length} items
-                </div>
-              )}
-            </div>
-          ))}
+    <div className="mx-auto flex h-full w-full max-w-2xl flex-col">
+      {empty ? (
+        <div className="flex flex-1 flex-col justify-center gap-8 py-12">
+          <div className="space-y-2">
+            <p className="font-medium font-mono text-[10px] text-muted-foreground/40 uppercase tracking-widest">
+              Assistant
+            </p>
+            <h1 className="font-semibold text-3xl tracking-tight">
+              Ask about this project
+            </h1>
+            <p className="text-muted-foreground text-sm leading-relaxed">
+              Grounded in this project's runs, reports, and findings — every
+              answer cites the evidence it drew from.
+            </p>
+          </div>
+          <ExamplePrompts onPick={setDraft} />
+        </div>
+      ) : (
+        <div className="no-scrollbar flex-1 overflow-auto py-8" ref={scrollRef}>
+          <Transcript turns={turns} />
         </div>
       )}
+
+      <div className="sticky bottom-0 bg-background pt-3 pb-6">
+        <Composer
+          busy={busy}
+          onChange={setDraft}
+          onSubmit={onSend}
+          value={draft}
+        />
+      </div>
     </div>
   );
 };
