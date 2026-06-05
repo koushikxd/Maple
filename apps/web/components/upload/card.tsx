@@ -1,10 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useReducer } from "react";
 import { toast } from "sonner";
 
 import {
   type UploadError,
+  type UploadResult,
   useActiveProjectId,
   useUploadArtifact,
 } from "@/lib/api";
@@ -82,7 +84,13 @@ const reducer = (state: State, action: Action): State => {
   }
 };
 
-export const UploadCard = () => {
+type UploadCardProps = {
+  /** Fired after a run is created — used by the dialog to close as we navigate. */
+  onSuccess?: (result: UploadResult) => void;
+};
+
+export const UploadCard = ({ onSuccess }: UploadCardProps) => {
+  const router = useRouter();
   const [state, dispatch] = useReducer(reducer, INITIAL);
   const projectId = useActiveProjectId();
   const uploadArtifact = useUploadArtifact();
@@ -119,11 +127,21 @@ export const UploadCard = () => {
       );
 
       if (outcome.ok) {
+        const { runId } = outcome.value;
+        if (runId === null) {
+          const message = "Couldn't parse that file into a run.";
+          dispatch({ type: "fail", error: { code: "validation", message } });
+          toast.error("Upload failed", { id: pending, description: message });
+          return;
+        }
+
         dispatch({ type: "done" });
-        toast.success("Analysis ready", {
+        toast.success("Run ready", {
           id: pending,
-          description: "Open the dashboard to review findings.",
+          description: "Opening run…",
         });
+        onSuccess?.(outcome.value);
+        router.push(`/runs/${runId}`);
         return;
       }
 
@@ -133,7 +151,7 @@ export const UploadCard = () => {
         description: outcome.error.message,
       });
     },
-    [projectId, uploadArtifact]
+    [onSuccess, projectId, router, uploadArtifact]
   );
 
   return (

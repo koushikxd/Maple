@@ -40,10 +40,10 @@ export const UploadDialog = ({ trigger }: UploadDialogProps) => {
         <DialogHeader>
           <DialogTitle>Upload artifact</DialogTitle>
           <DialogDescription>
-            Drop a k6, JMeter, or Gatling result. Cruize parses it into a run.
+            Drop a k6 result file. Cruize parses it into a run.
           </DialogDescription>
         </DialogHeader>
-        <UploadCard />
+        <UploadCard onSuccess={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
   );
