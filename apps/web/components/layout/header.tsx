@@ -15,7 +15,7 @@ export const AppHeader = () => {
       <div className="ml-auto flex items-center gap-2">
         <UploadDialog
           trigger={
-            <Button size="sm" variant="ghost">
+            <Button size="sm" variant="default">
               Upload
             </Button>
           }
