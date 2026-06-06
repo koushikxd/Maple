@@ -36,7 +36,9 @@ impl SourceAdapter for PrometheusAdapter {
 }
 
 /// One matrix series as it streams in: labels plus its raw `[timestamp, "value"]`
-/// pairs. Only one series is held at a time.
+/// pairs. The adapter holds one complete Prometheus series at a time before
+/// folding it, so memory is bounded by normalized output plus the largest source
+/// series.
 #[derive(Debug, Deserialize)]
 struct PrometheusSeries {
     metric: BTreeMap<String, String>,
@@ -159,6 +161,8 @@ fn parse_timestamp_ms(timestamp: f64) -> Result<u64, IngestError> {
 
 /// Parses a recorded Prometheus `query_range` matrix response into normalized
 /// ingest output, streaming one series at a time so the whole body is never held.
+/// Each individual series' `values` array is still buffered by serde before
+/// folding.
 ///
 /// # Errors
 ///

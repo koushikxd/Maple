@@ -153,7 +153,7 @@ Implementation status:
 | Source | Status | Notes |
 | --- | --- | --- |
 | k6 JSONL | Implemented | Parses latency, throughput, error rate, bounded series, and extracts. |
-| Prometheus `query_range` JSON | Implemented for recorded and guarded live responses | Recorded responses parse through Rust ingest. Live fetches happen only from Convex actions after secret decrypt and hostname allowlist checks. |
+| Prometheus `query_range` JSON | Implemented for recorded and guarded live responses | Recorded responses parse through Rust ingest with memory bounded by normalized output plus the largest single Prometheus series. Live fetches happen only from Convex actions after secret decrypt and hostname allowlist checks. |
 | JMeter JTL | Deferred | Adapter exists and returns `NotImplemented`. |
 | Gatling | Deferred | Adapter exists and returns `NotImplemented`. |
 | OTLP | Deferred | Adapter exists and returns `NotImplemented`. |
