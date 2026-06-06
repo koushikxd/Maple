@@ -158,6 +158,17 @@ const toReportIds = (started: ReportStartResult) => ({
   reportId: started.reportId,
 });
 
+const runResult = v.union(
+  v.object({ kind: v.literal("success"), returnValue: v.null() }),
+  v.object({ kind: v.literal("failed"), error: v.string() }),
+  v.object({ kind: v.literal("canceled") })
+);
+
+const workflowErrorMessage = (result: Infer<typeof runResult>) =>
+  result.kind === "canceled"
+    ? "Report workflow was canceled"
+    : "Report workflow failed";
+
 export const list = query({
   args: {
     projectId: v.id("projects"),
@@ -308,12 +319,6 @@ export const fail = internalMutation({
   handler: async (ctx, args) => await failReportJob(ctx, args),
 });
 
-const runResult = v.union(
-  v.object({ kind: v.literal("success"), returnValue: v.null() }),
-  v.object({ kind: v.literal("failed"), error: v.string() }),
-  v.object({ kind: v.literal("canceled") })
-);
-
 export const failFromWorkflow = internalMutation({
   args: {
     workflowId: v.string(),
@@ -340,10 +345,7 @@ export const failFromWorkflow = internalMutation({
       reportId: args.context.reportId,
       error: {
         code: "report_workflow_failed",
-        message:
-          args.result.kind === "canceled"
-            ? "Report workflow was canceled"
-            : args.result.error,
+        message: workflowErrorMessage(args.result),
       },
     });
 

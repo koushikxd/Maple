@@ -631,12 +631,31 @@ describe("report lifecycle", () => {
     });
 
     expect(status.status).toBe("failed");
-    expect(status.error?.message).toBe("Function returned too large a value");
+    expect(status.error?.message).toBe("Report workflow failed");
     expect(trace.job.status).toBe("failed");
+    expect(trace.job.error?.message).toBe("Report workflow failed");
 
     const retry = await startReport(seed);
     expect(retry.reportId).not.toBe(started.reportId);
     expect(retry.reused).toBe(false);
+  });
+
+  it("stores a fixed safe message when the workflow is canceled", async () => {
+    const seed = await seedReportData();
+    const started = await startReport(seed);
+
+    await seed.owner.client.mutation(internal.reports.failFromWorkflow, {
+      workflowId: "wf_test",
+      context: { reportId: started.reportId, jobId: started.jobId },
+      result: { kind: "canceled" },
+    });
+
+    const status = await seed.owner.client.query(api.reports.status, {
+      reportId: started.reportId,
+    });
+
+    expect(status.status).toBe("failed");
+    expect(status.error?.message).toBe("Report workflow was canceled");
   });
 
   it("no-ops onComplete when the report already reached ready", async () => {
