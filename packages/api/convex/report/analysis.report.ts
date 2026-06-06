@@ -1,15 +1,19 @@
 import type { Doc, Id } from "@/_generated/dataModel";
 import type { QueryCtx } from "@/_generated/server";
 import { listRunMetrics, listSeriesChunks } from "@/model/runs.model";
-import type { AnalysisFinding, AnalysisResult } from "@/reports";
 import type {
   WorkerAnalysisOutput,
-  WorkerAnalysisRequest,
   WorkerFinding,
   WorkerMetric,
   WorkerNormalizedRun,
   WorkerSeries,
 } from "@/worker/client.worker";
+import type {
+  AnalysisFinding,
+  AnalysisRefs,
+  AnalysisResult,
+  LoadAnalysisResult,
+} from "./validators.report";
 
 export const MAX_ANALYSIS_SERIES_PER_METRIC = 20;
 
@@ -32,23 +36,11 @@ export type MetricRef = {
   name: string;
 };
 
-export type AnalysisRefs = {
-  baselineIds: Id<"runs">[];
-  candidateId: Id<"runs">;
-  metrics: MetricRef[];
-  reportId: Id<"reports">;
-};
-
 export type LoadAnalysisArgs = {
   baselineIds: Id<"runs">[];
   projectId: Id<"projects">;
   reportId: Id<"reports">;
   runId: Id<"runs">;
-};
-
-export type LoadAnalysisResult = {
-  refs: AnalysisRefs;
-  request: WorkerAnalysisRequest;
 };
 
 const REGRESSION_FINDINGS = {
@@ -319,10 +311,6 @@ const toRefs = (
   reportId: args.reportId,
 });
 
-// Refs only: the tiny metric-ref projection that crosses the 800 KiB step
-// boundary. Loads the candidate's metrics but NOT its series (the 1+ MiB
-// payload that the request build carries). The candidate is validated ready
-// here; baselines are validated when the request is built and by assertRuns.
 export const loadAnalysisRefs = async (
   ctx: QueryCtx,
   args: LoadAnalysisArgs

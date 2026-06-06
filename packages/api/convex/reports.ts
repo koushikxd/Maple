@@ -18,8 +18,6 @@ import {
   listReports,
 } from "@/model/reports.model";
 import {
-  type AnalysisRefs,
-  type LoadAnalysisResult,
   loadAnalysisRefs,
   loadAnalysisRequest,
   mapAnalysisOutput,
@@ -31,9 +29,14 @@ import {
 } from "@/report/jobs.report";
 import { assembleFromAnalysis } from "@/report/pack";
 import {
-  type AnalysisResult,
+  type AnalysisRefs,
+  analysisRefs,
   analysisResult,
+  completeReportArgs,
   evidencePack,
+  failReportArgs,
+  type LoadAnalysisResult,
+  loadAnalysisResult,
 } from "@/report/validators.report";
 import { workflow } from "@/report/workflow";
 import { error } from "@/tables/validators.table";
@@ -90,16 +93,6 @@ export type {
   AnalysisResult,
   AnalysisStep,
 } from "@/report/validators.report";
-export type CompleteReportArgs = {
-  jobId: Id<"jobs">;
-  reportId: Id<"reports">;
-  result: AnalysisResult;
-};
-export type FailReportArgs = {
-  jobId: Id<"jobs">;
-  reportId: Id<"reports">;
-  error: Infer<typeof error>;
-};
 export type LoadAnalysisArgs = ReportStartArgs & {
   reportId: Id<"reports">;
 };
@@ -199,10 +192,6 @@ export const generate = action({
       return started;
     }
 
-    // Pre-validate candidate readiness synchronously so callers still get a
-    // thrown error for bad input. Cheap (refs only — no series); the full
-    // series is built once inside the analyze action, not here. The workflow
-    // re-loads inside its own durable step for resumability.
     await ctx.runQuery(loadAnalysisRefsQuery, {
       ...args,
       reportId: started.reportId,
@@ -239,9 +228,6 @@ export const analyze = internalAction({
   },
   returns: analyzeResult,
   handler: async (ctx, args): Promise<Infer<typeof analyzeResult>> => {
-    // Build the ~1.49 MiB request in-process instead of receiving it on the
-    // workflow step boundary (which caps step returns at 800 KiB). The series
-    // then live only in this action's memory and the worker HTTP body.
     const loaded: LoadAnalysisResult = await ctx.runQuery(
       loadAnalysisRequestQuery,
       args
@@ -281,11 +267,7 @@ export const get = query({
 });
 
 export const complete = internalMutation({
-  args: {
-    jobId: v.id("jobs"),
-    reportId: v.id("reports"),
-    result: analysisResult,
-  },
+  args: completeReportArgs.fields,
   returns: reportCompletionResult,
   handler: async (ctx, args) => await completeReportJob(ctx, args),
 });
@@ -297,9 +279,7 @@ export const loadAnalysis = internalQuery({
     baselineIds: v.array(v.id("runs")),
     reportId: v.id("reports"),
   },
-  // Returns AnalysisRefs only (tiny metric-ref projection). The workflow step
-  // returns this — series stay off the 800 KiB step boundary. See analyze.
-  returns: v.any(),
+  returns: analysisRefs,
   handler: async (ctx, args) => await loadAnalysisRefs(ctx, args),
 });
 
@@ -310,9 +290,7 @@ export const loadRequest = internalQuery({
     baselineIds: v.array(v.id("runs")),
     reportId: v.id("reports"),
   },
-  // Returns { refs, request } for the Rust-worker boundary; called in-process
-  // from the analyze action, never across a workflow step. See analyze above.
-  returns: v.any(),
+  returns: loadAnalysisResult,
   handler: async (ctx, args) => await loadAnalysisRequest(ctx, args),
 });
 
@@ -325,30 +303,17 @@ export const loadPack = internalQuery({
 });
 
 export const fail = internalMutation({
-  args: {
-    jobId: v.id("jobs"),
-    reportId: v.id("reports"),
-    error,
-  },
+  args: failReportArgs.fields,
   returns: reportFailureResult,
   handler: async (ctx, args) => await failReportJob(ctx, args),
 });
 
-// @convex-dev/workflow RunResult union (success | failed | canceled). The
-// workflow library calls onComplete with this once the run terminates,
-// including the library-level conversion of an oversized-step into a FAILED
-// run that no in-handler try/catch can observe.
 const runResult = v.union(
-  v.object({ kind: v.literal("success"), returnValue: v.any() }),
+  v.object({ kind: v.literal("success"), returnValue: v.null() }),
   v.object({ kind: v.literal("failed"), error: v.string() }),
   v.object({ kind: v.literal("canceled") })
 );
 
-// onComplete for reportWorkflow. Idempotent against the success path: if the
-// workflow already wrote `ready` via complete, the report is no longer
-// `generating` and this no-ops. Guards the `generating` check here rather than
-// relying on failReportJob's "Report is immutable" throw, because throwing
-// inside onComplete is wrong.
 export const failFromWorkflow = internalMutation({
   args: {
     workflowId: v.string(),

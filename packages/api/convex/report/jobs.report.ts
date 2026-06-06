@@ -12,14 +12,9 @@ import type {
   AnalysisResult,
   CompleteReportArgs,
   FailReportArgs,
-  ReportStartArgs,
-  ReportStartResult,
-} from "@/reports";
+} from "@/report/validators.report";
+import type { ReportStartArgs, ReportStartResult } from "@/reports";
 
-// A meaningful (non-Inconclusive) verdict needs enough baseline samples for the
-// worker's statistical guard; fewer than three collapses to Inconclusive.
-// MAX bounds the per-report series build so the analyze action stays well under
-// its memory/time budget.
 export const MIN_BASELINES = 3;
 export const MAX_BASELINES = 8;
 
@@ -434,7 +429,7 @@ export const completeReportJob = async (
   ctx: MutationCtx,
   args: CompleteReportArgs
 ) => {
-  const report = await ctx.db.get(args.reportId);
+  const report: Doc<"reports"> | null = await ctx.db.get(args.reportId);
 
   if (!report || report.jobId !== args.jobId) {
     throw new Error("Report not found");
@@ -444,7 +439,7 @@ export const completeReportJob = async (
     throw new Error("Report is immutable");
   }
 
-  const job = await ctx.db.get(args.jobId);
+  const job: Doc<"jobs"> | null = await ctx.db.get(args.jobId);
 
   if (
     !job ||
@@ -491,7 +486,7 @@ export const completeReportJob = async (
 };
 
 export const failReportJob = async (ctx: MutationCtx, args: FailReportArgs) => {
-  const report = await ctx.db.get(args.reportId);
+  const report: Doc<"reports"> | null = await ctx.db.get(args.reportId);
 
   if (!report || report.jobId !== args.jobId) {
     throw new Error("Report not found");
@@ -501,7 +496,7 @@ export const failReportJob = async (ctx: MutationCtx, args: FailReportArgs) => {
     throw new Error("Report is immutable");
   }
 
-  const job = await ctx.db.get(args.jobId);
+  const job: Doc<"jobs"> | null = await ctx.db.get(args.jobId);
 
   if (
     !job ||

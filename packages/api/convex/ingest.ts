@@ -30,10 +30,7 @@ import {
 } from "@/worker/client.worker";
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
-// Cap on the stored (gzip-compressed) blob size — the transfer ceiling, kept
-// equal to the client cap (upload/schema.ts MAX_BYTES). A 1-2 GB raw artifact
-// fits because it is gzipped before upload; the worker enforces the real raw
-// ceiling via its decompressed-size guard (crates/worker MAX_DECOMPRESSED_BYTES).
+// Stored gzip transfer cap; the worker enforces the raw decompressed cap.
 const MAX_UPLOAD_BYTES = 250 * 1024 * 1024;
 const WORKER_URL_ENV = "CRUIZE_WORKER_URL";
 
@@ -245,9 +242,6 @@ const toIngestResult = (
     return { ok: true, output: result.value };
   }
 
-  // Persist a `failed` artifact for every worker-error kind (including
-  // config/contentType/json/schema, which previously threw and left no record).
-  // persistFailed sanitizes the message via toSafeError.
   return toIngestError(result.error);
 };
 
@@ -324,10 +318,6 @@ export const upload = action({
       storageId: args.storageId,
     });
     validateUploadSize(access.metadata.size);
-    // Hand the worker a signed download URL instead of buffering the whole blob
-    // into this action's heap (a Convex action caps at 64MB; a single inline
-    // copy plus the worker request body OOMs on large uploads). The worker
-    // streams the artifact itself via its `url` payload.
     const url = await ctx.storage.getUrl(args.storageId);
     if (!url) {
       throw new Error("Storage file not found");

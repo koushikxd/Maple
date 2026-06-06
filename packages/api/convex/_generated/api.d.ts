@@ -17,6 +17,11 @@ import type * as http from "../http.js";
 import type * as ingest from "../ingest.js";
 import type * as jobs from "../jobs.js";
 import type * as projects from "../projects.js";
+import type * as report_narrate from "../report/narrate.js";
+import type * as report_pack from "../report/pack.js";
+import type * as report_quote from "../report/quote.js";
+import type * as report_redact from "../report/redact.js";
+import type * as report_workflow from "../report/workflow.js";
 import type * as reports from "../reports.js";
 import type * as runs from "../runs.js";
 import type * as search from "../search.js";
@@ -38,6 +43,11 @@ declare const fullApi: ApiFromModules<{
   ingest: typeof ingest;
   jobs: typeof jobs;
   projects: typeof projects;
+  "report/narrate": typeof report_narrate;
+  "report/pack": typeof report_pack;
+  "report/quote": typeof report_quote;
+  "report/redact": typeof report_redact;
+  "report/workflow": typeof report_workflow;
   reports: typeof reports;
   runs: typeof runs;
   search: typeof search;
@@ -72,4 +82,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   auth: import("../auth/_generated/component.js").ComponentApi<"auth">;
+  workflow: import("@convex-dev/workflow/_generated/component.js").ComponentApi<"workflow">;
 };

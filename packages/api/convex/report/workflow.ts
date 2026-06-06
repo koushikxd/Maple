@@ -20,8 +20,6 @@ export const reportWorkflow = workflow.define({
       baselineIds: args.baselineIds,
       reportId: args.reportId,
     };
-    // Refs-only step return (tiny) keeps the ~1.49 MiB series off the 800 KiB
-    // step boundary; the action re-loads the full request in-process.
     await step.runQuery(internal.reports.loadAnalysis, analysisArgs);
     const analyzed = await step.runAction(
       internal.reports.analyze,
@@ -37,10 +35,6 @@ export const reportWorkflow = workflow.define({
       return;
     }
 
-    // Belt-and-suspenders with onComplete: a throw from loadPack/narrate (e.g.
-    // a NaN stat the pack rejects) is routed to a `failed` report here, while
-    // onComplete still catches the library-level step failures a try/catch
-    // cannot (an oversized step the library converts to a FAILED run).
     try {
       const pack = await step.runQuery(internal.reports.loadPack, {
         result: analyzed.result,
