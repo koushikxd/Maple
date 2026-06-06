@@ -4,7 +4,6 @@ import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { createServer as createTcpServer } from "node:net";
 import { promisify } from "node:util";
-import { gzipSync } from "node:zlib";
 import type { DocumentByName, SystemDataModel } from "convex/server";
 import type {
   Doc,
@@ -526,12 +525,12 @@ const uploadThroughApi = async (
     runQuery: (_ref, args) => getPrepareUploadHandler()._handler(ctx, args),
     storage: {
       generateUploadUrl: async () => "http://127.0.0.1/upload",
-      get: async (id) => {
+      get: (id) => {
         const doc = storage.get(id);
 
-        return doc === undefined
-          ? null
-          : new Blob([Uint8Array.from(doc.bytes)]);
+        return Promise.resolve(
+          doc === undefined ? null : new Blob([Uint8Array.from(doc.bytes)])
+        );
       },
       getUrl: async () => artifactUrl,
     },
@@ -549,14 +548,16 @@ const uploadThroughApi = async (
   return { result, store };
 };
 
-const runSuccess = async (
-  workerUrl: string,
-  fixture: Buffer,
-  label = "success",
-  storageKey = "success"
-): Promise<number> => {
+// The production `upload` action hands the worker a `kind:"url"` storage URL,
+// and the worker's hardened SSRF guard rejects loopback/private hosts. A local
+// artifact server can only bind loopback, so the worker MUST reject a valid
+// artifact served from here. This asserts that contract (and that the rejection
+// still persists a sanitized `failed` artifact) on a real k6 fixture. The real
+// upload success path runs against a non-loopback (deployed) worker, and locally
+// via `pnpm demo`, which ingests inline through the worker directly.
+const runLoopbackRejection = async (workerUrl: string, fixture: Buffer) => {
   const server = await serveArtifact({ body: fixture, status: 200 });
-  const storageId = `storage:upload-e2e-${storageKey}` as Id<"_storage">;
+  const storageId = "storage:upload-e2e-loopback" as Id<"_storage">;
   const storage = new Map<Id<"_storage">, StorageDoc>();
 
   addStorage(storage, storageId, fixture);
@@ -570,64 +571,28 @@ const runSuccess = async (
       "k6-baseline.jsonl"
     );
     const artifacts = getRows(store, "artifacts");
-    const runs = getRows(store, "runs");
-    const metrics = getRows(store, "metrics");
-    const series = getRows(store, "series");
-    const extracts = getRows(store, "extracts");
 
-    if (result.runId === null) {
-      throw new Error("successful upload did not persist a run");
+    if (result.runId !== null) {
+      throw new Error("loopback artifact URL unexpectedly persisted a run");
     }
 
-    if (artifacts[0]?.status !== "ready") {
-      throw new Error("successful upload did not persist a ready artifact");
+    if (artifacts[0]?.status !== "failed") {
+      throw new Error("loopback rejection did not persist a failed artifact");
     }
 
-    if (
-      runs.length !== 1 ||
-      metrics.length === 0 ||
-      series.length === 0 ||
-      extracts.length === 0
-    ) {
-      throw new Error("successful upload did not persist complete evidence");
-    }
-
-    const requestCount = runs[0]?.summary.requestCount ?? 0;
-
-    if (requestCount < 1000) {
+    if (artifacts[0].error?.code !== "invalid_artifact") {
       throw new Error(
-        "captured k6 upload did not parse realistic request volume"
+        `loopback rejection expected invalid_artifact, got ${artifacts[0].error?.code}`
       );
     }
 
+    assertSafeStore(store);
     console.log(
-      `upload-e2e: ${label} artifacts=${artifacts.length} runs=${runs.length} metrics=${metrics.length} series=${series.length} extracts=${extracts.length} requestCount=${requestCount}`
+      `upload-e2e: loopback rejection code=${artifacts[0].error.code}`
     );
-
-    return requestCount;
   } finally {
     await server.close();
   }
-};
-
-const runGzipRoundTrip = async (workerUrl: string, fixture: Buffer) => {
-  const rawCount = await runSuccess(workerUrl, fixture, "raw", "raw");
-  const gzCount = await runSuccess(
-    workerUrl,
-    gzipSync(fixture),
-    "gzip",
-    "gzip"
-  );
-
-  if (gzCount !== rawCount) {
-    throw new Error(
-      `gzip round-trip request count ${gzCount} != raw ${rawCount}`
-    );
-  }
-
-  console.log(
-    `upload-e2e: gzip round-trip matches raw requestCount=${gzCount}`
-  );
 };
 
 const runFailure = async (
@@ -714,8 +679,7 @@ const main = async () => {
   const worker = await startWorker();
 
   try {
-    await runSuccess(worker.baseUrl, fixture);
-    await runGzipRoundTrip(worker.baseUrl, fixture);
+    await runLoopbackRejection(worker.baseUrl, fixture);
     await runFailure(worker.baseUrl, "404", {
       body: "missing",
       status: 404,
