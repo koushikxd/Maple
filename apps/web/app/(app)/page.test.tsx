@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import Page from "./page";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+
 vi.mock("@/lib/api", () => ({
   useActiveProjectId: () => "project_test_id",
   useUploadArtifact: () => vi.fn(),
