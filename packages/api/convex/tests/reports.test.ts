@@ -1,3 +1,4 @@
+import { getConvexSize } from "convex/values";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "@/_generated/api";
 import type { DataModel, Doc, Id } from "@/_generated/dataModel";
@@ -29,6 +30,7 @@ type ReportSeed = {
   artifactId: Id<"artifacts">;
   candidateId: Id<"runs">;
   baselineId: Id<"runs">;
+  baselineIds: Id<"runs">[];
   otherRunId: Id<"runs">;
   latencyId: Id<"metrics">;
   baselineLatencyId: Id<"metrics">;
@@ -97,12 +99,41 @@ const seedReportData = async (
     status: candidateStatus,
     startedAt: 1_779_876_000_000,
   });
-  const baselineId = await seedRun(owner.client, projectId, {
-    artifactId,
-    name: "baseline owners healthy",
-    status: baselineStatus,
-    startedAt: 1_779_875_000_000,
-  });
+  // Three baselines: the minimum a meaningful (non-Inconclusive) verdict needs.
+  const baselines = await Promise.all(
+    [0, 1, 2].map(async (offset) => {
+      const runId = await seedRun(owner.client, projectId, {
+        artifactId,
+        name: `baseline owners healthy ${offset}`,
+        status: baselineStatus,
+        startedAt: 1_779_875_000_000 - offset * 1000,
+      });
+      const metricId = await seedMetric(owner.client, projectId, runId, {
+        name: "http_req_duration",
+        kind: "latency",
+        labels: { endpoint: "/owners", method: "GET" },
+        stats: {
+          count: 5,
+          p50: 120.3 + offset,
+          p95: 122.3 + offset,
+          p99: 140.2 + offset,
+          mean: 121.8 + offset,
+        },
+      });
+
+      for (let index = 0; index < 3; index += 1) {
+        await seedSeries(owner.client, projectId, runId, metricId, {
+          index,
+          points: [{ t: 1_779_875_000_000 + index, v: 120 + index + offset }],
+        });
+      }
+
+      return { runId, metricId };
+    })
+  );
+  const baselineIds = baselines.map((baseline) => baseline.runId);
+  const baselineId = baselines[0].runId;
+  const baselineLatencyId = baselines[0].metricId;
   const otherRunId = await seedRun(other.client, otherProjectId, {
     name: "foreign run",
   });
@@ -121,26 +152,6 @@ const seedReportData = async (
       mean: 180.1,
     },
   });
-  const baselineLatencyId = await seedMetric(
-    owner.client,
-    projectId,
-    baselineId,
-    {
-      name: "http_req_duration",
-      kind: "latency",
-      labels: {
-        endpoint: "/owners",
-        method: "GET",
-      },
-      stats: {
-        count: 5,
-        p50: 120.3,
-        p95: 122.3,
-        p99: 140.2,
-        mean: 121.8,
-      },
-    }
-  );
   const cpuId = await seedMetric(owner.client, projectId, candidateId, {
     name: "process_cpu_seconds_total",
     kind: "infra",
@@ -168,10 +179,6 @@ const seedReportData = async (
       index,
       points: [{ t: 1_779_876_000_000 + index, v: 180 + index }],
     });
-    await seedSeries(owner.client, projectId, baselineId, baselineLatencyId, {
-      index,
-      points: [{ t: 1_779_875_000_000 + index, v: 120 + index }],
-    });
     await seedSeries(owner.client, projectId, candidateId, cpuId, {
       index,
       points: [{ t: 1_779_876_000_000 + index, v: 16 + index }],
@@ -187,6 +194,7 @@ const seedReportData = async (
     artifactId,
     candidateId,
     baselineId,
+    baselineIds,
     otherRunId,
     latencyId,
     baselineLatencyId,
@@ -293,7 +301,7 @@ const startReport = async (seed: ReportSeed) =>
   await seed.owner.client.mutation(api.reports.start, {
     projectId: seed.projectId,
     runId: seed.candidateId,
-    baselineIds: [seed.baselineId],
+    baselineIds: seed.baselineIds,
   });
 
 const completeReport = async (
@@ -332,13 +340,13 @@ describe("report lifecycle", () => {
     expect(reports[0]).toMatchObject({
       projectId: seed.projectId,
       runId: seed.candidateId,
-      baselineIds: [seed.baselineId],
+      baselineIds: seed.baselineIds,
       jobId: first.jobId,
       status: "generating",
       title: "Generating report",
       evidence: [
         runEvidence(seed.candidateId, "Candidate run"),
-        runEvidence(seed.baselineId, "Baseline run"),
+        ...seed.baselineIds.map((id) => runEvidence(id, "Baseline run")),
       ],
     });
   });
@@ -359,7 +367,7 @@ describe("report lifecycle", () => {
     const second = await seed.owner.client.action(api.reports.generate, {
       projectId: seed.projectId,
       runId: seed.candidateId,
-      baselineIds: [seed.baselineId],
+      baselineIds: seed.baselineIds,
     });
     const reports = await listRows(seed.owner.client, "reports");
     const jobs = await listRows(seed.owner.client, "jobs");
@@ -379,35 +387,42 @@ describe("report lifecycle", () => {
       ready.owner.client.mutation(api.reports.start, {
         projectId: ready.projectId,
         runId: ready.candidateId,
-        baselineIds: [],
+        baselineIds: ready.baselineIds.slice(0, 2),
       })
-    ).rejects.toThrow("At least one baseline run is required");
+    ).rejects.toThrow("At least 3 baseline runs are required");
+    await expect(
+      ready.owner.client.mutation(api.reports.start, {
+        projectId: ready.projectId,
+        runId: ready.candidateId,
+        baselineIds: Array.from({ length: 9 }, () => ready.baselineId),
+      })
+    ).rejects.toThrow("At most 8 baseline runs are allowed");
     await expect(
       ready.owner.client.action(api.reports.generate, {
         projectId: ready.projectId,
         runId: ready.otherRunId,
-        baselineIds: [ready.baselineId],
+        baselineIds: ready.baselineIds,
       })
     ).rejects.toThrow("Candidate run not found");
     await expect(
       ready.owner.client.action(api.reports.generate, {
         projectId: ready.projectId,
         runId: ready.candidateId,
-        baselineIds: [ready.otherRunId],
+        baselineIds: [ready.otherRunId, ...ready.baselineIds.slice(0, 2)],
       })
     ).rejects.toThrow("Baseline run not found");
     await expect(
       processingCandidate.owner.client.action(api.reports.generate, {
         projectId: processingCandidate.projectId,
         runId: processingCandidate.candidateId,
-        baselineIds: [processingCandidate.baselineId],
+        baselineIds: processingCandidate.baselineIds,
       })
     ).rejects.toThrow("Candidate run is not ready");
     await expect(
       processingBaseline.owner.client.action(api.reports.generate, {
         projectId: processingBaseline.projectId,
         runId: processingBaseline.candidateId,
-        baselineIds: [processingBaseline.baselineId],
+        baselineIds: processingBaseline.baselineIds,
       })
     ).rejects.toThrow("Baseline run is not ready");
   });
@@ -445,6 +460,59 @@ describe("report lifecycle", () => {
       "open",
       "open",
     ]);
+  });
+
+  it("keeps the loadAnalysis step return (refs only) under the 800 KiB step cap", async () => {
+    const seed = await seedReportData();
+    const started = await startReport(seed);
+
+    const refs = await seed.owner.client.query(internal.reports.loadAnalysis, {
+      projectId: seed.projectId,
+      runId: seed.candidateId,
+      baselineIds: seed.baselineIds,
+      reportId: started.reportId,
+    });
+    const full = await seed.owner.client.query(internal.reports.loadRequest, {
+      projectId: seed.projectId,
+      runId: seed.candidateId,
+      baselineIds: seed.baselineIds,
+      reportId: started.reportId,
+    });
+
+    // The refs the workflow step returns carry no series; the full request
+    // (built in-process by analyze) carries all three baselines' series.
+    expect(getConvexSize(refs)).toBeLessThan(800 * 1024);
+    expect(refs.metrics.length).toBeGreaterThan(0);
+    expect(full.request.baselines).toHaveLength(3);
+    expect(full.request.candidate.series.length).toBeGreaterThan(0);
+  });
+
+  it("yields a non-inconclusive verdict when the worker analyzes 3 baselines", async () => {
+    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+    const seed = await seedReportData();
+    const started = await startReport(seed);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify(getWorkerResponse()), {
+            headers: { "content-type": "application/json" },
+            status: 200,
+          })
+      )
+    );
+
+    const analyzed = await seed.owner.client.action(internal.reports.analyze, {
+      projectId: seed.projectId,
+      runId: seed.candidateId,
+      baselineIds: seed.baselineIds,
+      reportId: started.reportId,
+    });
+
+    expect(analyzed.ok).toBe(true);
+    if (analyzed.ok) {
+      expect(analyzed.result.verdict).not.toBe("inconclusive");
+    }
   });
 
   it("records failed analysis state and strips unsafe error detail", async () => {

@@ -14,16 +14,19 @@ export const reportWorkflow = workflow.define({
   },
   handler: async (step, args): Promise<void> => {
     const ids = { jobId: args.jobId, reportId: args.reportId };
-    const loaded = await step.runQuery(internal.reports.loadAnalysis, {
+    const analysisArgs = {
       projectId: args.projectId,
       runId: args.runId,
       baselineIds: args.baselineIds,
       reportId: args.reportId,
-    });
-    const analyzed = await step.runAction(internal.reports.analyze, {
-      request: loaded.request,
-      refs: loaded.refs,
-    });
+    };
+    // Refs-only step return (tiny) keeps the ~1.49 MiB series off the 800 KiB
+    // step boundary; the action re-loads the full request in-process.
+    await step.runQuery(internal.reports.loadAnalysis, analysisArgs);
+    const analyzed = await step.runAction(
+      internal.reports.analyze,
+      analysisArgs
+    );
 
     if (!analyzed.ok) {
       await step.runMutation(internal.reports.fail, {

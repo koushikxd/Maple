@@ -16,6 +16,13 @@ import type {
   ReportStartResult,
 } from "@/reports";
 
+// A meaningful (non-Inconclusive) verdict needs enough baseline samples for the
+// worker's statistical guard; fewer than three collapses to Inconclusive.
+// MAX bounds the per-report series build so the analyze action stays well under
+// its memory/time budget.
+export const MIN_BASELINES = 3;
+export const MAX_BASELINES = 8;
+
 export const MAX_REPORT_STEPS = 16;
 export const MAX_REPORT_FINDINGS = 12;
 export const MAX_REPORT_EVIDENCE = 24;
@@ -237,8 +244,12 @@ const assertResult = async (
 };
 
 const assertRuns = async (ctx: MutationCtx, args: ReportStartArgs) => {
-  if (args.baselineIds.length === 0) {
-    throw new Error("At least one baseline run is required");
+  if (args.baselineIds.length < MIN_BASELINES) {
+    throw new Error(`At least ${MIN_BASELINES} baseline runs are required`);
+  }
+
+  if (args.baselineIds.length > MAX_BASELINES) {
+    throw new Error(`At most ${MAX_BASELINES} baseline runs are allowed`);
   }
 
   const candidate = await getRun(ctx, args.runId);
@@ -353,12 +364,10 @@ const appendFailureStep = async (
 const createFindings = async (
   ctx: MutationCtx,
   args: FindArgs
-): Promise<Id<"findings">[]> => {
-  const ids: Id<"findings">[] = [];
-
-  for (const finding of args.result.findings) {
-    ids.push(
-      await createFinding(ctx, {
+): Promise<Id<"findings">[]> =>
+  await Promise.all(
+    args.result.findings.map((finding) =>
+      createFinding(ctx, {
         projectId: args.report.projectId,
         reportId: args.report._id,
         runId: args.report.runId,
@@ -374,11 +383,8 @@ const createFindings = async (
           ? {}
           : { recommendation: finding.recommendation }),
       })
-    );
-  }
-
-  return ids;
-};
+    )
+  );
 
 export const startReportJob = async (
   ctx: MutationCtx,
@@ -457,9 +463,11 @@ export const completeReportJob = async (
     updatedAt: Date.now(),
   });
 
-  for (const [index, step] of args.result.steps.entries()) {
-    await appendStep(ctx, report.projectId, job._id, step, index);
-  }
+  await Promise.all(
+    args.result.steps.map((step, index) =>
+      appendStep(ctx, report.projectId, job._id, step, index)
+    )
+  );
 
   const findingIds = await createFindings(ctx, {
     report,

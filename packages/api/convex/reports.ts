@@ -18,7 +18,9 @@ import {
   listReports,
 } from "@/model/reports.model";
 import {
+  type AnalysisRefs,
   type LoadAnalysisResult,
+  loadAnalysisRefs,
   loadAnalysisRequest,
   mapAnalysisOutput,
 } from "@/report/analysis.report";
@@ -114,11 +116,17 @@ const startReportMutation = makeFunctionReference<
   ReportStartResult
 >("reports:start");
 
-const loadAnalysisQuery = makeFunctionReference<
+const loadAnalysisRefsQuery = makeFunctionReference<
+  "query",
+  LoadAnalysisArgs,
+  AnalysisRefs
+>("reports:loadAnalysis");
+
+const loadAnalysisRequestQuery = makeFunctionReference<
   "query",
   LoadAnalysisArgs,
   LoadAnalysisResult
->("reports:loadAnalysis");
+>("reports:loadRequest");
 
 const detailView = v.object({
   report: reportView,
@@ -191,10 +199,11 @@ export const generate = action({
       return started;
     }
 
-    // Pre-validate run existence/readiness synchronously so callers still get a
-    // thrown error for bad input. The workflow re-loads inside its own durable
-    // step for resumability.
-    await ctx.runQuery(loadAnalysisQuery, {
+    // Pre-validate candidate readiness synchronously so callers still get a
+    // thrown error for bad input. Cheap (refs only — no series); the full
+    // series is built once inside the analyze action, not here. The workflow
+    // re-loads inside its own durable step for resumability.
+    await ctx.runQuery(loadAnalysisRefsQuery, {
       ...args,
       reportId: started.reportId,
     });
@@ -223,22 +232,30 @@ const analyzeResult = v.union(
 
 export const analyze = internalAction({
   args: {
-    // request/refs cross the Rust-worker boundary (WorkerAnalysisRequest,
-    // AnalysisRefs), whose contract lives in client.worker.ts, not a Convex
-    // validator. Typing them here would either duplicate the serde shape or
-    // smuggle v.any() into a validator. See AGENTS.md schema/worker rules.
-    request: v.any(),
-    refs: v.any(),
+    projectId: v.id("projects"),
+    runId: v.id("runs"),
+    baselineIds: v.array(v.id("runs")),
+    reportId: v.id("reports"),
   },
   returns: analyzeResult,
-  handler: async (_ctx, args): Promise<Infer<typeof analyzeResult>> => {
-    const analyzed = await analyzeWorker(getWorkerConfig(), args.request);
+  handler: async (ctx, args): Promise<Infer<typeof analyzeResult>> => {
+    // Build the ~1.49 MiB request in-process instead of receiving it on the
+    // workflow step boundary (which caps step returns at 800 KiB). The series
+    // then live only in this action's memory and the worker HTTP body.
+    const loaded: LoadAnalysisResult = await ctx.runQuery(
+      loadAnalysisRequestQuery,
+      args
+    );
+    const analyzed = await analyzeWorker(getWorkerConfig(), loaded.request);
 
     if (analyzed.isErr()) {
       return { ok: false, error: toReportError(analyzed.error) };
     }
 
-    return { ok: true, result: mapAnalysisOutput(analyzed.value, args.refs) };
+    return {
+      ok: true,
+      result: mapAnalysisOutput(analyzed.value, loaded.refs),
+    };
   },
 });
 
@@ -280,7 +297,21 @@ export const loadAnalysis = internalQuery({
     baselineIds: v.array(v.id("runs")),
     reportId: v.id("reports"),
   },
-  // Returns { refs, request } for the Rust-worker boundary; see analyze above.
+  // Returns AnalysisRefs only (tiny metric-ref projection). The workflow step
+  // returns this — series stay off the 800 KiB step boundary. See analyze.
+  returns: v.any(),
+  handler: async (ctx, args) => await loadAnalysisRefs(ctx, args),
+});
+
+export const loadRequest = internalQuery({
+  args: {
+    projectId: v.id("projects"),
+    runId: v.id("runs"),
+    baselineIds: v.array(v.id("runs")),
+    reportId: v.id("reports"),
+  },
+  // Returns { refs, request } for the Rust-worker boundary; called in-process
+  // from the analyze action, never across a workflow step. See analyze above.
   returns: v.any(),
   handler: async (ctx, args) => await loadAnalysisRequest(ctx, args),
 });

@@ -304,6 +304,44 @@ const getStepEvidence = (
     : [getMetricEvidence(metric, metric.name)];
 };
 
+const toRefs = (
+  args: LoadAnalysisArgs,
+  candidateMetrics: MetricDoc[]
+): AnalysisRefs => ({
+  baselineIds: args.baselineIds,
+  candidateId: args.runId,
+  metrics: candidateMetrics.map((metric) => ({
+    id: metric._id,
+    kind: metric.kind,
+    labels: metric.labels,
+    name: metric.name,
+  })),
+  reportId: args.reportId,
+});
+
+// Refs only: the tiny metric-ref projection that crosses the 800 KiB step
+// boundary. Loads the candidate's metrics but NOT its series (the 1+ MiB
+// payload that the request build carries). The candidate is validated ready
+// here; baselines are validated when the request is built and by assertRuns.
+export const loadAnalysisRefs = async (
+  ctx: QueryCtx,
+  args: LoadAnalysisArgs
+): Promise<AnalysisRefs> => {
+  const run = await ctx.db.get(args.runId);
+
+  if (!run || run.projectId !== args.projectId) {
+    throw new Error("Run not found");
+  }
+
+  if (run.status !== "ready") {
+    throw new Error("Run is not ready");
+  }
+
+  const metrics = await listRunMetrics(ctx, args.runId);
+
+  return toRefs(args, metrics);
+};
+
 export const loadAnalysisRequest = async (
   ctx: QueryCtx,
   args: LoadAnalysisArgs
@@ -316,17 +354,7 @@ export const loadAnalysisRequest = async (
   );
 
   return {
-    refs: {
-      baselineIds: args.baselineIds,
-      candidateId: args.runId,
-      metrics: candidate.metrics.map((metric) => ({
-        id: metric._id,
-        kind: metric.kind,
-        labels: metric.labels,
-        name: metric.name,
-      })),
-      reportId: args.reportId,
-    },
+    refs: toRefs(args, candidate.metrics),
     request: {
       candidate: toNormalizedRun(candidate),
       baselines: baselines.map(toNormalizedRun),
