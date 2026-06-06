@@ -22,7 +22,7 @@ export const createAuthOptions = (
   ctx: GenericCtx<DataModel>
 ): BetterAuthOptions =>
   ({
-    appName: "Cruize",
+    appName: "Maple",
     baseURL: process.env.SITE_URL,
     secret: process.env.BETTER_AUTH_SECRET,
     database: authComponent.adapter(ctx),

@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "cargo build --manifest-path ../../crates/Cargo.toml --workspace --locked",
-    "dev": "cargo run --manifest-path ../../crates/Cargo.toml -p cruize-worker",
+    "dev": "cargo run --manifest-path ../../crates/Cargo.toml -p maple-worker",
     "test": "cargo test --manifest-path ../../crates/Cargo.toml --workspace --locked",
     "typecheck": "tsgo --noEmit",
     "check": "ultracite check"

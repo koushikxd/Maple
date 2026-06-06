@@ -28,6 +28,16 @@
       }
     },
     {
+      "includes": ["apps/web/app/layout.tsx"],
+      "linter": {
+        "rules": {
+          "security": {
+            "noDangerouslySetInnerHtml": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/xray/**"],
       "javascript": {
         "globals": ["Bun"]

@@ -32,7 +32,7 @@ import {
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
 // Stored gzip transfer cap; the worker enforces the raw decompressed cap.
 const MAX_UPLOAD_BYTES = 250 * 1024 * 1024;
-const WORKER_URL_ENV = "CRUIZE_WORKER_URL";
+const WORKER_URL_ENV = "MAPLE_WORKER_URL";
 
 const runInput = v.object({
   source: runSource,

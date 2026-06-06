@@ -270,7 +270,7 @@ describe("grid behavior", () => {
   });
 
   it("stores callable credentials encrypted and exposes only a fingerprint view", async () => {
-    vi.stubEnv("CRUIZE_SECRET_KEY", "test-secret-key-with-at-least-32-bytes");
+    vi.stubEnv("MAPLE_SECRET_KEY", "test-secret-key-with-at-least-32-bytes");
     const seed = await seedGrid();
 
     const view = await seed.owner.client.action(api.secrets.set, {
@@ -308,7 +308,7 @@ describe("grid behavior", () => {
   });
 
   it("rotates method-specific secrets without leaking old fields", async () => {
-    vi.stubEnv("CRUIZE_SECRET_KEY", "test-secret-key-with-at-least-32-bytes");
+    vi.stubEnv("MAPLE_SECRET_KEY", "test-secret-key-with-at-least-32-bytes");
     const seed = await seedGrid();
 
     await seed.owner.client.action(api.secrets.set, {

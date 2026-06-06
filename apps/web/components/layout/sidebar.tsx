@@ -1,120 +1,75 @@
 "use client";
 
-import { MoonIcon, PanelLeftClose, PanelLeftOpen, SunIcon } from "lucide-react";
-import Image from "next/image";
-import Link from "next/link";
-
-import { useTheme } from "@/components/providers/theme";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarHeader,
   SidebarMenu,
-  SidebarMenuAction,
-  SidebarMenuButton,
   SidebarMenuItem,
+  SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { cn } from "@/lib/utils";
 
-import { NAV } from "./nav";
+import { useNav } from "./nav";
 import { NavGroup } from "./nav-group";
+import { AppLogo, ProjectSwitcher } from "./project-switcher";
+import { UserMenu } from "./user-menu";
 
-const ThemeToggle = () => {
-  const { mounted, resolvedTheme, setTheme } = useTheme();
-  const dark = resolvedTheme === "dark";
+const SidebarToggleButton = () => {
+  const { state, toggleSidebar } = useSidebar();
 
-  if (!mounted) {
+  if (state === "expanded") {
     return (
-      <SidebarMenuButton tooltip="Toggle Theme">
-        <MoonIcon aria-hidden />
-        <span>Toggle Theme</span>
-      </SidebarMenuButton>
+      <Button
+        className="absolute top-1/2 right-2 size-8 -translate-y-1/2 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+        onClick={toggleSidebar}
+        size="icon"
+        variant="ghost"
+      >
+        <PanelLeftClose className="size-4" />
+        <span className="sr-only">Toggle Sidebar</span>
+      </Button>
     );
   }
 
   return (
-    <SidebarMenuButton
-      onClick={() => setTheme(dark ? "light" : "dark")}
-      tooltip={dark ? "Switch to light mode" : "Switch to dark mode"}
-    >
-      {dark ? <SunIcon aria-hidden /> : <MoonIcon aria-hidden />}
-      <span>{dark ? "Light Mode" : "Dark Mode"}</span>
-    </SidebarMenuButton>
+    <div className="absolute top-1/2 left-1/2 size-10 -translate-x-1/2 -translate-y-1/2 rounded-md bg-sidebar opacity-0 transition-opacity group-hover:opacity-100">
+      <Button
+        className="size-full text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+        onClick={toggleSidebar}
+        size="icon"
+        variant="ghost"
+      >
+        <PanelLeftOpen className="size-4" />
+        <span className="sr-only">Toggle Sidebar</span>
+      </Button>
+    </div>
   );
 };
 
 export const AppSidebar = () => {
-  const { state, toggleSidebar } = useSidebar();
+  const nav = useNav();
 
   return (
     <Sidebar collapsible="icon" variant="inset">
-      <SidebarHeader className="px-0">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              asChild
-              className="group-data-[collapsible=icon]:!size-12 group-data-[collapsible=icon]:!px-2 px-2"
-              onClick={(e) => {
-                if (state === "collapsed") {
-                  e.preventDefault();
-                  toggleSidebar();
-                }
-              }}
-              size="lg"
-              tooltip="Cruize"
-            >
-              <Link className="group/app-icon" href="/">
-                <span className="flex aspect-square size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg">
-                  <Image
-                    alt="Cruize Logo"
-                    className={cn(
-                      "size-full rounded-lg object-cover",
-                      state === "collapsed" && "group-hover/app-icon:hidden"
-                    )}
-                    height={128}
-                    loading="eager"
-                    src="/logo.jpeg"
-                    width={128}
-                  />
-                  {state === "collapsed" && (
-                    <PanelLeftOpen
-                      aria-hidden
-                      className="hidden size-4 group-hover/app-icon:block"
-                    />
-                  )}
-                </span>
-                <span className="grid flex-1 text-left leading-tight">
-                  <span className="truncate font-heading font-semibold">
-                    Cruize
-                  </span>
-                  <span className="truncate text-muted-foreground text-xs">
-                    Performance signals
-                  </span>
-                </span>
-              </Link>
-            </SidebarMenuButton>
-            <SidebarMenuAction
-              className="!top-1/2 !-translate-y-1/2"
-              onClick={toggleSidebar}
-              showOnHover
-            >
-              <PanelLeftClose />
-              <span className="sr-only">Toggle Sidebar</span>
-            </SidebarMenuAction>
-          </SidebarMenuItem>
-        </SidebarMenu>
+      <SidebarHeader className="relative px-0">
+        <AppLogo />
+        <SidebarToggleButton />
       </SidebarHeader>
       <SidebarContent>
-        {NAV.map((group) => (
-          <NavGroup group={group} key={group.label} />
+        <ProjectSwitcher />
+        <SidebarSeparator className="mx-auto my-2 w-8 group-data-[collapsible=icon]:w-4" />
+        {nav.map((group, index) => (
+          <NavGroup group={group} key={group.label ?? index} />
         ))}
       </SidebarContent>
-      <SidebarFooter>
+      <SidebarFooter className="px-0">
         <SidebarMenu>
           <SidebarMenuItem>
-            <ThemeToggle />
+            <UserMenu />
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

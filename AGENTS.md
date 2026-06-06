@@ -1,6 +1,6 @@
-# Cruize Agent Instructions
+# Maple Agent Instructions
 
-Cruize is a hackathon project for AI-driven performance analysis and regression detection. Build PS-1 first: ingest existing performance data, detect regressions against baselines, correlate likely causes, and explain findings with cited evidence. PS-2 load-test script generation is later scope.
+Maple is a hackathon project for AI-driven performance analysis and regression detection. Build PS-1 first: ingest existing performance data, detect regressions against baselines, correlate likely causes, and explain findings with cited evidence. PS-2 load-test script generation is later scope.
 
 ## Source of Truth
 

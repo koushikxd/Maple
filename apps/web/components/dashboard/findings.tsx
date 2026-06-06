@@ -1,24 +1,21 @@
 "use client";
 
-import { formatDistanceToNow } from "date-fns";
-import { CheckIcon } from "lucide-react";
-import { useState } from "react";
+import Link from "next/link";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemHeader,
-  ItemTitle,
-} from "@/components/ui/item";
+  type FindingStatus,
+  findingStatusTone,
+  type Severity,
+  severityTone,
+} from "@/components/shared/tone";
+import { Badge } from "@/components/ui/badge";
+import { relativeTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 type FindingRow = {
   _id: string;
-  severity: "low" | "medium" | "high" | "critical";
+  severity: Severity;
+  status: FindingStatus;
   summary: string;
   title: string;
   updatedAt: number;
@@ -26,58 +23,63 @@ type FindingRow = {
 
 type FindingsListProps = {
   findings: readonly FindingRow[];
+  /** When set, rows become selectable buttons (inbox); otherwise link to `/findings`. */
+  onSelect?: (findingId: string) => void;
+  selectedId?: string | null;
 };
 
-const SEVERITY_TONE: Record<
-  FindingRow["severity"],
-  "secondary" | "default" | "destructive"
-> = {
-  low: "secondary",
-  medium: "default",
-  high: "destructive",
-  critical: "destructive",
-};
+const Row = ({
+  finding,
+  selected,
+}: {
+  finding: FindingRow;
+  selected: boolean;
+}) => (
+  <div
+    className={cn(
+      "space-y-1.5 rounded-xl border border-foreground/10 px-3.5 py-3 transition-colors",
+      selected
+        ? "border-foreground/25 bg-muted"
+        : "hover:border-foreground/20 hover:bg-muted/50"
+    )}
+  >
+    <div className="flex items-center gap-2">
+      <Badge variant={severityTone[finding.severity]}>{finding.severity}</Badge>
+      <Badge variant={findingStatusTone[finding.status]}>
+        {finding.status}
+      </Badge>
+      <span className="ml-auto text-[11px] text-muted-foreground/60">
+        {relativeTime(finding.updatedAt)}
+      </span>
+    </div>
+    <p className="font-medium text-sm leading-snug">{finding.title}</p>
+    <p className="line-clamp-2 text-muted-foreground text-xs leading-relaxed">
+      {finding.summary}
+    </p>
+  </div>
+);
 
-export const FindingsList = ({ findings }: FindingsListProps) => {
-  const [resolving, setResolving] = useState<string | null>(null);
-
-  const resolve = (findingId: string) => {
-    setResolving(findingId);
-    window.setTimeout(() => {
-      setResolving(null);
-    }, 250);
-  };
-
-  return (
-    <ItemGroup>
-      {findings.map((finding) => (
-        <Item key={finding._id} variant="outline">
-          <ItemContent>
-            <ItemHeader>
-              <Badge variant={SEVERITY_TONE[finding.severity]}>
-                {finding.severity}
-              </Badge>
-              <ItemTitle>{finding.title}</ItemTitle>
-            </ItemHeader>
-            <ItemDescription>{finding.summary}</ItemDescription>
-            <p className="text-muted-foreground text-xs">
-              Updated{" "}
-              {formatDistanceToNow(finding.updatedAt, { addSuffix: true })}
-            </p>
-          </ItemContent>
-          <ItemActions>
-            <Button
-              disabled={resolving === finding._id}
-              onClick={() => resolve(finding._id)}
-              size="sm"
-              variant="ghost"
-            >
-              <CheckIcon aria-hidden />
-              Resolve
-            </Button>
-          </ItemActions>
-        </Item>
-      ))}
-    </ItemGroup>
-  );
-};
+export const FindingsList = ({
+  findings,
+  onSelect,
+  selectedId,
+}: FindingsListProps) => (
+  <div className="space-y-2">
+    {findings.map((finding) =>
+      onSelect ? (
+        <button
+          className="block w-full text-left"
+          key={finding._id}
+          onClick={() => onSelect(finding._id)}
+          type="button"
+        >
+          <Row finding={finding} selected={selectedId === finding._id} />
+        </button>
+      ) : (
+        <Link className="block" href="/findings" key={finding._id}>
+          <Row finding={finding} selected={false} />
+        </Link>
+      )
+    )}
+  </div>
+);

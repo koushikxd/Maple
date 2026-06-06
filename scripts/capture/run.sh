@@ -106,6 +106,6 @@ case "$mode" in
 esac
 
 log_step "validating captured fixture budget"
-cargo test --manifest-path "$ROOT/crates/Cargo.toml" -p cruize-ingest captured_budget_should_stay_bounded -- --nocapture
+cargo test --manifest-path "$ROOT/crates/Cargo.toml" -p maple-ingest captured_budget_should_stay_bounded -- --nocapture
 
 log_step "capture complete"

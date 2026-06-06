@@ -1,8 +1,9 @@
 "use client";
 
-import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { AssistantProvider } from "@/components/assistant/context";
+import { AssistantPanel } from "@/components/assistant/panel";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -13,20 +14,10 @@ type ShellProps = {
   children: ReactNode;
 };
 
-export const Shell = ({ children }: ShellProps) => {
-  const pathname = usePathname();
-  const defaultOpen = pathname !== "/";
-
-  if (pathname === "/auth") {
-    return children;
-  }
-
-  return (
-    <TooltipProvider>
-      <SidebarProvider
-        className="h-svh overflow-hidden"
-        defaultOpen={defaultOpen}
-      >
+export const Shell = ({ children }: ShellProps) => (
+  <TooltipProvider>
+    <AssistantProvider>
+      <SidebarProvider className="h-svh overflow-hidden">
         <AppSidebar />
         <SidebarInset className="min-h-0 overflow-hidden transition-[margin,width] duration-500 ease-in-out">
           <AppHeader />
@@ -35,6 +26,7 @@ export const Shell = ({ children }: ShellProps) => {
           </div>
         </SidebarInset>
       </SidebarProvider>
-    </TooltipProvider>
-  );
-};
+      <AssistantPanel />
+    </AssistantProvider>
+  </TooltipProvider>
+);

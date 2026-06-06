@@ -1,7 +1,6 @@
-import { Geist_Mono, IBM_Plex_Sans, Roboto } from "next/font/google";
+import { Geist_Mono, IBM_Plex_Sans, Inter } from "next/font/google";
 
 import "@/app/globals.css";
-import { Shell } from "@/components/layout/shell";
 import { ConvexClientProvider } from "@/components/providers/convex";
 import { ThemeProvider } from "@/components/providers/theme";
 import { Toaster } from "@/components/ui/sonner";
@@ -13,7 +12,7 @@ const ibmPlexSansHeading = IBM_Plex_Sans({
   variable: "--font-heading",
 });
 
-const roboto = Roboto({ subsets: ["latin"], variable: "--font-sans" });
+const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
 const fontMono = Geist_Mono({
   subsets: ["latin"],
@@ -31,16 +30,23 @@ export const RootLayout = async ({
         "antialiased",
         fontMono.variable,
         "font-sans",
-        roboto.variable,
+        inter.variable,
         ibmPlexSansHeading.variable
       )}
       lang="en"
       suppressHydrationWarning
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||((!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.add(d?'dark':'light');}catch(e){}})()`,
+          }}
+        />
+      </head>
       <body suppressHydrationWarning>
         <ConvexClientProvider initialToken={token}>
           <ThemeProvider>
-            <Shell>{children}</Shell>
+            {children}
             <Toaster />
           </ThemeProvider>
         </ConvexClientProvider>

@@ -4,7 +4,7 @@
 //! compressed, decompressed, streamed, and retained counts:
 //!
 //! ```sh
-//! cargo build --release --example ingest_rss -p cruize-worker
+//! cargo build --release --example ingest_rss -p maple-worker
 //! /usr/bin/time -l ./target/release/examples/ingest_rss [points] [k6|prometheus]
 //! /usr/bin/time -v ./target/release/examples/ingest_rss [points] [k6|prometheus]
 //! ```
@@ -16,8 +16,8 @@ use std::{
 };
 
 use bytes::Bytes;
-use cruize_ingest::{IngestError, RunSource, parse_source_streaming};
 use flate2::{Compression, bufread::MultiGzDecoder, write::GzEncoder};
+use maple_ingest::{IngestError, RunSource, parse_source_streaming};
 
 const MAX_DECOMPRESSED_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const DEFAULT_POINTS: usize = 6_000_000;
@@ -180,15 +180,15 @@ fn main() -> Result<(), ProbeError> {
     Ok(())
 }
 
-fn metric_count(output: &cruize_ingest::IngestOutput) -> u64 {
+fn metric_count(output: &maple_ingest::IngestOutput) -> u64 {
     output
         .metrics
         .iter()
         .map(|metric| match metric.stats {
-            cruize_ingest::MetricStats::Latency { count, .. }
-            | cruize_ingest::MetricStats::Throughput { count, .. }
-            | cruize_ingest::MetricStats::ErrorRate { count, .. }
-            | cruize_ingest::MetricStats::Infra { count, .. } => count,
+            maple_ingest::MetricStats::Latency { count, .. }
+            | maple_ingest::MetricStats::Throughput { count, .. }
+            | maple_ingest::MetricStats::ErrorRate { count, .. }
+            | maple_ingest::MetricStats::Infra { count, .. } => count,
         })
         .sum()
 }

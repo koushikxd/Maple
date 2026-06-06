@@ -2,7 +2,7 @@
 
 use std::{env, fs, process::ExitCode};
 
-use cruize_ingest::{K6Adapter, PrometheusAdapter, SourceAdapter, SourceInput};
+use maple_ingest::{K6Adapter, PrometheusAdapter, SourceAdapter, SourceInput};
 
 fn main() -> ExitCode {
     match run() {
@@ -21,7 +21,7 @@ fn run() -> Result<String, String> {
     let args = env::args().collect::<Vec<_>>();
 
     if args.len() != 4 {
-        return Err("usage: cruize-ingest-export <k6|prometheus> <path> <name>".to_owned());
+        return Err("usage: maple-ingest-export <k6|prometheus> <path> <name>".to_owned());
     }
 
     let source = args[1].as_str();

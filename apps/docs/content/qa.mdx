@@ -1,6 +1,6 @@
 ---
 title: QA and verification
-description: Current checks and required gates for Cruize.
+description: Current checks and required gates for Maple.
 icon: CircleCheckBig
 ---
 
@@ -89,7 +89,7 @@ pnpm --filter @workspace/api exec tsx ../../scripts/upload-ingest-e2e.ts
 ```
 
 The live Convex storage smoke is opt-in. It needs `CONVEX_URL`, `CONVEX_ADMIN_KEY`, and a
-deployment-visible `CRUIZE_WORKER_URL`:
+deployment-visible `MAPLE_WORKER_URL`:
 
 ```bash
 pnpm --filter @workspace/api exec tsx ../../scripts/upload-ingest-live.ts
@@ -104,31 +104,96 @@ Convex deployment and storage URL topology.
 API smoke and integration currently target the same grid test file, and web smoke and integration
 currently target the same scaffold page test. Broaden these targets as product flows land.
 
-## Demo path (Slice 1)
+## Manual smoke
 
-Manual smoke pass for the home upload + dashboard:
+A full manual pass over the live product. Each scenario lists the happy path and the obvious
+error case. Routes are flat and project-scoped via the active-project cookie (`useActiveProjectId`)
+— there is no project id in the URL; switching projects keeps you on the same section. Verified
+against the web app on 2026-05-30.
 
-- **Shell** — sidebar visible, collapsed by default on `/`, expanded on `/dashboard`. Press `b` to
-  toggle. Resize to 375 px width — sidebar collapses to a sheet. Press `d` to flip light/dark.
-- **Home** (`/`) — upload card renders with drop zone, hint, status row, dashboard CTA.
-  - Drop a `.txt` file: red status row, sonner error toast, and `File rejected` message.
-  - Drop an oversized `.json` (> 250 MB): same rejection path, message names the cap.
-  - Drop a valid `.json` / `.jtl` / `.log`: status progresses to `Uploading`, then settles on
-    `Failed` with the inline placeholder alert. This is expected until the UI calls
-    `ingest.generateUploadUrl` and `ingest.upload`.
-- **Dashboard** (`/dashboard`) — `Demo view` banner above three card placeholders that render the
-  empty states from `components/empty/*`. Authenticated project data lands with Better Auth screens.
-- **Breadcrumb** reflects the active route. **User menu** offers theme toggle and a disabled
-  sign-out placeholder until Better Auth screens land.
+Global shortcuts: **`d`** flips light/dark (bare key, ignored while typing); **`⌘B` / `Ctrl+B`**
+toggles the sidebar; **`⌘K` / `Ctrl+K`** opens the assistant panel.
 
-## Slice 2 — Chat
+### Auth + shell
 
-Manual smoke pass for `/chat`:
+- Signed-out, hit any in-app route (`/`, `/runs`, `/reports`, `/findings`, `/chat`, `/settings`):
+  the `(app)` layout server-redirects to `/auth`.
+- `/auth` renders the split sign-in / sign-up screen. Sign in with valid email + password → land
+  on `/` and the shell mounts.
+- **Error** — wrong credentials or a password under 8 chars: inline error message under the form
+  **and** a sonner error toast; you stay on `/auth`.
+- First login with no projects → onboarding screen prompts you to create the first project; on
+  submit it sets the active-project cookie and the shell loads.
+- Sidebar shows the **Workspace** group: Dashboard `/`, Runs `/runs`, Reports `/reports`,
+  Findings `/findings`, Chat `/chat`, Settings `/settings`. Active route is highlighted. Project
+  switcher sits in the sidebar header; the footer has the **Dark/Light Mode** toggle button.
+- Header: **Upload** dialog, **Ask** (⌘K) button, and the user menu (name + email + **Sign out**).
+  Sign out returns to `/auth`.
+- Resize to 375 px — the sidebar collapses to a sheet; everything stays reachable.
 
-- Sidebar shows **Chat** entry with `MessageSquare` icon under Workspace.
-- Greeting renders "How can I help you today?"
-- Empty textarea: send button disabled. Typing enables it. `Enter` submits, `Shift+Enter` newlines.
-- After send: submitted message appears below the input.
-- `+` button opens file picker. Selected images render previews, other files render file cards. No network
-  upload happens until the chat backend lands.
-- Theme toggle (`d`) flips bubbles + container via shadcn tokens. 375 px width fits cleanly.
+### Upload
+
+Open the header **Upload** dialog (or, on a first-run `/`, the inline upload card). It drives the
+3-step k6 ingest (`ingest.generateUploadUrl` → POST to storage → `ingest.upload`).
+
+- **Happy path** — drop a valid k6 result (`.json` / `.jsonl` / `.jtl` / `.log`, ≤ 250 MB). Phase
+  label progresses `Validating file… → Uploading to storage… → Parsing and indexing… → Analysis
+  ready`, the progress bar fills green, and a success toast **"Analysis ready"** appears. The new
+  run then shows under `/runs` and feeds the dashboard overview.
+- **Error — wrong type** — drop a `.txt`: rejected immediately, red status row, label
+  `Unsupported format. Use .json, .jsonl, .jtl, .log.`, and a **"File rejected"** error toast.
+- **Error — too large** — drop a `.json` over 250 MB: rejected with `File exceeds 250 MB cap.`
+- **Error — empty file** — `File is empty.`
+- **Error — no active project** — `Open a project before uploading.` ("No project selected" toast).
+- A failed upload shows **Try again**; a finished one shows **Upload another** to reset the card.
+
+### Overview
+
+- `/` is the dashboard. While `useProjectOverview` loads → skeleton (title + 4 stat cards + chart
+  placeholders). With no runs → **FirstRun** hero + upload card. With data → **Overview**: stat
+  cards plus recent runs / reports / findings lists, all from live Convex (no mock data).
+- `/runs` — loading skeleton → empty state ("No runs yet" + upload) → runs table. Click a row →
+  `/runs/[runId]`: run summary (duration, requests, error rate, p95) and per-metric trend charts.
+
+### Report — generate, trace, detail
+
+- On a run detail, **Generate report** (`SparklesIcon`) sits beside a baseline dropdown listing
+  earlier **ready** runs (most recent first). With no earlier ready run the button is disabled and
+  the tooltip reads "No earlier ready run to use as a baseline yet."
+- **Happy path** — pick a baseline, click Generate: a **"Generating report…"** loading toast fires
+  and you route to `/reports/[reportId]` as soon as the `generating` report appears in the reactive
+  query (you don't wait for the action to resolve). The page shows the **live agent trace** — an
+  ordered timeline of `detector` / `correlator` / `skeptic` / `lead` steps; the in-flight step
+  shimmers (`animate-pulse`), done steps get a check, failures get a red X.
+- When the job finishes the report flips to **ready**: verdict badge (passed / failed /
+  inconclusive), summary headline + body, recommendation, the findings list, evidence chips, and
+  the full trace collapsed into an accordion ("Analysis trace · N steps").
+- **Error** — if the job fails the report shows **failed** status with the error message and a
+  **Retry analysis** button that re-fires `generate`. A toast **"Report failed"** also appears.
+- `/reports` — loading skeleton → "No reports yet" empty state → report cards sorted by recency.
+
+### Findings
+
+- `/findings` — tabs **open / acknowledged / resolved** filter the inbox. Loading → skeleton; an
+  empty open inbox → "No open findings"; other empty tabs → "No {status} findings."
+- Two-column on desktop (list + detail pane), list + sheet on mobile. Selecting a finding opens
+  detail: severity badge (low / medium / high / critical), status badge, title, summary, relative
+  time, recommendation, and evidence chips.
+- **Status transitions** — open offers **Acknowledge** + **Resolve**; acknowledged offers
+  **Resolve** + **Reopen**; resolved offers **Reopen**. Each fires `findings.updateStatus`, shows a
+  success toast (e.g. "Finding resolved"), and the item moves between tabs. Action buttons disable
+  while the mutation is in flight.
+- **Error** — if the mutation fails: **"Could not update finding"** toast with the cause.
+
+### Citations / assistant
+
+- Open the assistant with **⌘K** (right-side panel) or visit **`/chat`** (full page). Both share
+  one thread via `useAssistantThread`, so a conversation persists when you switch surfaces.
+- Empty state shows example prompts ("What regressed in the latest run?", "Summarize the open
+  findings.", "Why did p95 latency increase?"). Composer: `Enter` submits, `Shift+Enter` newlines;
+  the send button is disabled while the input is empty or a request is in flight.
+- **Happy path** — ask a question: the turn shows pending ("Thinking…") then the answer plus
+  **evidence chips** (citations). Run and report chips link to their detail pages; metric /
+  artifact / extract / step / connection chips are inert. The same evidence chips render in report
+  detail and finding detail.
+- **Error** — if `assistant.ask` fails the turn renders the error inline in red.

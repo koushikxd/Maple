@@ -351,7 +351,7 @@ describe("report lifecycle", () => {
   });
 
   it("does not rerun worker analysis when report generation reuses an in-flight report", async () => {
-    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+    vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
     const seed = await seedReportData();
     const fetchWorker = vi.fn(
       async () =>
@@ -485,7 +485,7 @@ describe("report lifecycle", () => {
   });
 
   it("yields a non-inconclusive verdict when the worker analyzes 3 baselines", async () => {
-    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
+    vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
     const seed = await seedReportData();
     const started = await startReport(seed);
     vi.stubGlobal(

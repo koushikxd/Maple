@@ -5,7 +5,6 @@ export const BrandPanel = () => (
     <div className="relative h-full w-full overflow-hidden rounded-sm">
       <Image
         alt=""
-        aria-hidden
         className="object-cover"
         fill
         priority
@@ -19,7 +18,7 @@ export const BrandPanel = () => (
             className="size-full object-cover"
             height={128}
             loading="eager"
-            src="/logo.jpeg"
+            src="/app-logo.jpeg"
             width={128}
           />
         </span>

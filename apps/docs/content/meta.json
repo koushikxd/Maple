@@ -1,10 +1,11 @@
 {
-  "title": "Cruize",
+  "title": "Maple",
   "pages": [
     "index",
     "context",
     "architecture",
     "database",
+    "api-reference",
     "backend-gaps",
     "agentic-backend",
     "prompting",

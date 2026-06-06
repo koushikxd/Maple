@@ -270,7 +270,7 @@ complete.
 - Public reads must return UI-safe data only.
 - Callable secret encryption/decryption is isolated to Node actions. Queries and mutations only see
   encrypted stored payloads or fingerprint-only views.
-- Live Prometheus fetches require `CRUIZE_PROMETHEUS_ALLOWED_HOSTS`, reject non-http protocols,
+- Live Prometheus fetches require `MAPLE_PROMETHEUS_ALLOWED_HOSTS`, reject non-http protocols,
   embedded credentials, missing hostnames, and non-allowlisted hostnames before fetch.
 - Do not log PII, auth headers, cookies, raw request headers, user agents, or secret-bearing payloads.
 

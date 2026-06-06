@@ -32,7 +32,7 @@ export const POST = async (request: Request) => {
   }
 
   const resolvedProjectId =
-    parsed.data.projectId ?? process.env.CRUIZE_DEMO_PROJECT_ID;
+    parsed.data.projectId ?? process.env.MAPLE_DEMO_PROJECT_ID;
 
   if (!resolvedProjectId) {
     return new Response("Missing projectId", { status: 400 });
@@ -45,7 +45,7 @@ export const POST = async (request: Request) => {
     messages as Parameters<typeof agent.stream>[0],
     {
       providerOptions: {
-        openai: { serviceTier: "priority", promptCacheKey: "cruize-qa-v1" },
+        openai: { serviceTier: "priority", promptCacheKey: "maple-qa-v1" },
       },
     }
   );

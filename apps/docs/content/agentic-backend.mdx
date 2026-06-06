@@ -126,7 +126,7 @@ narrate(evidencePack: { verdict, summary, recommendation?, evidence[], budget })
   -> { summary?, recommendation?, citations[] }
 ```
 
-`citations[]` are verbatim substrings from `evidencePack.evidence`. The narration must not return or mutate `verdict`, `title`, `findings`, `metrics`, `evidence`, or any numeric value. The Convex deployment needs `OPENAI_API_KEY` set in its own env (optional `CRUIZE_MASTRA_MODEL`, default `gpt-5.4-mini`).
+`citations[]` are verbatim substrings from `evidencePack.evidence`. The narration must not return or mutate `verdict`, `title`, `findings`, `metrics`, `evidence`, or any numeric value. The Convex deployment needs `OPENAI_API_KEY` set in its own env (optional `MAPLE_MASTRA_MODEL`, default `gpt-5.4-mini`).
 
 ### Q&A path — async, streamed through Convex
 

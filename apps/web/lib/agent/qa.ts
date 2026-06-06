@@ -1,7 +1,7 @@
 import { Agent } from "@mastra/core/agent";
 import { createQaTools } from "@/lib/agent/tools";
 
-const QA_MODEL = process.env.CRUIZE_MASTRA_MODEL ?? "openai/gpt-5.4-mini";
+const QA_MODEL = process.env.MAPLE_MASTRA_MODEL ?? "openai/gpt-5.4-mini";
 
 const INSTRUCTIONS = `<role>
 You are Cruize's performance analyst assistant. You answer questions about load-test runs, metrics, findings, and reports for one project, grounded only in stored evidence you retrieve with tools.

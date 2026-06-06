@@ -1,5 +1,5 @@
-import { formatDistanceToNow } from "date-fns";
-
+import Link from "next/link";
+import { type RunStatus, runStatusTone } from "@/components/shared/tone";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -9,6 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { formatDuration, relativeTime } from "@/lib/format";
 
 type RunRow = {
   _id: string;
@@ -16,30 +17,11 @@ type RunRow = {
   name: string;
   source: string;
   startedAt: number;
-  status: "processing" | "ready" | "failed";
+  status: RunStatus;
 };
 
 type RunsTableProps = {
   runs: readonly RunRow[];
-};
-
-const STATUS_TONE: Record<
-  RunRow["status"],
-  "secondary" | "default" | "destructive"
-> = {
-  processing: "secondary",
-  ready: "default",
-  failed: "destructive",
-};
-
-const formatDuration = (startedAt: number, endedAt: number) => {
-  const seconds = Math.max(0, Math.round((endedAt - startedAt) / 1000));
-  if (seconds < 60) {
-    return `${seconds}s`;
-  }
-  const minutes = Math.floor(seconds / 60);
-  const rest = seconds % 60;
-  return rest === 0 ? `${minutes}m` : `${minutes}m ${rest}s`;
 };
 
 export const RunsTable = ({ runs }: RunsTableProps) => (
@@ -55,17 +37,24 @@ export const RunsTable = ({ runs }: RunsTableProps) => (
     </TableHeader>
     <TableBody>
       {runs.map((run) => (
-        <TableRow key={run._id}>
-          <TableCell className="font-medium">{run.name}</TableCell>
+        <TableRow className="group" key={run._id}>
+          <TableCell className="font-medium">
+            <Link
+              className="-mx-1 block rounded px-1 transition-colors hover:underline group-hover:text-foreground"
+              href={`/runs/${run._id}`}
+            >
+              {run.name}
+            </Link>
+          </TableCell>
           <TableCell>
-            <Badge variant={STATUS_TONE[run.status]}>{run.status}</Badge>
+            <Badge variant={runStatusTone[run.status]}>{run.status}</Badge>
           </TableCell>
           <TableCell className="text-muted-foreground">{run.source}</TableCell>
-          <TableCell className="text-muted-foreground">
+          <TableCell className="text-muted-foreground tabular-nums">
             {formatDuration(run.startedAt, run.endedAt)}
           </TableCell>
           <TableCell className="text-right text-muted-foreground">
-            {formatDistanceToNow(run.startedAt, { addSuffix: true })}
+            {relativeTime(run.startedAt)}
           </TableCell>
         </TableRow>
       ))}

@@ -36,7 +36,7 @@ export function baseOptions(): BaseLayoutProps {
           <span className="grid size-6 place-items-center rounded-md border border-fd-primary/30 bg-fd-primary font-semibold text-fd-primary-foreground text-xs">
             C
           </span>
-          <span>Cruize</span>
+          <span>Maple</span>
         </span>
       ),
       transparentMode: "top",

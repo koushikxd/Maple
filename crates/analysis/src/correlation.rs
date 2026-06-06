@@ -1,6 +1,6 @@
 //! Correlation contracts for related metric windows.
 
-use cruize_ingest::Point;
+use maple_ingest::Point;
 
 use crate::{
     error::AnalysisError,
@@ -99,7 +99,7 @@ fn last_timestamp(left: &[Point], right: &[Point]) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use cruize_ingest::Point;
+    use maple_ingest::Point;
 
     use super::correlate;
 

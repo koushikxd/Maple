@@ -1,6 +1,6 @@
 ---
 title: Start here
-description: Source-of-truth map, implementation status, and developer setup for Cruize.
+description: Source-of-truth map, implementation status, and developer setup for Maple.
 icon: House
 ---
 
@@ -13,7 +13,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 
-Cruize is a PS-1 hackathon project: ingest existing performance evidence, detect regressions
+Maple is a PS-1 hackathon project: ingest existing performance evidence, detect regressions
 deterministically, correlate likely causes, and explain findings with cited evidence.
 
 PS-2 load-test generation is later scope. It is not part of the first slice.
@@ -102,7 +102,7 @@ Verified against code on 2026-05-29.
 | Report generation | Implemented for PS-1 | `reports.generate` authorizes runs, starts the durable workflow, calls worker `/analyze`, maps deterministic output, narrates from the Evidence Pack when configured, and persists ready/failed reports. |
 | Search and assistant | Implemented for PS-1 | stored-evidence search, guarded live Prometheus, callable secrets, and deterministic stateless assistant answers are wired. |
 | Web app | Scaffold | Convex provider and shadcn shell exist. Dashboard, upload, report, finding, assistant, and auth screens are not implemented. |
-| CLI and skill | Partially implemented | No `packages/cli` exists. The Codex-local project skill lives at `.agents/skills/cruize` and stays thin around the API/report contract. |
+| CLI and skill | Partially implemented | No `packages/cli` exists. The Codex-local project skill lives at `.agents/skills/mastra` and stays thin around the API/report contract. |
 
 ## PS-1 path
 

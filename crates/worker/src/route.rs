@@ -4,9 +4,9 @@ use axum::{
     routing::{get, post},
 };
 use bytes::{Bytes, BytesMut};
-use cruize_analysis::{AnalysisOutput, AnalysisRequest, analyze as analyze_run};
-use cruize_ingest::{IngestOutput, RunSource, SourceInput, parse_source, parse_source_streaming};
 use flate2::bufread::MultiGzDecoder;
+use maple_analysis::{AnalysisOutput, AnalysisRequest, analyze as analyze_run};
+use maple_ingest::{IngestOutput, RunSource, SourceInput, parse_source, parse_source_streaming};
 
 use crate::{
     error::WorkerError,

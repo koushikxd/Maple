@@ -152,15 +152,15 @@ const startWorker = async () => {
     "--manifest-path",
     "crates/Cargo.toml",
     "-p",
-    "cruize-worker",
+    "maple-worker",
   ];
 
-  info("building cruize-worker (first run compiles, can take a minute)…");
+  info("building maple-worker (first run compiles, can take a minute)…");
   await exec("cargo", ["build", ...cargo], { cwd: ROOT });
 
   const child = spawn("cargo", ["run", ...cargo], {
     cwd: ROOT,
-    env: { ...process.env, CRUIZE_WORKER_ADDR: addr },
+    env: { ...process.env, MAPLE_WORKER_ADDR: addr },
     stdio: "ignore",
   });
 
@@ -383,7 +383,7 @@ it(
     // Point the Convex analyze action at the live worker so the verdict is the
     // real engine's output. This action runs in Node and POSTs to /analyze — it
     // is not subject to the worker's artifact-fetch SSRF guard.
-    process.env.CRUIZE_WORKER_URL = worker.baseUrl;
+    process.env.MAPLE_WORKER_URL = worker.baseUrl;
 
     step(4, "Starting the report and running deterministic analysis");
     const started = await owner.client.mutation(api.reports.start, {

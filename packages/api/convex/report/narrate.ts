@@ -13,7 +13,7 @@ import {
   evidencePack,
 } from "./validators.report";
 
-const MODEL_ENV = "CRUIZE_MASTRA_MODEL";
+const MODEL_ENV = "MAPLE_MASTRA_MODEL";
 const DEFAULT_MODEL = "gpt-5.4-mini";
 const KEY_ENV = "OPENAI_API_KEY";
 
@@ -145,7 +145,7 @@ const generateNarration = async (
       providerOptions: {
         openai: {
           serviceTier: "priority",
-          promptCacheKey: "cruize-narrate-v1",
+          promptCacheKey: "maple-narrate-v1",
         },
       },
       messages: [

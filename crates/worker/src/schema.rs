@@ -3,7 +3,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use cruize_ingest::RunSource;
+use maple_ingest::RunSource;
 use serde::{Deserialize, Serialize};
 
 /// Request accepted by the worker ingest endpoint.

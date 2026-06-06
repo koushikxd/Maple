@@ -157,8 +157,8 @@ There are no `cache_control` markers to set, unlike Anthropic. Two things make t
   goes in the user turn. Nothing static leaks into the user turn; nothing dynamic leaks into the
   system turn.
 - **Set `promptCacheKey`.** Pass `providerOptions.openai.promptCacheKey` for routing stability so the
-  same prefix lands on the same cache. The shipped keys are `cruize-narrate-v1` (narration) and
-  `cruize-qa-v1` (Q&A). Bump the suffix when the static prefix changes materially, so a stale cache
+  same prefix lands on the same cache. The shipped keys are `maple-narrate-v1` (narration) and
+  `maple-qa-v1` (Q&A). Bump the suffix when the static prefix changes materially, so a stale cache
   is not reused.
 
 Because of this, treat the static prefix as append-mostly. Reordering or rewording the system prompt

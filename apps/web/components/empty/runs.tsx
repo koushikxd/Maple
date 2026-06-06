@@ -22,7 +22,7 @@ export const RunsEmpty = ({ action }: RunsEmptyProps) => (
       </EmptyMedia>
       <EmptyTitle>No runs yet</EmptyTitle>
       <EmptyDescription>
-        Upload a k6, JMeter, or Gatling artifact to record the first run.
+        Upload a k6 result file to record the first run.
       </EmptyDescription>
     </EmptyHeader>
     {action ? <EmptyContent>{action}</EmptyContent> : null}

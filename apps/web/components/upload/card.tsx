@@ -1,29 +1,33 @@
 "use client";
 
-import { FileUpIcon, InfoIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useCallback, useReducer } from "react";
 import { toast } from "sonner";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Card, CardContent } from "@/components/ui/card";
+import {
+  type UploadError,
+  type UploadResult,
+  useActiveProjectId,
+  useUploadArtifact,
+} from "@/lib/api";
 
-import { type UploadError, uploadArtifact } from "./client";
 import { validateFile } from "./schema";
-import { type UploadPhase, UploadStatus } from "./status";
+import { type UploadPhase, UploadProgress } from "./status";
 import { UploadZone } from "./zone";
 
 type State = {
   phase: UploadPhase;
   fileName: string | null;
+  fileSize: number | null;
   message: string | null;
   error: UploadError | null;
 };
 
 type Action =
   | { type: "reset" }
-  | { type: "select"; fileName: string }
-  | { type: "invalid"; fileName: string; message: string }
-  | { type: "uploading"; fileName: string }
+  | { type: "select"; fileName: string; fileSize: number }
+  | { type: "invalid"; fileName: string; fileSize: number; message: string }
+  | { type: "uploading"; fileName: string; fileSize: number }
   | { type: "ingesting" }
   | { type: "done" }
   | { type: "fail"; error: UploadError };
@@ -31,6 +35,7 @@ type Action =
 const INITIAL: State = {
   phase: "idle",
   fileName: null,
+  fileSize: null,
   message: null,
   error: null,
 };
@@ -43,6 +48,7 @@ const reducer = (state: State, action: Action): State => {
       return {
         phase: "validating",
         fileName: action.fileName,
+        fileSize: action.fileSize,
         message: null,
         error: null,
       };
@@ -50,6 +56,7 @@ const reducer = (state: State, action: Action): State => {
       return {
         phase: "failed",
         fileName: action.fileName,
+        fileSize: action.fileSize,
         message: action.message,
         error: { code: "validation", message: action.message },
       };
@@ -57,6 +64,7 @@ const reducer = (state: State, action: Action): State => {
       return {
         phase: "uploading",
         fileName: action.fileName,
+        fileSize: action.fileSize,
         message: null,
         error: null,
       };
@@ -76,82 +84,90 @@ const reducer = (state: State, action: Action): State => {
   }
 };
 
-const PROJECT_ID_PLACEHOLDER = "pending";
+type UploadCardProps = {
+  /** Fired after a run is created — used by the dialog to close as we navigate. */
+  onSuccess?: (result: UploadResult) => void;
+};
 
-export const UploadCard = () => {
+export const UploadCard = ({ onSuccess }: UploadCardProps) => {
+  const router = useRouter();
   const [state, dispatch] = useReducer(reducer, INITIAL);
+  const projectId = useActiveProjectId();
+  const uploadArtifact = useUploadArtifact();
   const busy = state.phase === "uploading" || state.phase === "ingesting";
 
-  const handleFile = useCallback(async (file: File) => {
-    dispatch({ type: "select", fileName: file.name });
+  const handleFile = useCallback(
+    async (file: File) => {
+      dispatch({ type: "select", fileName: file.name, fileSize: file.size });
 
-    const issue = validateFile(file);
-    if (issue) {
-      dispatch({
-        type: "invalid",
-        fileName: file.name,
-        message: issue.message,
-      });
-      toast.error("File rejected", { description: issue.message });
-      return;
-    }
+      const issue = validateFile(file);
+      if (issue) {
+        dispatch({
+          type: "invalid",
+          fileName: file.name,
+          fileSize: file.size,
+          message: issue.message,
+        });
+        toast.error("File rejected", { description: issue.message });
+        return;
+      }
 
-    dispatch({ type: "uploading", fileName: file.name });
-    const pending = toast.loading(`Uploading ${file.name}…`);
+      if (!projectId) {
+        const message = "Open a project before uploading.";
+        dispatch({ type: "fail", error: { code: "validation", message } });
+        toast.error("No project selected", { description: message });
+        return;
+      }
 
-    const outcome = await uploadArtifact(file, PROJECT_ID_PLACEHOLDER);
+      dispatch({ type: "uploading", fileName: file.name, fileSize: file.size });
+      const pending = toast.loading(`Uploading ${file.name}…`);
 
-    if (outcome.ok) {
-      dispatch({ type: "done" });
-      toast.success("Analysis ready", {
+      const outcome = await uploadArtifact(file, projectId, () =>
+        dispatch({ type: "ingesting" })
+      );
+
+      if (outcome.ok) {
+        const { runId } = outcome.value;
+        if (runId === null) {
+          const message = "Couldn't parse that file into a run.";
+          dispatch({ type: "fail", error: { code: "validation", message } });
+          toast.error("Upload failed", { id: pending, description: message });
+          return;
+        }
+
+        dispatch({ type: "done" });
+        toast.success("Run ready", {
+          id: pending,
+          description: "Opening run…",
+        });
+        onSuccess?.(outcome.value);
+        router.push(`/runs/${runId}`);
+        return;
+      }
+
+      dispatch({ type: "fail", error: outcome.error });
+      toast.error("Upload paused", {
         id: pending,
-        description: "Open the dashboard to review findings.",
+        description: outcome.error.message,
       });
-      return;
-    }
-
-    dispatch({ type: "fail", error: outcome.error });
-    toast.error("Upload paused", {
-      id: pending,
-      description: outcome.error.message,
-    });
-  }, []);
+    },
+    [onSuccess, projectId, router, uploadArtifact]
+  );
 
   return (
-    <div className="mx-auto w-full max-w-xl rounded-[2rem] bg-neutral-800 px-px pt-2 pb-px text-neutral-50 shadow-xl sm:pt-3">
-      <div className="flex flex-col gap-1 px-6 pt-4 pb-6">
-        <div className="flex items-center gap-2">
-          <FileUpIcon aria-hidden className="size-5" />
-          <h1 className="font-semibold text-xl tracking-tight">Upload File</h1>
-        </div>
-        <p className="text-neutral-400 text-sm">
-          Please drop a performance test file here to start the analysis.
-        </p>
-      </div>
-      <Card className="rounded-[2rem] bg-card p-6 text-card-foreground shadow-inner">
-        <CardContent className="grid gap-4 p-0">
-          <UploadZone disabled={busy} onFile={handleFile} />
-          <UploadStatus
-            fileName={state.fileName}
-            message={state.message}
-            phase={state.phase}
-          />
-          {state.error?.code === "backend-not-ready" ? (
-            <Alert>
-              <InfoIcon aria-hidden />
-              <AlertTitle>Ingest pipeline lands next.</AlertTitle>
-              <AlertDescription>
-                The UI is fully wired. Once{" "}
-                <code className="font-mono text-xs">
-                  artifacts.generateUploadUrl
-                </code>{" "}
-                and the public ingest action ship, this flow runs end-to-end
-                with no UI change.
-              </AlertDescription>
-            </Alert>
-          ) : null}
-        </CardContent>
-      </Card>
+    <div className="mx-auto w-full max-w-md">
+      {state.phase === "idle" ? (
+        <UploadZone disabled={busy} onFile={handleFile} />
+      ) : (
+        <UploadProgress
+          error={state.error}
+          fileName={state.fileName}
+          fileSize={state.fileSize}
+          message={state.message}
+          onReset={() => dispatch({ type: "reset" })}
+          phase={state.phase}
+        />
+      )}
     </div>
   );
 };

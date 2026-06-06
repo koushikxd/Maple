@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use cruize_ingest::{
+use maple_ingest::{
     LATENCY_EXACT_LIMIT, LATENCY_RELATIVE_ERROR, Labels, Metric, MetricKind, MetricStats, Point,
 };
 
@@ -560,7 +560,7 @@ fn endpoint(labels: &Labels) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use cruize_ingest::{
+    use maple_ingest::{
         K6Adapter, LATENCY_EXACT_LIMIT, Labels, Metric, MetricKind, MetricStats, Point,
         PrometheusAdapter, RunSource, Series, SourceAdapter, SourceInput,
     };

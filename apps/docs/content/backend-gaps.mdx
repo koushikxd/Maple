@@ -32,7 +32,7 @@ Verified against code on 2026-05-29.
 | Report persistence | report start, completion, failure, finding, job, and step helpers exist. |
 | Search tools | Stored-evidence reads are bounded across runs, metrics, series, reports, findings, extracts, artifacts, and steps. |
 | Callable secrets | Public secret writes run through a Node action boundary, store encrypted method-specific payloads, replace rotated rows, and return fingerprint-only metadata. |
-| Live Prometheus | `search.queryPrometheus` decrypts inside an action, requires `CRUIZE_PROMETHEUS_ALLOWED_HOSTS`, fetches only exact allowlisted hostnames, and returns cited connection evidence. |
+| Live Prometheus | `search.queryPrometheus` decrypts inside an action, requires `MAPLE_PROMETHEUS_ALLOWED_HOSTS`, fetches only exact allowlisted hostnames, and returns cited connection evidence. |
 | Assistant | `assistant.ask` is stateless and deterministic over stored evidence. |
 | Better Auth | Official Better Auth Convex component owns users and sessions; product ownership stores Better Auth user ids without `users.sync`. |
 | Uploaded k6 action | `ingest.upload` authorizes storage, calls worker `/ingest`, validates output, persists rows, and reuses existing storage-id rows. |
@@ -141,7 +141,7 @@ Current constraints:
 - `secrets.set` is an action because encryption requires the Node runtime.
 - `secrets.get` returns fingerprint-only metadata.
 - Prometheus endpoints must be `http` or `https`, contain no embedded credentials, and match
-  `CRUIZE_PROMETHEUS_ALLOWED_HOSTS` by exact hostname before any fetch occurs.
+  `MAPLE_PROMETHEUS_ALLOWED_HOSTS` by exact hostname before any fetch occurs.
 - Transport, parse, and size failures return safe errors without credential, header, host, or payload
   details.
 
