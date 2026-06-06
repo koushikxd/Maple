@@ -64,7 +64,11 @@ pub enum IngestError {
 }
 
 pub(crate) fn read_error_detail(error: &io::Error) -> String {
-    if error.kind() == io::ErrorKind::InvalidData && error.to_string() == DECOMPRESSED_LIMIT_DETAIL
+    // The decompressed-size guard reports InvalidData with this exact phrase. A
+    // streaming JSON parser surfaces the same guard wrapped by serde, which keeps
+    // the phrase but may prefix it, so match on substring rather than equality.
+    if error.kind() == io::ErrorKind::InvalidData
+        && error.to_string().contains(DECOMPRESSED_LIMIT_DETAIL)
     {
         DECOMPRESSED_LIMIT_DETAIL.to_owned()
     } else {

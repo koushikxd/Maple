@@ -5,6 +5,7 @@ use std::io::BufRead;
 pub mod gatling;
 pub mod jmeter;
 pub mod k6;
+mod latency;
 pub mod otlp;
 pub mod prometheus;
 pub mod schema;
@@ -15,8 +16,9 @@ mod time;
 pub use gatling::GatlingAdapter;
 pub use jmeter::JmeterAdapter;
 pub use k6::{K6Adapter, parse_k6_streaming};
+pub use latency::{EXACT_LIMIT as LATENCY_EXACT_LIMIT, RELATIVE_ERROR as LATENCY_RELATIVE_ERROR};
 pub use otlp::OtlpAdapter;
-pub use prometheus::PrometheusAdapter;
+pub use prometheus::{PrometheusAdapter, parse_prometheus_streaming};
 pub use schema::{
     Extract, ExtractKind, IngestOutput, Labels, Metric, MetricKind, MetricStats, Point, Run,
     RunSource, RunSummary, Series,
@@ -49,23 +51,14 @@ pub fn parse_source(
 /// the selected source adapter's error when parsing fails.
 pub fn parse_source_streaming(
     source: RunSource,
-    mut reader: impl BufRead,
+    reader: impl BufRead,
     name: &str,
 ) -> Result<IngestOutput, IngestError> {
-    if source == RunSource::K6 {
-        return parse_k6_streaming(reader, name);
+    match source {
+        RunSource::K6 => parse_k6_streaming(reader, name),
+        RunSource::Prometheus => parse_prometheus_streaming(reader, name),
+        RunSource::Gatling | RunSource::Jmeter | RunSource::Otlp => {
+            Err(IngestError::NotImplemented(source))
+        }
     }
-
-    let mut bytes = Vec::new();
-    reader
-        .read_to_end(&mut bytes)
-        .map_err(|error| IngestError::InvalidArtifact(source::read_error_detail(&error)))?;
-
-    parse_source(
-        source,
-        SourceInput {
-            bytes: &bytes,
-            name,
-        },
-    )
 }

@@ -1,14 +1,15 @@
 //! k6 source adapter.
 
-use std::{collections::BTreeMap, io::BufRead};
+use std::{collections::BTreeMap, io::BufRead, str};
 
 use serde::Deserialize;
 
 use crate::{
     Extract, ExtractKind, IngestError, IngestOutput, Labels, Metric, MetricKind, MetricStats,
     Point, Run, RunSource, RunSummary, SourceAdapter, SourceInput,
+    latency::LatencySummary,
     source::read_error_detail,
-    summary::{build_series, mean, percentile_sorted, push_extract, truncate_text},
+    summary::{SeriesReducer, push_extract, truncate_text},
     time::parse_millis,
 };
 
@@ -76,20 +77,23 @@ pub fn parse_k6_streaming(
     name: &str,
 ) -> Result<IngestOutput, IngestError> {
     let mut extracts = Vec::new();
-    let mut latencies = Vec::new();
-    let mut latency_points = Vec::new();
-    let mut throughput_points = Vec::new();
-    let mut error_points = Vec::new();
+    let mut latency = LatencySummary::new();
+    let mut latency_points = SeriesReducer::new();
+    let mut throughput_points = SeriesReducer::new();
+    let mut status_error_points = SeriesReducer::new();
+    let mut failed_metric_points = SeriesReducer::new();
     let mut started_at: Option<u64> = None;
     let mut ended_at = 0_u64;
-    let mut failed_count = 0_u64;
-    let mut raw = String::new();
+    let mut status_failed_count = 0_u64;
+    let mut failed_metric_count = 0_u64;
+    let mut saw_failed_metric = false;
+    let mut raw = Vec::new();
     let mut line_number = 0_usize;
 
     loop {
         raw.clear();
         let read = reader
-            .read_line(&mut raw)
+            .read_until(b'\n', &mut raw)
             .map_err(|error| IngestError::InvalidArtifact(read_error_detail(&error)))?;
 
         if read == 0 {
@@ -97,7 +101,11 @@ pub fn parse_k6_streaming(
         }
 
         line_number += 1;
-        let trimmed = raw.trim();
+        let text = str::from_utf8(&raw).map_err(|error| IngestError::ParseError {
+            source_kind: RunSource::K6,
+            detail: format!("line {line_number}: {error}"),
+        })?;
+        let trimmed = text.trim();
 
         if trimmed.is_empty() {
             continue;
@@ -111,31 +119,52 @@ pub fn parse_k6_streaming(
                 let point = parse_point(&record, line_number)?;
 
                 if record.metric == "http_req_duration" {
+                    if point.v < 0.0 || !point.v.is_finite() {
+                        return Err(k6_schema_error(
+                            line_number,
+                            "latency value must be finite and non-negative",
+                        ));
+                    }
+
                     let failed = record.data.tags.as_ref().is_some_and(is_failed);
 
                     if failed {
                         push_failure_extract(&mut extracts, line_number, &record, point.v);
-                        failed_count += 1;
+                        status_failed_count += 1;
                     }
 
                     started_at = Some(started_at.map_or(point.t, |min| min.min(point.t)));
                     ended_at = ended_at.max(point.t);
-                    latencies.push(point.v);
-                    latency_points.push(Point {
-                        t: point.t,
-                        v: point.v,
-                    });
+                    latency.add(point.v);
+                    latency_points.push(point);
                     throughput_points.push(Point { t: point.t, v: 1.0 });
-                    error_points.push(Point {
+                    status_error_points.push(Point {
                         t: point.t,
                         v: if failed { 1.0 } else { 0.0 },
+                    });
+                } else if record.metric == "http_req_failed" {
+                    if !point.v.is_finite() {
+                        return Err(k6_schema_error(line_number, "failure value must be finite"));
+                    }
+
+                    saw_failed_metric = true;
+
+                    if point.v > 0.0 {
+                        failed_metric_count += 1;
+                    }
+
+                    failed_metric_points.push(Point {
+                        t: point.t,
+                        v: if point.v > 0.0 { 1.0 } else { 0.0 },
                     });
                 }
             }
         }
     }
 
-    if latencies.is_empty() {
+    let request_count = latency.count();
+
+    if request_count == 0 {
         return Err(IngestError::SchemaError {
             source_kind: RunSource::K6,
             detail: "missing http_req_duration points".to_owned(),
@@ -147,20 +176,27 @@ pub fn parse_k6_streaming(
         detail: "missing start timestamp".to_owned(),
     })?;
     let duration_ms = ended_at.saturating_sub(started_at);
-    let request_count = latencies.len() as u64;
+    let failed_count = if saw_failed_metric {
+        failed_metric_count
+    } else {
+        status_failed_count
+    };
     let error_rate = failed_count as f64 / request_count as f64;
-    let mean = mean(&latencies);
-    latencies.sort_by(f64::total_cmp);
-    let p50 = percentile_sorted(&latencies, 50.0);
-    let p95 = percentile_sorted(&latencies, 95.0);
-    let p99 = percentile_sorted(&latencies, 99.0);
+    let mean = latency.mean();
+    let p50 = latency.quantile(0.50);
+    let p95 = latency.quantile(0.95);
+    let p99 = latency.quantile(0.99);
     let duration_seconds = f64::max(duration_ms as f64 / MILLISECONDS_PER_SECOND, 0.001);
     let throughput = request_count as f64 / duration_seconds;
     push_summary_extract(&mut extracts, request_count, started_at, ended_at);
-    let mut series = Vec::new();
-    series.extend(build_series(LATENCY_METRIC_INDEX, latency_points));
-    series.extend(build_series(THROUGHPUT_METRIC_INDEX, throughput_points));
-    series.extend(build_series(ERROR_METRIC_INDEX, error_points));
+    let mut series = latency_points.finish(LATENCY_METRIC_INDEX);
+    series.extend(throughput_points.finish(THROUGHPUT_METRIC_INDEX));
+    let error_points = if saw_failed_metric {
+        failed_metric_points
+    } else {
+        status_error_points
+    };
+    series.extend(error_points.finish(ERROR_METRIC_INDEX));
 
     Ok(IngestOutput {
         run: Run {
