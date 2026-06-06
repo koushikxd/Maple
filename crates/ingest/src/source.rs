@@ -1,6 +1,11 @@
 //! Source adapter boundary types.
 
+use std::io;
+
 use crate::schema::{IngestOutput, RunSource};
+
+const ARTIFACT_DECODE_DETAIL: &str = "artifact could not be decoded";
+const DECOMPRESSED_LIMIT_DETAIL: &str = "decompressed artifact exceeds maximum allowed size";
 
 /// Parser boundary implemented by each supported artifact source.
 pub trait SourceAdapter {
@@ -56,4 +61,13 @@ pub enum IngestError {
     /// Temporary scaffold marker for adapters that have not landed yet.
     #[error("{0:?} adapter is not implemented")]
     NotImplemented(RunSource),
+}
+
+pub(crate) fn read_error_detail(error: &io::Error) -> String {
+    if error.kind() == io::ErrorKind::InvalidData && error.to_string() == DECOMPRESSED_LIMIT_DETAIL
+    {
+        DECOMPRESSED_LIMIT_DETAIL.to_owned()
+    } else {
+        ARTIFACT_DECODE_DETAIL.to_owned()
+    }
 }

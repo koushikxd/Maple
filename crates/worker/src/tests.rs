@@ -3,14 +3,16 @@ use axum::{
     http::{Request, StatusCode, header::CONTENT_TYPE},
     response::Response,
 };
+use bytes::Bytes;
 use cruize_analysis::AnalysisRequest;
-use cruize_ingest::{Labels, Metric, MetricKind, MetricStats, Point, RunSource, Series};
+use cruize_ingest::{
+    Labels, Metric, MetricKind, MetricStats, Point, RunSource, Series, parse_source_streaming,
+};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use cruize_ingest::parse_k6_streaming;
 use flate2::{Compression, write::GzEncoder};
-use std::io::{Read, Write};
+use std::io::{BufReader, Cursor, Read, Write};
 
 use super::{
     app,
@@ -220,8 +222,6 @@ fn synth_k6_jsonl(points: usize) -> String {
     let mut out = String::new();
 
     for index in 0..points {
-        // RFC3339 within a single day; timestamps may repeat (k6 emits many
-        // points per second), which does not affect the request count.
         let second_of_day = index % 86_400;
         let hour = second_of_day / 3_600;
         let minute = (second_of_day % 3_600) / 60;
@@ -242,13 +242,21 @@ fn gzip_and_plain_artifacts_stream_to_the_same_request_count()
     let raw_bytes = raw.clone().into_bytes();
     let gz_bytes = gzip(raw.as_bytes())?;
 
-    // The gzip blob is far smaller than the decompressed text it streams.
     assert!(gz_bytes.len() < raw_bytes.len() / 10);
 
-    let from_plain = parse_k6_streaming(decoded_reader(raw_bytes), "synth.jsonl")?;
-    let from_gzip = parse_k6_streaming(decoded_reader(gz_bytes), "synth.jsonl")?;
+    let from_plain = parse_source_streaming(
+        RunSource::K6,
+        decoded_reader(Bytes::from(raw_bytes)),
+        "synth.jsonl",
+    )?;
+    let from_gzip = parse_source_streaming(
+        RunSource::K6,
+        decoded_reader(Bytes::from(gz_bytes)),
+        "synth.jsonl",
+    )?;
 
     assert_eq!(from_plain.run.summary.request_count, 200_000);
+    assert!(!from_plain.extracts.is_empty());
     assert_eq!(
         from_gzip.run.summary.request_count,
         from_plain.run.summary.request_count
@@ -258,9 +266,35 @@ fn gzip_and_plain_artifacts_stream_to_the_same_request_count()
 }
 
 #[test]
+fn decoded_k6_limit_error_maps_to_invalid_artifact() {
+    let bytes = vec![b'a'; 4096];
+    let reader = LimitedReader::new(Cursor::new(bytes), 1024);
+    let result = parse_source_streaming(RunSource::K6, BufReader::new(reader), "too-large.jsonl");
+
+    assert!(result.is_err_and(|error| {
+        error.to_string() == "invalid artifact: decompressed artifact exceeds maximum allowed size"
+    }));
+}
+
+#[test]
+fn decoded_non_k6_limit_error_maps_to_invalid_artifact() {
+    let bytes = vec![b'a'; 4096];
+    let reader = LimitedReader::new(Cursor::new(bytes), 1024);
+    let result = parse_source_streaming(
+        RunSource::Prometheus,
+        BufReader::new(reader),
+        "too-large.json",
+    );
+
+    assert!(result.is_err_and(|error| {
+        error.to_string() == "invalid artifact: decompressed artifact exceeds maximum allowed size"
+    }));
+}
+
+#[test]
 fn limited_reader_aborts_past_the_decompressed_ceiling() {
     let bytes = vec![b'a'; 4096];
-    let mut reader = LimitedReader::new(std::io::Cursor::new(bytes), 1024);
+    let mut reader = LimitedReader::new(Cursor::new(bytes), 1024);
     let mut sink = Vec::new();
     let result = reader.read_to_end(&mut sink);
 

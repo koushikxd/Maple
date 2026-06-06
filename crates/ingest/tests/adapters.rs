@@ -557,10 +557,13 @@ fn extract_and_series_bounds_are_enforced() -> Result<(), IngestError> {
             .to_owned(),
     ];
 
-    for index in 0..300 {
+    for index in 0..33_000 {
+        let hour = 10 + index / 3_600;
+        let minute = index % 3_600 / 60;
+        let second = index % 60;
+
         lines.push(format!(
-            r#"{{"type":"Point","data":{{"time":"2026-05-27T10:00:{:02}Z","value":{},"tags":{{"method":"GET","status":"200","name":"GET /api/tools"}}}},"metric":"http_req_duration"}}"#,
-            index % 60,
+            r#"{{"type":"Point","data":{{"time":"2026-05-27T{hour:02}:{minute:02}:{second:02}Z","value":{},"tags":{{"method":"GET","status":"200","name":"GET /api/tools"}}}},"metric":"http_req_duration"}}"#,
             index
         ));
     }
@@ -572,8 +575,65 @@ fn extract_and_series_bounds_are_enforced() -> Result<(), IngestError> {
     })?;
 
     assert!(output.extracts.len() <= 8);
-    assert_eq!(output.series[0].points.len(), 256);
-    assert_eq!(output.series[1].points.len(), 44);
+    assert_eq!(output.run.summary.request_count, 33_000);
+    assert!(output.series.len() <= 384);
+    assert!(
+        output
+            .series
+            .iter()
+            .all(|series| series.points.len() <= 256)
+    );
+    assert_eq!(
+        output
+            .series
+            .iter()
+            .rfind(|series| series.metric_index == 0)
+            .and_then(|series| series.points.last())
+            .map(|point| point.t),
+        Some(output.run.ended_at)
+    );
+
+    Ok(())
+}
+
+#[test]
+fn k6_duration_ignores_unrelated_late_points() -> Result<(), IngestError> {
+    let fixture = [
+        r#"{"type":"Point","data":{"time":"2026-05-27T10:00:00Z","value":100,"tags":{"status":"200","name":"GET /api/tools"}},"metric":"http_req_duration"}"#,
+        r#"{"type":"Point","data":{"time":"2026-05-27T10:00:01Z","value":110,"tags":{"status":"200","name":"GET /api/tools"}},"metric":"http_req_duration"}"#,
+        r#"{"type":"Point","data":{"time":"2026-05-27T11:00:00Z","value":99},"metric":"cpu_usage"}"#,
+    ]
+    .join("\n");
+    let output = K6Adapter.parse(SourceInput {
+        bytes: fixture.as_bytes(),
+        name: "duration.jsonl",
+    })?;
+
+    assert_eq!(output.run.summary.duration_ms, 1_000);
+    assert_eq!(
+        output.metrics[1].stats,
+        MetricStats::Throughput {
+            count: 2,
+            rate: 2.0,
+        }
+    );
+
+    Ok(())
+}
+
+#[test]
+fn point_only_k6_output_keeps_contract_extract() -> Result<(), IngestError> {
+    let fixture = r#"{"type":"Point","data":{"time":"2026-05-27T10:00:00Z","value":100,"tags":{"status":"200","name":"GET /api/tools"}},"metric":"http_req_duration"}"#;
+    let output = K6Adapter.parse(SourceInput {
+        bytes: fixture.as_bytes(),
+        name: "point-only.jsonl",
+    })?;
+
+    assert!(!output.extracts.is_empty());
+    assert_eq!(
+        output.extracts[0].path.as_deref(),
+        Some("http_req_duration")
+    );
 
     Ok(())
 }

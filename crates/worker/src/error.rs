@@ -36,6 +36,17 @@ impl WorkerError {
             },
         }
     }
+
+    pub(crate) fn internal(detail: &str) -> Self {
+        Self {
+            ok: false,
+            error: ErrorBody {
+                code: "internal_error",
+                message: "worker failed",
+                detail: Some(detail.to_owned()),
+            },
+        }
+    }
 }
 
 impl IntoResponse for WorkerError {
@@ -45,6 +56,7 @@ impl IntoResponse for WorkerError {
             "not_enough_baseline" | "insufficient_samples" | "non_finite_metric" => {
                 StatusCode::UNPROCESSABLE_ENTITY
             }
+            "internal_error" => StatusCode::INTERNAL_SERVER_ERROR,
             _ => StatusCode::BAD_REQUEST,
         };
 

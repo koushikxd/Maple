@@ -3,11 +3,9 @@ use axum::{
     extract::DefaultBodyLimit,
     routing::{get, post},
 };
+use bytes::Bytes;
 use cruize_analysis::{AnalysisOutput, AnalysisRequest, analyze as analyze_run};
-use cruize_ingest::{
-    GatlingAdapter, IngestOutput, JmeterAdapter, K6Adapter, OtlpAdapter, PrometheusAdapter,
-    RunSource, SourceAdapter, SourceInput, parse_k6_streaming,
-};
+use cruize_ingest::{IngestOutput, RunSource, SourceInput, parse_source, parse_source_streaming};
 use flate2::bufread::MultiGzDecoder;
 
 use crate::{
@@ -15,6 +13,7 @@ use crate::{
     schema::{HealthResponse, IngestPayload, IngestRequest, WorkerResponse},
 };
 use std::{
+    io,
     io::{BufRead, BufReader, Read},
     net::{IpAddr, SocketAddr, ToSocketAddrs},
     time::Duration,
@@ -41,9 +40,7 @@ struct ArtifactHost {
     addrs: Vec<SocketAddr>,
 }
 
-/// Caps the bytes pulled through an inner reader, aborting mid-stream once the
-/// decompressed limit is exceeded. This is the real raw-artifact ceiling and
-/// the zip-bomb guard: a tiny gzip blob can inflate past `MAX_ARTIFACT_BYTES`.
+// Enforces the decompressed ceiling while decoded data is read.
 pub(crate) struct LimitedReader<R> {
     inner: R,
     read: u64,
@@ -67,7 +64,7 @@ impl<R: Read> Read for LimitedReader<R> {
 
         if self.read > self.limit {
             return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
+                io::ErrorKind::InvalidData,
                 "decompressed artifact exceeds maximum allowed size",
             ));
         }
@@ -76,13 +73,10 @@ impl<R: Read> Read for LimitedReader<R> {
     }
 }
 
-/// Wraps fetched bytes in a line reader, inflating gzip lazily when the magic
-/// bytes are present so the full decompressed artifact never materializes.
-/// Plain JSONL passes through untouched. The decompressed-size guard wraps the
-/// stream either way.
-pub(crate) fn decoded_reader(bytes: Vec<u8>) -> Box<dyn BufRead> {
+// Lazily inflates gzip while applying the decompressed-size guard.
+pub(crate) fn decoded_reader(bytes: Bytes) -> Box<dyn BufRead> {
     if bytes.starts_with(&GZIP_MAGIC) {
-        let decoder = MultiGzDecoder::new(BufReader::new(std::io::Cursor::new(bytes)));
+        let decoder = MultiGzDecoder::new(BufReader::new(io::Cursor::new(bytes)));
 
         Box::new(BufReader::new(LimitedReader::new(
             decoder,
@@ -90,7 +84,7 @@ pub(crate) fn decoded_reader(bytes: Vec<u8>) -> Box<dyn BufRead> {
         )))
     } else {
         Box::new(BufReader::new(LimitedReader::new(
-            std::io::Cursor::new(bytes),
+            io::Cursor::new(bytes),
             MAX_DECOMPRESSED_BYTES,
         )))
     }
@@ -111,63 +105,38 @@ async fn health() -> Json<HealthResponse> {
 async fn ingest(Json(request): Json<IngestRequest>) -> WorkerResult<IngestOutput> {
     let output = match request.payload {
         IngestPayload::Inline { content } | IngestPayload::Fixture { content } => {
-            // Inline/fixture payloads are small UTF-8 bodies bounded by the
-            // request limit; never gzip and never streamed.
             validate_artifact_size(content.len() as u64)?;
-            parse_source(request.source, content.as_bytes(), &request.name)?
+            parse_source(
+                request.source,
+                SourceInput {
+                    bytes: content.as_bytes(),
+                    name: &request.name,
+                },
+            )
+            .map_err(WorkerError::from)?
         }
         IngestPayload::Url { url } => {
-            // The fetched blob may be gzipped: decode lazily so a 1-2 GB raw
-            // k6 artifact streams line-by-line rather than buffering in full.
             let bytes = fetch_artifact(&url).await?;
-            let reader = decoded_reader(bytes);
 
-            ingest_decoded(request.source, reader, &request.name)?
+            ingest_decoded(request.source, bytes, request.name).await?
         }
     };
 
     Ok(WorkerResponse::ok(output))
 }
 
-fn ingest_decoded(
+async fn ingest_decoded(
     source: RunSource,
-    mut reader: Box<dyn BufRead>,
-    name: &str,
+    bytes: Bytes,
+    name: String,
 ) -> Result<IngestOutput, WorkerError> {
-    if source == RunSource::K6 {
-        // k6 line-streams: the dominant 1-2 GB text buffer never materializes.
-        return parse_k6_streaming(reader, name).map_err(WorkerError::from);
-    }
+    tokio::task::spawn_blocking(move || {
+        let reader = decoded_reader(bytes);
 
-    // Non-k6 adapters parse from a full slice (prometheus uses serde_json over
-    // the whole body). Read the decoded bytes through the same size guard.
-    let mut bytes = Vec::new();
-    reader
-        .read_to_end(&mut bytes)
-        .map_err(|error| WorkerError::invalid_artifact(&io_detail(&error)))?;
-
-    parse_source(source, &bytes, name)
-}
-
-fn parse_source(source: RunSource, bytes: &[u8], name: &str) -> Result<IngestOutput, WorkerError> {
-    let input = SourceInput { bytes, name };
-    let output = match source {
-        RunSource::K6 => K6Adapter.parse(input),
-        RunSource::Jmeter => JmeterAdapter.parse(input),
-        RunSource::Gatling => GatlingAdapter.parse(input),
-        RunSource::Prometheus => PrometheusAdapter.parse(input),
-        RunSource::Otlp => OtlpAdapter.parse(input),
-    };
-
-    output.map_err(WorkerError::from)
-}
-
-fn io_detail(error: &std::io::Error) -> String {
-    if error.kind() == std::io::ErrorKind::InvalidData {
-        "decompressed artifact exceeds maximum allowed size".to_owned()
-    } else {
-        "artifact could not be decoded".to_owned()
-    }
+        parse_source_streaming(source, reader, &name).map_err(WorkerError::from)
+    })
+    .await
+    .map_err(|_| WorkerError::internal("artifact parsing task failed"))?
 }
 
 async fn analyze(Json(request): Json<AnalysisRequest>) -> WorkerResult<AnalysisOutput> {
@@ -176,7 +145,7 @@ async fn analyze(Json(request): Json<AnalysisRequest>) -> WorkerResult<AnalysisO
         .map_err(WorkerError::from)
 }
 
-async fn fetch_artifact(url: &str) -> Result<Vec<u8>, WorkerError> {
+async fn fetch_artifact(url: &str) -> Result<Bytes, WorkerError> {
     let parsed = reqwest::Url::parse(url)
         .map_err(|_| WorkerError::invalid_artifact("artifact URL is invalid"))?;
 
@@ -211,8 +180,6 @@ async fn fetch_artifact(url: &str) -> Result<Vec<u8>, WorkerError> {
         validate_artifact_size(size)?;
     }
 
-    // Size-check the compressed/transfer bytes; the decompressed ceiling is
-    // enforced separately while the artifact streams through decoded_reader.
     let bytes = response
         .bytes()
         .await
@@ -220,7 +187,7 @@ async fn fetch_artifact(url: &str) -> Result<Vec<u8>, WorkerError> {
 
     validate_artifact_size(bytes.len() as u64)?;
 
-    Ok(bytes.to_vec())
+    Ok(bytes)
 }
 
 fn resolve_artifact_host(url: &reqwest::Url) -> Result<ArtifactHost, WorkerError> {

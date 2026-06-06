@@ -1,13 +1,13 @@
 //! k6 source adapter.
 
-use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader};
+use std::{collections::BTreeMap, io::BufRead};
 
 use serde::Deserialize;
 
 use crate::{
     Extract, ExtractKind, IngestError, IngestOutput, Labels, Metric, MetricKind, MetricStats,
     Point, Run, RunSource, RunSummary, SourceAdapter, SourceInput,
+    source::read_error_detail,
     summary::{build_series, mean, percentile_sorted, push_extract, truncate_text},
     time::parse_millis,
 };
@@ -61,20 +61,20 @@ struct K6Data {
 ///
 /// Returns [`IngestError`] when the artifact is not valid k6 JSONL or has no HTTP duration samples.
 pub fn parse_k6(input: SourceInput<'_>) -> Result<IngestOutput, IngestError> {
-    parse_k6_streaming(BufReader::new(input.bytes), input.name)
+    parse_k6_streaming(input.bytes, input.name)
 }
 
 /// Parses k6 JSONL from a line reader into normalized ingest output.
 ///
-/// Streaming entry point: reads one line at a time so the worker never buffers
-/// the full decompressed artifact. The per-point vectors remain O(N); bounding
-/// them is a separate optimization.
-///
 /// # Errors
 ///
-/// Returns [`IngestError`] when the artifact is not valid k6 JSONL, a line
-/// cannot be read, or there are no HTTP duration samples.
-pub fn parse_k6_streaming(reader: impl BufRead, name: &str) -> Result<IngestOutput, IngestError> {
+/// Returns [`IngestError::InvalidArtifact`] when the reader fails,
+/// [`IngestError::ParseError`] when a line is not valid k6 JSONL, or
+/// [`IngestError::SchemaError`] when there are no HTTP duration samples.
+pub fn parse_k6_streaming(
+    mut reader: impl BufRead,
+    name: &str,
+) -> Result<IngestOutput, IngestError> {
     let mut extracts = Vec::new();
     let mut latencies = Vec::new();
     let mut latency_points = Vec::new();
@@ -83,35 +83,43 @@ pub fn parse_k6_streaming(reader: impl BufRead, name: &str) -> Result<IngestOutp
     let mut started_at: Option<u64> = None;
     let mut ended_at = 0_u64;
     let mut failed_count = 0_u64;
+    let mut raw = String::new();
+    let mut line_number = 0_usize;
 
-    for (line, raw) in reader.lines().enumerate() {
-        let raw = raw.map_err(|error| IngestError::ParseError {
-            source_kind: RunSource::K6,
-            detail: format!("line {}: {error}", line + 1),
-        })?;
+    loop {
+        raw.clear();
+        let read = reader
+            .read_line(&mut raw)
+            .map_err(|error| IngestError::InvalidArtifact(read_error_detail(&error)))?;
+
+        if read == 0 {
+            break;
+        }
+
+        line_number += 1;
         let trimmed = raw.trim();
 
         if trimmed.is_empty() {
             continue;
         }
 
-        let record = parse_record(trimmed, line + 1)?;
+        let record = parse_record(trimmed, line_number)?;
 
         match record.kind {
-            K6RecordKind::Metric => push_metric_extract(&mut extracts, line + 1, &record),
+            K6RecordKind::Metric => push_metric_extract(&mut extracts, line_number, &record),
             K6RecordKind::Point => {
-                let point = parse_point(&record, line + 1)?;
-                ended_at = ended_at.max(point.t);
+                let point = parse_point(&record, line_number)?;
 
                 if record.metric == "http_req_duration" {
                     let failed = record.data.tags.as_ref().is_some_and(is_failed);
 
                     if failed {
-                        push_failure_extract(&mut extracts, line + 1, &record, point.v);
+                        push_failure_extract(&mut extracts, line_number, &record, point.v);
                         failed_count += 1;
                     }
 
                     started_at = Some(started_at.map_or(point.t, |min| min.min(point.t)));
+                    ended_at = ended_at.max(point.t);
                     latencies.push(point.v);
                     latency_points.push(Point {
                         t: point.t,
@@ -141,14 +149,14 @@ pub fn parse_k6_streaming(reader: impl BufRead, name: &str) -> Result<IngestOutp
     let duration_ms = ended_at.saturating_sub(started_at);
     let request_count = latencies.len() as u64;
     let error_rate = failed_count as f64 / request_count as f64;
-    let mut sorted = latencies.clone();
-    sorted.sort_by(f64::total_cmp);
-    let p50 = percentile_sorted(&sorted, 50.0);
-    let p95 = percentile_sorted(&sorted, 95.0);
-    let p99 = percentile_sorted(&sorted, 99.0);
     let mean = mean(&latencies);
+    latencies.sort_by(f64::total_cmp);
+    let p50 = percentile_sorted(&latencies, 50.0);
+    let p95 = percentile_sorted(&latencies, 95.0);
+    let p99 = percentile_sorted(&latencies, 99.0);
     let duration_seconds = f64::max(duration_ms as f64 / MILLISECONDS_PER_SECOND, 0.001);
     let throughput = request_count as f64 / duration_seconds;
+    push_summary_extract(&mut extracts, request_count, started_at, ended_at);
     let mut series = Vec::new();
     series.extend(build_series(LATENCY_METRIC_INDEX, latency_points));
     series.extend(build_series(THROUGHPUT_METRIC_INDEX, throughput_points));
@@ -289,6 +297,31 @@ fn push_failure_extract(
             line_end: Some(line_number as u64),
             path: Some(record.metric.clone()),
             index: extracts.len() as u64,
+        },
+    );
+}
+
+fn push_summary_extract(
+    extracts: &mut Vec<Extract>,
+    request_count: u64,
+    started_at: u64,
+    ended_at: u64,
+) {
+    if !extracts.is_empty() {
+        return;
+    }
+
+    let text = format!("k6 run `{request_count}` requests from `{started_at}` to `{ended_at}`");
+
+    push_extract(
+        extracts,
+        Extract {
+            kind: ExtractKind::Text,
+            text: truncate_text(&text),
+            line_start: None,
+            line_end: None,
+            path: Some("http_req_duration".to_owned()),
+            index: 0,
         },
     );
 }

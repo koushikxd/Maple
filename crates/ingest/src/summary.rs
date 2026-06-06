@@ -6,9 +6,7 @@ pub const MAX_EXTRACTS: usize = 8;
 pub const MAX_EXTRACT_BYTES: usize = 2_048;
 /// Maximum points stored in one series chunk.
 pub const MAX_POINTS_PER_SERIES: usize = 256;
-/// Maximum chunks one metric's series may occupy (mirrors the persist layer's
-/// cap). The product with `MAX_POINTS_PER_SERIES` bounds a stored series.
-pub const MAX_SERIES_CHUNKS: usize = 128;
+const MAX_SERIES_CHUNKS: usize = 128;
 
 pub(crate) fn mean(values: &[f64]) -> Option<f64> {
     if values.is_empty() {
@@ -41,39 +39,60 @@ pub(crate) fn percentile_sorted(sorted: &[f64], percentile: f64) -> Option<f64> 
 }
 
 pub(crate) fn build_series(metric_index: u64, points: Vec<Point>) -> Vec<Series> {
-    downsample(&points)
-        .chunks(MAX_POINTS_PER_SERIES)
-        .enumerate()
-        .map(|(index, chunk)| Series {
+    let points = downsample(points);
+    let mut series = Vec::with_capacity(points.len().div_ceil(MAX_POINTS_PER_SERIES));
+    let mut chunk = Vec::with_capacity(MAX_POINTS_PER_SERIES);
+
+    for point in points {
+        chunk.push(point);
+
+        if chunk.len() == MAX_POINTS_PER_SERIES {
+            series.push(Series {
+                metric_index,
+                index: series.len() as u64,
+                points: chunk,
+            });
+            chunk = Vec::with_capacity(MAX_POINTS_PER_SERIES);
+        }
+    }
+
+    if !chunk.is_empty() {
+        series.push(Series {
             metric_index,
-            index: index as u64,
-            points: chunk.to_vec(),
-        })
-        .collect()
+            index: series.len() as u64,
+            points: chunk,
+        });
+    }
+
+    series
 }
 
-// Reported statistics are derived from the full points before this runs, so
-// downsampling the persisted series never affects the numbers.
-fn downsample(points: &[Point]) -> Vec<Point> {
+fn downsample(points: Vec<Point>) -> Vec<Point> {
     let limit = MAX_SERIES_CHUNKS * MAX_POINTS_PER_SERIES;
 
     if points.len() <= limit {
-        return points.to_vec();
+        return points;
     }
 
-    points
-        .chunks(points.len().div_ceil(limit))
-        .filter_map(|bucket| {
-            Some(Point {
-                t: bucket.first()?.t,
-                v: mean(&values(bucket))?,
-            })
-        })
-        .collect()
-}
+    let stride = points.len().div_ceil(limit);
+    let mut sampled = Vec::with_capacity(limit);
 
-fn values(points: &[Point]) -> Vec<f64> {
-    points.iter().map(|point| point.v).collect()
+    for bucket in points.chunks(stride) {
+        let Some(first) = bucket.first() else {
+            continue;
+        };
+
+        sampled.push(Point {
+            t: first.t,
+            v: bucket.iter().map(|point| point.v).sum::<f64>() / bucket.len() as f64,
+        });
+    }
+
+    if let (Some(last_sampled), Some(last_original)) = (sampled.last_mut(), points.last()) {
+        last_sampled.t = last_original.t;
+    }
+
+    sampled
 }
 
 pub(crate) fn truncate_text(value: &str) -> String {
