@@ -1,36 +1,73 @@
-//! Peak-RSS probe for the streaming k6 ingest path (plan Q5).
+//! Peak-RSS probe for streaming ingest paths.
 //!
-//! The streaming change claims that the *decompressed* artifact text is never
-//! fully resident: only the compressed blob (<= the transfer cap), the reused
-//! per-line buffer, and the O(N) point vecs ever live in memory at once. This
-//! cannot be asserted from `requestCount` alone — it needs an out-of-band peak
-//! RSS measurement. Run it under a memory profiler:
+//! Run under a memory profiler and compare reported RSS with the printed
+//! compressed, decompressed, streamed, and retained counts:
 //!
 //! ```sh
 //! cargo build --release --example ingest_rss -p cruize-worker
-//! /usr/bin/time -l ./target/release/examples/ingest_rss   # macOS
-//! /usr/bin/time -v ./target/release/examples/ingest_rss   # Linux
+//! /usr/bin/time -l ./target/release/examples/ingest_rss [points] [k6|prometheus]
+//! /usr/bin/time -v ./target/release/examples/ingest_rss [points] [k6|prometheus]
 //! ```
-//!
-//! Read "maximum resident set size" against the printed decompressed size. The
-//! whole point: peak RSS should track the compressed blob + point vecs, NOT the
-//! multi-GB decompressed text. This mirrors the worker's real decode chain in
-//! `route::decoded_reader` (MultiGzDecoder over the compressed Bytes, wrapped in
-//! a LimitedReader) so the measured profile matches production.
 
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::{
+    error::Error,
+    fmt,
+    io::{self, BufRead, BufReader, Read, Write},
+};
 
 use bytes::Bytes;
-use cruize_ingest::{RunSource, parse_source_streaming};
+use cruize_ingest::{IngestError, RunSource, parse_source_streaming};
 use flate2::{Compression, bufread::MultiGzDecoder, write::GzEncoder};
 
-// Mirrors `route::MAX_DECOMPRESSED_BYTES` — the guard the probe runs under.
 const MAX_DECOMPRESSED_BYTES: u64 = 2 * 1024 * 1024 * 1024;
-// Tune via the first CLI arg; defaults to ~6M points (well past the 2M target).
 const DEFAULT_POINTS: usize = 6_000_000;
+const USAGE: &str = "usage: ingest_rss [points] [k6|prometheus]";
 
-// Copy of `route::LimitedReader` — examples cannot reach the worker's private
-// module, so the chain is reproduced verbatim to keep the measured path honest.
+#[derive(Debug)]
+enum ProbeError {
+    Usage,
+    InvalidPoints,
+    CountMismatch { actual: u64, expected: u64 },
+    Io(io::Error),
+    Ingest(IngestError),
+}
+
+impl fmt::Display for ProbeError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Usage => formatter.write_str(USAGE),
+            Self::InvalidPoints => formatter.write_str("point count must be greater than zero"),
+            Self::CountMismatch { actual, expected } => {
+                write!(formatter, "streamed {actual} samples, expected {expected}")
+            }
+            Self::Io(error) => error.fmt(formatter),
+            Self::Ingest(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl Error for ProbeError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Io(error) => Some(error),
+            Self::Ingest(error) => Some(error),
+            Self::Usage | Self::InvalidPoints | Self::CountMismatch { .. } => None,
+        }
+    }
+}
+
+impl From<io::Error> for ProbeError {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+impl From<IngestError> for ProbeError {
+    fn from(error: IngestError) -> Self {
+        Self::Ingest(error)
+    }
+}
+
 struct LimitedReader<R> {
     inner: R,
     read: u64,
@@ -72,42 +109,91 @@ fn decoded_reader(bytes: Bytes) -> Box<dyn BufRead> {
     )))
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let points = std::env::args()
-        .nth(1)
-        .and_then(|arg| arg.parse().ok())
-        .unwrap_or(DEFAULT_POINTS);
+#[derive(Clone, Copy)]
+struct Config {
+    points: usize,
+    source: RunSource,
+}
 
-    // Build and gzip the artifact, then drop the plaintext so only the
-    // compressed blob survives into the measured ingest below.
-    let (compressed, decompressed_len) = build_gzipped_k6(points)?;
+impl Config {
+    fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, ProbeError> {
+        let _bin = args.next();
+        let points = match args.next() {
+            Some(arg) => arg.parse::<usize>().map_err(|_| ProbeError::Usage)?,
+            None => DEFAULT_POINTS,
+        };
+        let source = match args.next().as_deref() {
+            Some("k6") | None => RunSource::K6,
+            Some("prometheus") => RunSource::Prometheus,
+            Some(_) => return Err(ProbeError::Usage),
+        };
+
+        if args.next().is_some() {
+            return Err(ProbeError::Usage);
+        }
+
+        if points == 0 {
+            return Err(ProbeError::InvalidPoints);
+        }
+
+        Ok(Self { points, source })
+    }
+}
+
+fn main() -> Result<(), ProbeError> {
+    let cfg = Config::parse(std::env::args())?;
+
+    let (compressed, decompressed_len) = match cfg.source {
+        RunSource::Prometheus => build_gzipped_prometheus(cfg.points)?,
+        _ => build_gzipped_k6(cfg.points)?,
+    };
+
     let decompressed_mib = decompressed_len as f64 / (1024.0 * 1024.0);
     let compressed_mib = compressed.len() as f64 / (1024.0 * 1024.0);
 
     println!(
-        "points={points} decompressed={decompressed_mib:.1} MiB compressed={compressed_mib:.1} MiB"
+        "source={:?} points={} decompressed={decompressed_mib:.1} MiB compressed={compressed_mib:.1} MiB",
+        cfg.source, cfg.points
     );
 
     let reader = decoded_reader(Bytes::from(compressed));
-    let output = parse_source_streaming(RunSource::K6, reader, "rss-probe.jsonl")?;
+    let output = parse_source_streaming(cfg.source, reader, "rss-probe")?;
 
-    // Touch the result so the optimizer cannot elide the parse.
-    println!("requestCount={}", output.run.summary.request_count);
-    assert_eq!(output.run.summary.request_count, points as u64);
+    let streamed = match cfg.source {
+        RunSource::Prometheus => metric_count(&output),
+        _ => output.run.summary.request_count,
+    };
+    let retained = output
+        .series
+        .iter()
+        .map(|series| series.points.len())
+        .sum::<usize>();
+    println!("streamedSamples={streamed} retainedPoints={retained}");
 
-    println!(
-        "peak RSS (read from the profiler) should track compressed + point vecs, \
-         not the {decompressed_mib:.1} MiB decompressed text"
-    );
+    if streamed != cfg.points as u64 {
+        return Err(ProbeError::CountMismatch {
+            actual: streamed,
+            expected: cfg.points as u64,
+        });
+    }
 
     Ok(())
 }
 
-// Generates `points` k6 Point records as gzipped bytes, returning the
-// compressed buffer and the decompressed byte length. The plaintext is streamed
-// into the encoder a line at a time so the full text is never held resident even
-// during fixture construction.
-fn build_gzipped_k6(points: usize) -> Result<(Vec<u8>, u64), Box<dyn std::error::Error>> {
+fn metric_count(output: &cruize_ingest::IngestOutput) -> u64 {
+    output
+        .metrics
+        .iter()
+        .map(|metric| match metric.stats {
+            cruize_ingest::MetricStats::Latency { count, .. }
+            | cruize_ingest::MetricStats::Throughput { count, .. }
+            | cruize_ingest::MetricStats::ErrorRate { count, .. }
+            | cruize_ingest::MetricStats::Infra { count, .. } => count,
+        })
+        .sum()
+}
+
+fn build_gzipped_k6(points: usize) -> Result<(Vec<u8>, u64), io::Error> {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
     let mut decompressed_len = 0_u64;
 
@@ -123,6 +209,64 @@ fn build_gzipped_k6(points: usize) -> Result<(Vec<u8>, u64), Box<dyn std::error:
         decompressed_len += line.len() as u64;
         encoder.write_all(line.as_bytes())?;
     }
+
+    Ok((encoder.finish()?, decompressed_len))
+}
+
+const PROM_SAMPLES_PER_SERIES: usize = 4_096;
+
+fn build_gzipped_prometheus(points: usize) -> Result<(Vec<u8>, u64), io::Error> {
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+    let mut decompressed_len = 0_u64;
+
+    let mut write = |chunk: &str, len: &mut u64| -> io::Result<()> {
+        *len += chunk.len() as u64;
+        encoder.write_all(chunk.as_bytes())
+    };
+
+    write(
+        "{\"status\":\"success\",\"data\":{\"resultType\":\"matrix\",\"result\":[",
+        &mut decompressed_len,
+    )?;
+
+    let mut remaining = points;
+    let mut series_index = 0_usize;
+
+    while remaining > 0 {
+        let series_samples = remaining.min(PROM_SAMPLES_PER_SERIES);
+
+        if series_index > 0 {
+            write(",", &mut decompressed_len)?;
+        }
+
+        write(
+            &format!(
+                "{{\"metric\":{{\"__name__\":\"node_cpu_seconds_total\",\"instance\":\"host-{series_index}\"}},\"values\":["
+            ),
+            &mut decompressed_len,
+        )?;
+
+        for sample in 0..series_samples {
+            if sample > 0 {
+                write(",", &mut decompressed_len)?;
+            }
+
+            // Distinct timestamps per series keep the matrix well-formed; the
+            // value is a small varying number so gzip cannot collapse it to nothing.
+            let timestamp = 1_700_000_000 + (series_index * PROM_SAMPLES_PER_SERIES + sample);
+            write(
+                &format!("[{timestamp},\"{}\"]", 1 + sample % 97),
+                &mut decompressed_len,
+            )?;
+        }
+
+        write("]}", &mut decompressed_len)?;
+
+        remaining -= series_samples;
+        series_index += 1;
+    }
+
+    write("]}}", &mut decompressed_len)?;
 
     Ok((encoder.finish()?, decompressed_len))
 }
