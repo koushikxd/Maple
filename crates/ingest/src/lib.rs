@@ -12,7 +12,7 @@ mod time;
 
 pub use gatling::GatlingAdapter;
 pub use jmeter::JmeterAdapter;
-pub use k6::K6Adapter;
+pub use k6::{K6Adapter, parse_k6_streaming};
 pub use otlp::OtlpAdapter;
 pub use prometheus::PrometheusAdapter;
 pub use schema::{

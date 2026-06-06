@@ -9,6 +9,7 @@ version = "0.0.0"
 
 [workspace.dependencies]
 axum = "0.8.7"
+flate2 = "1.0.35"
 ndarray = "0.17.2"
 ndarray-stats = "0.7.0"
 serde = { version = "1.0.228", features = ["derive"] }

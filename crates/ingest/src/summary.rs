@@ -1,5 +1,3 @@
-//! Summary helpers shared by source adapters.
-
 use crate::{Extract, Point, Series};
 
 /// Maximum extracted fragments returned for one artifact.
@@ -8,6 +6,9 @@ pub const MAX_EXTRACTS: usize = 8;
 pub const MAX_EXTRACT_BYTES: usize = 2_048;
 /// Maximum points stored in one series chunk.
 pub const MAX_POINTS_PER_SERIES: usize = 256;
+/// Maximum chunks one metric's series may occupy (mirrors the persist layer's
+/// cap). The product with `MAX_POINTS_PER_SERIES` bounds a stored series.
+pub const MAX_SERIES_CHUNKS: usize = 128;
 
 pub(crate) fn mean(values: &[f64]) -> Option<f64> {
     if values.is_empty() {
@@ -17,13 +18,12 @@ pub(crate) fn mean(values: &[f64]) -> Option<f64> {
     Some(values.iter().sum::<f64>() / values.len() as f64)
 }
 
-pub(crate) fn percentile(values: &[f64], percentile: f64) -> Option<f64> {
-    if values.is_empty() {
+/// Linear-interpolated percentile over already-sorted values. Callers that need
+/// several percentiles sort once and reuse, avoiding a clone-sort per call.
+pub(crate) fn percentile_sorted(sorted: &[f64], percentile: f64) -> Option<f64> {
+    if sorted.is_empty() {
         return None;
     }
-
-    let mut sorted = values.to_vec();
-    sorted.sort_by(f64::total_cmp);
 
     let rank = (percentile / 100.0) * (sorted.len().saturating_sub(1)) as f64;
     let lower = rank.floor() as usize;
@@ -33,15 +33,15 @@ pub(crate) fn percentile(values: &[f64], percentile: f64) -> Option<f64> {
         return sorted.get(lower).copied();
     }
 
-    let lower_value = sorted.get(lower).copied()?;
-    let upper_value = sorted.get(upper).copied()?;
+    let lo = sorted.get(lower).copied()?;
+    let hi = sorted.get(upper).copied()?;
     let weight = rank - lower as f64;
 
-    Some(lower_value + (upper_value - lower_value) * weight)
+    Some(lo + (hi - lo) * weight)
 }
 
 pub(crate) fn build_series(metric_index: u64, points: Vec<Point>) -> Vec<Series> {
-    points
+    downsample(&points)
         .chunks(MAX_POINTS_PER_SERIES)
         .enumerate()
         .map(|(index, chunk)| Series {
@@ -50,6 +50,30 @@ pub(crate) fn build_series(metric_index: u64, points: Vec<Point>) -> Vec<Series>
             points: chunk.to_vec(),
         })
         .collect()
+}
+
+// Reported statistics are derived from the full points before this runs, so
+// downsampling the persisted series never affects the numbers.
+fn downsample(points: &[Point]) -> Vec<Point> {
+    let limit = MAX_SERIES_CHUNKS * MAX_POINTS_PER_SERIES;
+
+    if points.len() <= limit {
+        return points.to_vec();
+    }
+
+    points
+        .chunks(points.len().div_ceil(limit))
+        .filter_map(|bucket| {
+            Some(Point {
+                t: bucket.first()?.t,
+                v: mean(&values(bucket))?,
+            })
+        })
+        .collect()
+}
+
+fn values(points: &[Point]) -> Vec<f64> {
+    points.iter().map(|point| point.v).collect()
 }
 
 pub(crate) fn truncate_text(value: &str) -> String {

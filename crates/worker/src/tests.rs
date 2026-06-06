@@ -8,7 +8,14 @@ use cruize_ingest::{Labels, Metric, MetricKind, MetricStats, Point, RunSource, S
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use super::{app, route::MAX_ARTIFACT_BYTES};
+use cruize_ingest::parse_k6_streaming;
+use flate2::{Compression, write::GzEncoder};
+use std::io::{Read, Write};
+
+use super::{
+    app,
+    route::{LimitedReader, MAX_ARTIFACT_BYTES, decoded_reader},
+};
 
 const BASE_TIME: u64 = 1_779_876_000_000;
 const K6_FIXTURE: &str = include_str!("../../ingest/fixtures/k6/quickpizza.jsonl");
@@ -200,6 +207,68 @@ async fn analyze_invalid_input_returns_typed_error() -> Result<(), Box<dyn std::
         "at least one baseline run is required"
     );
     Ok(())
+}
+
+fn gzip(bytes: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(bytes)?;
+
+    Ok(encoder.finish()?)
+}
+
+fn synth_k6_jsonl(points: usize) -> String {
+    let mut out = String::new();
+
+    for index in 0..points {
+        // RFC3339 within a single day; timestamps may repeat (k6 emits many
+        // points per second), which does not affect the request count.
+        let second_of_day = index % 86_400;
+        let hour = second_of_day / 3_600;
+        let minute = (second_of_day % 3_600) / 60;
+        let second = second_of_day % 60;
+        out.push_str(&format!(
+            "{{\"type\":\"Point\",\"metric\":\"http_req_duration\",\"data\":{{\"time\":\"2026-05-27T{hour:02}:{minute:02}:{second:02}Z\",\"value\":{}}}}}\n",
+            100 + index % 50
+        ));
+    }
+
+    out
+}
+
+#[test]
+fn gzip_and_plain_artifacts_stream_to_the_same_request_count()
+-> Result<(), Box<dyn std::error::Error>> {
+    let raw = synth_k6_jsonl(200_000);
+    let raw_bytes = raw.clone().into_bytes();
+    let gz_bytes = gzip(raw.as_bytes())?;
+
+    // The gzip blob is far smaller than the decompressed text it streams.
+    assert!(gz_bytes.len() < raw_bytes.len() / 10);
+
+    let from_plain = parse_k6_streaming(decoded_reader(raw_bytes), "synth.jsonl")?;
+    let from_gzip = parse_k6_streaming(decoded_reader(gz_bytes), "synth.jsonl")?;
+
+    assert_eq!(from_plain.run.summary.request_count, 200_000);
+    assert_eq!(
+        from_gzip.run.summary.request_count,
+        from_plain.run.summary.request_count
+    );
+    assert_eq!(from_gzip.metrics, from_plain.metrics);
+    Ok(())
+}
+
+#[test]
+fn limited_reader_aborts_past_the_decompressed_ceiling() {
+    let bytes = vec![b'a'; 4096];
+    let mut reader = LimitedReader::new(std::io::Cursor::new(bytes), 1024);
+    let mut sink = Vec::new();
+    let result = reader.read_to_end(&mut sink);
+
+    assert!(result.is_err());
+    assert_eq!(
+        result.err().map(|error| error.kind()),
+        Some(std::io::ErrorKind::InvalidData)
+    );
 }
 
 async fn post_json(path: &str, body: Value) -> Result<Response, Box<dyn std::error::Error>> {
