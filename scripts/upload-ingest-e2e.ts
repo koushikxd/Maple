@@ -5,6 +5,7 @@ import { createServer, type Server } from "node:http";
 import { createServer as createTcpServer } from "node:net";
 import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
+import type { DocumentByName, SystemDataModel } from "convex/server";
 import type {
   Doc,
   Id,
@@ -47,13 +48,8 @@ type InsertDoc<T extends TableNames> = Omit<
   "_creationTime" | "_id"
 >;
 type PatchDoc<T extends TableNames> = Partial<InsertDoc<T>>;
-type StorageDoc = {
-  _creationTime: number;
-  _id: Id<"_storage">;
+type StorageDoc = DocumentByName<SystemDataModel, "_storage"> & {
   bytes: Buffer;
-  contentType?: string;
-  sha256: string;
-  size: number;
 };
 type Filter = {
   field: string;
@@ -95,14 +91,9 @@ type TestCtx = {
     args: AuthQueryArgs
   ) => Promise<AuthDoc | null>;
 };
-type PrepareUploadResult = {
-  authId: string;
-  metadata: {
-    contentType?: string;
-    sha256: string;
-    size: number;
-  };
-};
+type PrepareUploadHandler = (typeof prepareUpload)["_handler"];
+type PrepareUploadArgs = Parameters<PrepareUploadHandler>[1];
+type PrepareUploadResult = Awaited<ReturnType<PrepareUploadHandler>>;
 type TestActionCtx = {
   runMutation: (
     ref: unknown,
@@ -110,7 +101,7 @@ type TestActionCtx = {
   ) => Promise<PersistIngestResult>;
   runQuery: (
     ref: unknown,
-    args: Pick<UploadIngestArgs, "connectionId" | "projectId" | "storageId">
+    args: PrepareUploadArgs
   ) => Promise<PrepareUploadResult>;
   storage: {
     generateUploadUrl: () => Promise<string>;
@@ -328,10 +319,7 @@ const getPersistHandler = () =>
   persist as unknown as Handler<PersistIngestArgs, PersistIngestResult>;
 
 const getPrepareUploadHandler = () =>
-  prepareUpload as unknown as Handler<
-    Pick<UploadIngestArgs, "connectionId" | "projectId" | "storageId">,
-    PrepareUploadResult
-  >;
+  prepareUpload as unknown as Handler<PrepareUploadArgs, PrepareUploadResult>;
 
 const getUploadHandler = () =>
   upload as unknown as Handler<
@@ -538,10 +526,12 @@ const uploadThroughApi = async (
     runQuery: (_ref, args) => getPrepareUploadHandler()._handler(ctx, args),
     storage: {
       generateUploadUrl: async () => "http://127.0.0.1/upload",
-      get: (id) => {
+      get: async (id) => {
         const doc = storage.get(id);
 
-        return doc === undefined ? null : new Blob([doc.bytes]);
+        return doc === undefined
+          ? null
+          : new Blob([Uint8Array.from(doc.bytes)]);
       },
       getUrl: async () => artifactUrl,
     },
