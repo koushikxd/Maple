@@ -80,7 +80,7 @@ pub enum Confidence {
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Guard {
-    /// Welch t-test significance threshold.
+    /// Configured statistical significance threshold.
     pub p_value: f64,
     /// Practical effect threshold as a ratio.
     pub practical_effect: f64,
@@ -108,7 +108,7 @@ pub struct AnalysisFinding {
     pub baseline_value: f64,
     /// Relative effect size. Positive means worse.
     pub effect_size: f64,
-    /// Welch t-test p-value when available.
+    /// Statistical p-value when a valid candidate sample distribution is available.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub p_value: Option<f64>,
     /// Additional reported statistic that did not drive the decision.

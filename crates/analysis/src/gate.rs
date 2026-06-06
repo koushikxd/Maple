@@ -2,12 +2,13 @@
 
 use std::borrow::Cow;
 
-use maple_ingest::{Labels, Metric, MetricKind, MetricStats, Point};
+use maple_ingest::{
+    LATENCY_EXACT_LIMIT, LATENCY_RELATIVE_ERROR, Labels, Metric, MetricKind, MetricStats, Point,
+};
 
 use crate::{
     change, correlation,
     error::AnalysisError,
-    math::{MathError, welch_t_test},
     schema::{
         AnalysisFinding, AnalysisOutput, AnalysisRequest, Confidence, Evidence, FindingKind, Guard,
         NormalizedRun, ReportedValue, Severity, Verdict,
@@ -19,6 +20,11 @@ const PRACTICAL_EFFECT_THRESHOLD: f64 = 0.10;
 const ERROR_RATE_ZERO_BASELINE_FLOOR: f64 = 0.02;
 const MIN_SAMPLES: u64 = 3;
 const MAX_BASELINE_AGE_MS: u64 = 14 * 24 * 60 * 60 * 1_000;
+// Half-width of the indecision band around PRACTICAL_EFFECT_THRESHOLD for
+// sketch-derived percentiles. The candidate and baseline each can carry up to
+// LATENCY_RELATIVE_ERROR, so the effect ratio near the threshold carries about
+// 2x that. Inside this band the sketch error could flip the pass/fail call.
+const EFFECT_BAND: f64 = 2.0 * LATENCY_RELATIVE_ERROR * (1.0 + PRACTICAL_EFFECT_THRESHOLD);
 
 #[derive(Clone, Copy, Debug)]
 struct MetricCandidate<'a> {
@@ -34,18 +40,20 @@ struct MetricComparison<'a> {
     kind: FindingKind,
     candidate_value: f64,
     baseline_value: f64,
-    baseline_values: Vec<f64>,
     effect_size: f64,
-    p_value: Option<f64>,
     p95: Option<(f64, f64)>,
+    /// At least one compared latency percentile came from a large-run sketch.
+    approximate: bool,
 }
 
 /// Analyzes a candidate run against one or more baselines.
 ///
+/// Stale baselines produce an inconclusive output rather than a failed analysis.
+///
 /// # Errors
 ///
-/// Returns [`AnalysisError`] when no baseline runs are provided, a baseline is stale, or a required
-/// metric contains non-finite values.
+/// Returns [`AnalysisError`] when no baseline runs are provided, a compared metric has
+/// insufficient samples, or a required metric contains non-finite values.
 pub fn analyze(request: &AnalysisRequest) -> Result<AnalysisOutput, AnalysisError> {
     if request.baselines.is_empty() {
         return Err(AnalysisError::NotEnoughBaseline);
@@ -74,7 +82,14 @@ pub fn analyze(request: &AnalysisRequest) -> Result<AnalysisOutput, AnalysisErro
     for metric in &request.candidate.metrics {
         match compare_metric(metric, request) {
             Ok(Some(comparison)) => {
-                if is_regression(&comparison) {
+                if near_threshold(&comparison) {
+                    inconclusive.push(baseline_finding(
+                        &comparison.metric.name,
+                        "near threshold",
+                        "approximate percentile is within the sketch error band of the regression threshold",
+                        &request.candidate,
+                    ));
+                } else if is_regression(&comparison) {
                     findings.push(finding_for_comparison(&comparison, &request.candidate));
                 }
             }
@@ -153,6 +168,7 @@ fn compare_metric<'a>(
 
     let mut baseline_values = Vec::with_capacity(request.baselines.len());
     let mut baseline_p95_values = Vec::new();
+    let mut approximate = is_approximate(candidate.metric.kind, candidate.count);
 
     for baseline in &request.baselines {
         let Some(metric) = matching_metric(metric, baseline) else {
@@ -169,6 +185,7 @@ fn compare_metric<'a>(
         }
 
         baseline_values.push(baseline_metric.value);
+        approximate |= is_approximate(baseline_metric.metric.kind, baseline_metric.count);
 
         if let Some(p95) = baseline_metric.p95 {
             baseline_p95_values.push(p95);
@@ -183,7 +200,6 @@ fn compare_metric<'a>(
 
     let baseline_value = mean(&baseline_values)?;
     let effect_size = effect_size(candidate.value, baseline_value, candidate.metric.kind);
-    let p_value = p_value_for(candidate.value, candidate.count, &baseline_values);
     let p95 = candidate
         .p95
         .zip(mean(&baseline_p95_values).ok())
@@ -194,10 +210,9 @@ fn compare_metric<'a>(
         kind: finding_kind(candidate.metric.kind),
         candidate_value: candidate.value,
         baseline_value,
-        baseline_values,
         effect_size,
-        p_value,
         p95,
+        approximate,
     }))
 }
 
@@ -246,12 +261,7 @@ fn matching_metric<'a>(candidate: &Metric, run: &'a NormalizedRun) -> Option<&'a
 }
 
 fn is_regression(comparison: &MetricComparison<'_>) -> bool {
-    let significant = comparison
-        .p_value
-        .is_some_and(|p_value| p_value < P_VALUE_THRESHOLD);
-
     has_practical_effect(comparison)
-        && (significant || comparison.baseline_values.len() >= MIN_SAMPLES as usize)
 }
 
 fn has_practical_effect(comparison: &MetricComparison<'_>) -> bool {
@@ -263,6 +273,20 @@ fn has_practical_effect(comparison: &MetricComparison<'_>) -> bool {
     }
 
     comparison.effect_size >= PRACTICAL_EFFECT_THRESHOLD
+}
+
+/// A latency percentile is approximate once its run crossed the exact-sample
+/// limit and switched to the streaming sketch. Throughput and error-rate values
+/// are computed exactly from counts, so they are never approximate.
+fn is_approximate(kind: MetricKind, count: u64) -> bool {
+    kind == MetricKind::Latency && count as usize > LATENCY_EXACT_LIMIT
+}
+
+/// True when a sketch-derived effect lands within [`EFFECT_BAND`] of the regression
+/// threshold, where sketch error could flip the pass/fail call.
+fn near_threshold(comparison: &MetricComparison<'_>) -> bool {
+    comparison.approximate
+        && (comparison.effect_size - PRACTICAL_EFFECT_THRESHOLD).abs() <= EFFECT_BAND
 }
 
 fn finding_for_comparison(
@@ -286,7 +310,7 @@ fn finding_for_comparison(
         candidate_value: comparison.candidate_value,
         baseline_value: comparison.baseline_value,
         effect_size: comparison.effect_size,
-        p_value: comparison.p_value,
+        p_value: None,
         reported: comparison
             .p95
             .map(|(candidate_value, baseline_value)| ReportedValue {
@@ -370,25 +394,6 @@ fn inconclusive_output(
         change_points: Vec::new(),
         correlations: Vec::new(),
         guard,
-    }
-}
-
-fn p_value_for(candidate_value: f64, count: u64, baseline_values: &[f64]) -> Option<f64> {
-    let candidate_values = vec![candidate_value; count as usize];
-
-    match welch_t_test(&candidate_values, baseline_values) {
-        Ok(result) => Some(result.p_value),
-        Err(MathError::ZeroVariance) => {
-            if baseline_values
-                .iter()
-                .all(|baseline| (*baseline - candidate_value).abs() < f64::EPSILON)
-            {
-                Some(1.0)
-            } else {
-                Some(0.0)
-            }
-        }
-        Err(_) => None,
     }
 }
 
@@ -526,8 +531,8 @@ fn endpoint(labels: &Labels) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use maple_ingest::{
-        K6Adapter, Labels, Metric, MetricKind, MetricStats, Point, PrometheusAdapter, RunSource,
-        Series, SourceAdapter, SourceInput,
+        K6Adapter, LATENCY_EXACT_LIMIT, Labels, Metric, MetricKind, MetricStats, Point,
+        PrometheusAdapter, RunSource, Series, SourceAdapter, SourceInput,
     };
 
     use super::{MAX_BASELINE_AGE_MS, analyze};
@@ -561,7 +566,7 @@ mod tests {
         assert_eq!(output.findings[0].kind, FindingKind::Latency);
         assert_eq!(output.findings[0].severity, Severity::High);
         assert!(output.findings[0].effect_size > 0.4);
-        assert!(output.findings[0].p_value.is_some_and(|value| value < 0.05));
+        assert_eq!(output.findings[0].p_value, None);
         assert_eq!(
             output.findings[0]
                 .reported
@@ -571,6 +576,26 @@ mod tests {
         );
         assert!(!output.change_points.is_empty());
         assert!(!output.correlations.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn practical_effect_regression_fails_without_significance()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let request = request_with_candidate(candidate_run(
+            "candidate",
+            BASE_TIME + 60_000,
+            &[134.0, 135.0, 136.0, 137.0, 138.0, 139.0],
+            10.0,
+            0.0,
+            None,
+        ));
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Failed);
+        assert!(output.findings[0].effect_size >= 0.10);
+        assert_eq!(output.findings[0].p_value, None);
         Ok(())
     }
 
@@ -1017,6 +1042,126 @@ mod tests {
         assert_eq!(output.verdict, Verdict::Failed);
         assert!(output.primary_metric.is_some());
         Ok(())
+    }
+
+    #[test]
+    fn approximate_latency_above_band_fails() -> Result<(), Box<dyn std::error::Error>> {
+        // Effect ~0.20, well above threshold + band: a clear regression.
+        let request = large_latency_request(120.0, 100.0);
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Failed);
+        Ok(())
+    }
+
+    #[test]
+    fn approximate_latency_below_band_passes() -> Result<(), Box<dyn std::error::Error>> {
+        // Effect ~0.05, below threshold - band: clearly not a regression.
+        let request = large_latency_request(105.0, 100.0);
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Passed);
+        Ok(())
+    }
+
+    #[test]
+    fn approximate_latency_inside_band_is_inconclusive() -> Result<(), Box<dyn std::error::Error>> {
+        // Effect ~0.10, on the threshold and inside the sketch error band: the
+        // approximation could flip the call, so the verdict must be inconclusive.
+        let request = large_latency_request(110.0, 100.0);
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Inconclusive);
+        Ok(())
+    }
+
+    #[test]
+    fn approximate_baseline_inside_band_is_inconclusive() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let candidate = candidate_run(
+            "candidate",
+            BASE_TIME + 10_000,
+            &[110.0; 6],
+            10.0,
+            0.0,
+            None,
+        );
+        let request = AnalysisRequest {
+            baselines: (0..3)
+                .map(|index| {
+                    large_latency_run(
+                        &format!("baseline_{index}"),
+                        BASE_TIME + index as u64 * 1_000,
+                        100.0,
+                    )
+                })
+                .collect(),
+            candidate,
+        };
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Inconclusive);
+        Ok(())
+    }
+
+    #[test]
+    fn exact_latency_inside_band_still_decides() -> Result<(), Box<dyn std::error::Error>> {
+        // The same on-threshold effect from a small (exact) run is trusted: the
+        // band applies only to approximate, sketch-derived percentiles.
+        let candidate = candidate_run("candidate", BASE_TIME, &[132.2; 6], 10.0, 0.0, None);
+        let output = analyze(&request_with_candidate(candidate))?;
+
+        assert_eq!(output.verdict, Verdict::Failed);
+        Ok(())
+    }
+
+    /// Builds a request whose candidate latency run reports a large sample count,
+    /// forcing the gate's approximate path, at the given candidate vs baseline p50.
+    fn large_latency_request(candidate_p50: f64, baseline_p50: f64) -> AnalysisRequest {
+        AnalysisRequest {
+            baselines: (0..3)
+                .map(|index| {
+                    large_latency_run(
+                        &format!("baseline_{index}"),
+                        BASE_TIME + index as u64 * 1_000,
+                        baseline_p50,
+                    )
+                })
+                .collect(),
+            candidate: large_latency_run("candidate", BASE_TIME + 10_000, candidate_p50),
+        }
+    }
+
+    /// A latency run whose count exceeds the exact-sample limit, so the gate treats
+    /// its percentiles as approximate. Throughput and error rate are held flat so
+    /// only latency drives the verdict.
+    fn large_latency_run(run_id: &str, started_at: u64, p50: f64) -> NormalizedRun {
+        let count = LATENCY_EXACT_LIMIT as u64 + 1;
+
+        NormalizedRun {
+            run_id: run_id.to_owned(),
+            source: RunSource::K6,
+            started_at,
+            ended_at: started_at + count * 1_000,
+            metrics: vec![
+                Metric {
+                    name: "http_req_duration".to_owned(),
+                    kind: MetricKind::Latency,
+                    unit: "ms".to_owned(),
+                    labels: Labels::default(),
+                    stats: MetricStats::Latency {
+                        count,
+                        p50: Some(p50),
+                        p95: Some(p50),
+                        p99: Some(p50),
+                        mean: Some(p50),
+                    },
+                },
+                throughput_metric(count, 10.0),
+                error_rate_metric(count, 0.0),
+            ],
+            series: Vec::new(),
+        }
     }
 
     fn request_with_candidate(candidate: NormalizedRun) -> AnalysisRequest {

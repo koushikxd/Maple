@@ -12,9 +12,11 @@ import type {
   AnalysisResult,
   CompleteReportArgs,
   FailReportArgs,
-  ReportStartArgs,
-  ReportStartResult,
-} from "@/reports";
+} from "@/report/validators.report";
+import type { ReportStartArgs, ReportStartResult } from "@/reports";
+
+export const MIN_BASELINES = 3;
+export const MAX_BASELINES = 8;
 
 export const MAX_REPORT_STEPS = 16;
 export const MAX_REPORT_FINDINGS = 12;
@@ -237,8 +239,12 @@ const assertResult = async (
 };
 
 const assertRuns = async (ctx: MutationCtx, args: ReportStartArgs) => {
-  if (args.baselineIds.length === 0) {
-    throw new Error("At least one baseline run is required");
+  if (args.baselineIds.length < MIN_BASELINES) {
+    throw new Error(`At least ${MIN_BASELINES} baseline runs are required`);
+  }
+
+  if (args.baselineIds.length > MAX_BASELINES) {
+    throw new Error(`At most ${MAX_BASELINES} baseline runs are allowed`);
   }
 
   const candidate = await getRun(ctx, args.runId);
@@ -353,12 +359,10 @@ const appendFailureStep = async (
 const createFindings = async (
   ctx: MutationCtx,
   args: FindArgs
-): Promise<Id<"findings">[]> => {
-  const ids: Id<"findings">[] = [];
-
-  for (const finding of args.result.findings) {
-    ids.push(
-      await createFinding(ctx, {
+): Promise<Id<"findings">[]> =>
+  await Promise.all(
+    args.result.findings.map((finding) =>
+      createFinding(ctx, {
         projectId: args.report.projectId,
         reportId: args.report._id,
         runId: args.report.runId,
@@ -374,11 +378,8 @@ const createFindings = async (
           ? {}
           : { recommendation: finding.recommendation }),
       })
-    );
-  }
-
-  return ids;
-};
+    )
+  );
 
 export const startReportJob = async (
   ctx: MutationCtx,
@@ -428,7 +429,7 @@ export const completeReportJob = async (
   ctx: MutationCtx,
   args: CompleteReportArgs
 ) => {
-  const report = await ctx.db.get(args.reportId);
+  const report: Doc<"reports"> | null = await ctx.db.get(args.reportId);
 
   if (!report || report.jobId !== args.jobId) {
     throw new Error("Report not found");
@@ -438,7 +439,7 @@ export const completeReportJob = async (
     throw new Error("Report is immutable");
   }
 
-  const job = await ctx.db.get(args.jobId);
+  const job: Doc<"jobs"> | null = await ctx.db.get(args.jobId);
 
   if (
     !job ||
@@ -457,9 +458,11 @@ export const completeReportJob = async (
     updatedAt: Date.now(),
   });
 
-  for (const [index, step] of args.result.steps.entries()) {
-    await appendStep(ctx, report.projectId, job._id, step, index);
-  }
+  await Promise.all(
+    args.result.steps.map((step, index) =>
+      appendStep(ctx, report.projectId, job._id, step, index)
+    )
+  );
 
   const findingIds = await createFindings(ctx, {
     report,
@@ -483,7 +486,7 @@ export const completeReportJob = async (
 };
 
 export const failReportJob = async (ctx: MutationCtx, args: FailReportArgs) => {
-  const report = await ctx.db.get(args.reportId);
+  const report: Doc<"reports"> | null = await ctx.db.get(args.reportId);
 
   if (!report || report.jobId !== args.jobId) {
     throw new Error("Report not found");
@@ -493,7 +496,7 @@ export const failReportJob = async (ctx: MutationCtx, args: FailReportArgs) => {
     throw new Error("Report is immutable");
   }
 
-  const job = await ctx.db.get(args.jobId);
+  const job: Doc<"jobs"> | null = await ctx.db.get(args.jobId);
 
   if (
     !job ||

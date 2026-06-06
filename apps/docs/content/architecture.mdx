@@ -34,10 +34,10 @@ Verified against code on 2026-05-29.
 | Ingestion | Rust source adapters | k6 and recorded Prometheus implemented; JMeter, Gatling, OTLP deferred |
 | Frontend | Next.js, React, shadcn/ui, Recharts | Scaffold |
 | Auth | Better Auth Convex component | Implemented |
-| Agent framework | Mastra-compatible report provider hook | Partially implemented |
-| LLM | Optional report narration/challenge provider | Partially implemented |
+| Agent framework | In-process Convex workflow narration (report); Mastra/AI SDK (Q&A) | Implemented for PS-1 |
+| LLM | Report narration via AI SDK `generateText` + `Output.object`, with deterministic fallback | Implemented for PS-1 |
 | Storage | Convex DB plus file storage references | Implemented for PS-1 |
-| Skill | Thin descriptor around API/report contract | Deferred |
+| Skill | Thin Codex descriptor around API/report contract | Implemented |
 
 There is no `packages/cli` in the current PS-1 plan. Do not add a CLI package unless that scope is
 explicitly requested.
@@ -75,7 +75,7 @@ flowchart LR
         IngestPersist["Upload ingest action<br/>implemented for PS-1"]
         ReportJob["Report generation<br/>implemented for PS-1"]
         Search["Stored-evidence + guarded Prometheus search<br/>implemented for PS-1"]
-        Agent["Report narration provider<br/>optional"]
+        Narrate["In-process narration workflow<br/>durable workflow + AI SDK"]
     end
 
     subgraph Rust["Rust worker"]
@@ -98,7 +98,8 @@ flowchart LR
     IngestPersist --> Store
     ReportJob --> Store
     Search --> Store
-    Agent -. optional narration .-> ReportJob
+    ReportJob -. in-process narration .-> Narrate
+    Narrate --> Store
 ```
 
 The UI talks only to Convex. Rust owns parsing and deterministic analysis. Convex owns user/project
@@ -122,6 +123,8 @@ Rules:
 - `crates/ingest` parses and validates source data. It does not write Convex documents.
 - `crates/worker` owns no auth, project permissions, Convex IDs, persistence, reports, or agent
   behavior.
+- The report narration path runs in-process in Convex via a durable workflow and the AI SDK
+  (`generateText` + `Output.object`); it does not use Mastra. The Q&A path still uses Mastra/AI SDK in `apps/web`.
 - `packages/api` calls Rust and validates ingest and analysis responses before persistence.
 - `apps/web` imports only the API package boundary, not Convex implementation modules.
 
@@ -150,7 +153,7 @@ Implementation status:
 | Source | Status | Notes |
 | --- | --- | --- |
 | k6 JSONL | Implemented | Parses latency, throughput, error rate, bounded series, and extracts. |
-| Prometheus `query_range` JSON | Implemented for recorded and guarded live responses | Recorded responses parse through Rust ingest. Live fetches happen only from Convex actions after secret decrypt and hostname allowlist checks. |
+| Prometheus `query_range` JSON | Implemented for recorded and guarded live responses | Recorded responses parse through Rust ingest with memory bounded by normalized output plus the largest single Prometheus series. Live fetches happen only from Convex actions after secret decrypt and hostname allowlist checks. |
 | JMeter JTL | Deferred | Adapter exists and returns `NotImplemented`. |
 | Gatling | Deferred | Adapter exists and returns `NotImplemented`. |
 | OTLP | Deferred | Adapter exists and returns `NotImplemented`. |
@@ -203,28 +206,34 @@ sequenceDiagram
     participant API as Convex API
     participant Worker as Rust worker
     participant DB as Convex DB
-    participant Agent as Mastra team
+    participant Flow as Convex workflow
 
     Web->>API: generate report
     API->>DB: create job and generating report
-    API->>Worker: analyze candidate against baselines
-    Worker-->>API: deterministic AnalysisOutput
-    API->>Agent: narrate and challenge evidence
-    Agent-->>API: grounded summary and recommendation
-    API->>DB: persist report, findings, and steps
+    API->>Flow: start durable reportWorkflow
+    Flow->>Worker: analyze candidate against baselines
+    Worker-->>Flow: deterministic AnalysisOutput
+    Flow->>Flow: assemble Evidence Pack, narrate (AI SDK)
+    Flow->>DB: persist report, findings, and steps
     API-->>Web: ready report id
 ```
 
 Current status:
 
-- `reports.generate` authorizes the project and starts or reuses a generating report.
-- Stored Convex runs map into `AnalysisRequest`.
-- `packages/api` calls worker `/analyze` and validates worker output.
+- `reports.generate` authorizes the project, pre-validates the runs, and starts or reuses a
+  generating report.
+- Narration runs in-process via a durable Convex workflow (`@convex-dev/workflow`)
+  `reportWorkflow`: load analysis, call Rust worker `/analyze`, assemble the Evidence Pack, narrate,
+  persist.
+- Stored Convex runs map into `AnalysisRequest`; worker `/analyze` output is validated before use.
 - Analysis output maps into report summary, recommendation, evidence, steps, and findings.
+- The narration step is a `"use node"` action that calls the AI SDK's `generateText`
+  with `Output.object`
+  (`ai` + `@ai-sdk/openai`) with a structured schema — no HTTP hop and no separate service.
+- The Quote-Rule safety layer and deterministic fallback are unchanged: if no `OPENAI_API_KEY` is
+  set, the model errors, or a citation is not verbatim-grounded in the Evidence Pack, the
+  deterministic report is served unchanged. Deterministic report fields remain worker-owned.
 - Success marks reports ready and jobs done; failure stores safe failed state.
-- Optional report narration can use a configured provider, but deterministic report fields remain
-  worker-owned.
-- A production Mastra team is not wired; the live seam is a guarded provider hook.
 
 ## Search and assistant
 
@@ -271,6 +280,6 @@ The next backend work is production hardening, not first wiring:
 
 1. Review Convex storage URL lifetime against deployed worker topology.
 2. Tune streaming strategy before accepting artifacts beyond the current 250MB worker cap.
-3. Replace the optional report-provider hook with a production Mastra team if needed.
+3. Tune the in-process narration workflow (model choice, prompt, budgets) as report volume grows.
 4. Add non-demo live providers only after Prometheus and uploaded k6 remain stable.
 5. Keep the web app on typed Convex APIs without importing implementation modules.

@@ -22,14 +22,21 @@
     "test:ingest": "vitest run convex/tests/ingest.test.ts",
     "test:smoke": "vitest run convex/tests/grid.test.ts",
     "test:integration": "vitest run convex/tests/grid.test.ts",
+    "demo": "vitest run -c vitest.demo.config.ts",
     "validate:contracts": "tsx ../../scripts/contract-e2e.ts"
   },
   "dependencies": {
+    "@ai-sdk/openai": "^3.0.67",
     "@convex-dev/better-auth": "^0.12.2",
+    "@convex-dev/workflow": "^0.4.2",
+    "@convex-dev/workpool": "^0.4.6",
+    "ai": "^6.0.191",
     "better-auth": "^1.6.11",
     "convex": "1.39.1",
+    "convex-helpers": "^0.1.99",
     "evlog": "^2.18.1",
-    "neverthrow": "^8.2.0"
+    "neverthrow": "^8.2.0",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/node": "^25.9.1",

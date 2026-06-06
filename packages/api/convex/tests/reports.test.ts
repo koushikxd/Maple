@@ -1,10 +1,8 @@
+import { getConvexSize } from "convex/values";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "@/_generated/api";
 import type { DataModel, Doc, Id } from "@/_generated/dataModel";
-import { mapAnalysisOutput } from "@/report/analysis.report";
-import { orchestrateReport } from "@/report/orchestration.report";
-import type { AnalysisResult } from "@/reports";
-import type { WorkerAnalysisRequest } from "@/worker/client.worker";
+import type { AnalysisResult } from "@/report/validators.report";
 import {
   createTest,
   seedArtifact,
@@ -32,25 +30,13 @@ type ReportSeed = {
   artifactId: Id<"artifacts">;
   candidateId: Id<"runs">;
   baselineId: Id<"runs">;
+  baselineIds: Id<"runs">[];
   otherRunId: Id<"runs">;
   latencyId: Id<"metrics">;
   baselineLatencyId: Id<"metrics">;
   cpuId: Id<"metrics">;
   otherMetricId: Id<"metrics">;
 };
-
-type AgentRequest = {
-  context: {
-    evidence: unknown[];
-    recommendation?: unknown;
-    summary: unknown;
-    verdict: unknown;
-  };
-  prompt: string;
-};
-
-const AGENT_CONTEXT_LEAK_PATTERN =
-  /agent-key|cookie|authorization|user-agent|raw payload/i;
 
 const listRows = async <T extends keyof DataModel & string>(
   t: Test,
@@ -113,12 +99,40 @@ const seedReportData = async (
     status: candidateStatus,
     startedAt: 1_779_876_000_000,
   });
-  const baselineId = await seedRun(owner.client, projectId, {
-    artifactId,
-    name: "baseline owners healthy",
-    status: baselineStatus,
-    startedAt: 1_779_875_000_000,
-  });
+  const baselines = await Promise.all(
+    [0, 1, 2].map(async (offset) => {
+      const runId = await seedRun(owner.client, projectId, {
+        artifactId,
+        name: `baseline owners healthy ${offset}`,
+        status: baselineStatus,
+        startedAt: 1_779_875_000_000 - offset * 1000,
+      });
+      const metricId = await seedMetric(owner.client, projectId, runId, {
+        name: "http_req_duration",
+        kind: "latency",
+        labels: { endpoint: "/owners", method: "GET" },
+        stats: {
+          count: 5,
+          p50: 120.3 + offset,
+          p95: 122.3 + offset,
+          p99: 140.2 + offset,
+          mean: 121.8 + offset,
+        },
+      });
+
+      for (let index = 0; index < 3; index += 1) {
+        await seedSeries(owner.client, projectId, runId, metricId, {
+          index,
+          points: [{ t: 1_779_875_000_000 + index, v: 120 + index + offset }],
+        });
+      }
+
+      return { runId, metricId };
+    })
+  );
+  const baselineIds = baselines.map((baseline) => baseline.runId);
+  const baselineId = baselines[0].runId;
+  const baselineLatencyId = baselines[0].metricId;
   const otherRunId = await seedRun(other.client, otherProjectId, {
     name: "foreign run",
   });
@@ -137,26 +151,6 @@ const seedReportData = async (
       mean: 180.1,
     },
   });
-  const baselineLatencyId = await seedMetric(
-    owner.client,
-    projectId,
-    baselineId,
-    {
-      name: "http_req_duration",
-      kind: "latency",
-      labels: {
-        endpoint: "/owners",
-        method: "GET",
-      },
-      stats: {
-        count: 5,
-        p50: 120.3,
-        p95: 122.3,
-        p99: 140.2,
-        mean: 121.8,
-      },
-    }
-  );
   const cpuId = await seedMetric(owner.client, projectId, candidateId, {
     name: "process_cpu_seconds_total",
     kind: "infra",
@@ -184,10 +178,6 @@ const seedReportData = async (
       index,
       points: [{ t: 1_779_876_000_000 + index, v: 180 + index }],
     });
-    await seedSeries(owner.client, projectId, baselineId, baselineLatencyId, {
-      index,
-      points: [{ t: 1_779_875_000_000 + index, v: 120 + index }],
-    });
     await seedSeries(owner.client, projectId, candidateId, cpuId, {
       index,
       points: [{ t: 1_779_876_000_000 + index, v: 16 + index }],
@@ -203,6 +193,7 @@ const seedReportData = async (
     artifactId,
     candidateId,
     baselineId,
+    baselineIds,
     otherRunId,
     latencyId,
     baselineLatencyId,
@@ -309,7 +300,7 @@ const startReport = async (seed: ReportSeed) =>
   await seed.owner.client.mutation(api.reports.start, {
     projectId: seed.projectId,
     runId: seed.candidateId,
-    baselineIds: [seed.baselineId],
+    baselineIds: seed.baselineIds,
   });
 
 const completeReport = async (
@@ -326,37 +317,10 @@ const completeReport = async (
 const getWorkerResponse = () =>
   readFixture<{ ok: true; data: unknown }>("worker/analyze-response.json");
 
-const getAnalysisRefs = (
-  seed: ReportSeed,
-  reportId: Id<"reports">
-): Parameters<typeof mapAnalysisOutput>[1] => ({
-  baselineIds: [seed.baselineId],
-  candidateId: seed.candidateId,
-  metrics: [
-    {
-      id: seed.latencyId,
-      kind: "latency",
-      labels: {
-        endpoint: "/owners",
-        method: "GET",
-      },
-      name: "http_req_duration",
-    },
-    {
-      id: seed.cpuId,
-      kind: "infra",
-      labels: {
-        service: "petclinic",
-      },
-      name: "process_cpu_seconds_total",
-    },
-  ],
-  reportId,
-});
-
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("report lifecycle", () => {
@@ -375,13 +339,13 @@ describe("report lifecycle", () => {
     expect(reports[0]).toMatchObject({
       projectId: seed.projectId,
       runId: seed.candidateId,
-      baselineIds: [seed.baselineId],
+      baselineIds: seed.baselineIds,
       jobId: first.jobId,
       status: "generating",
       title: "Generating report",
       evidence: [
         runEvidence(seed.candidateId, "Candidate run"),
-        runEvidence(seed.baselineId, "Baseline run"),
+        ...seed.baselineIds.map((id) => runEvidence(id, "Baseline run")),
       ],
     });
   });
@@ -402,7 +366,7 @@ describe("report lifecycle", () => {
     const second = await seed.owner.client.action(api.reports.generate, {
       projectId: seed.projectId,
       runId: seed.candidateId,
-      baselineIds: [seed.baselineId],
+      baselineIds: seed.baselineIds,
     });
     const reports = await listRows(seed.owner.client, "reports");
     const jobs = await listRows(seed.owner.client, "jobs");
@@ -422,386 +386,44 @@ describe("report lifecycle", () => {
       ready.owner.client.mutation(api.reports.start, {
         projectId: ready.projectId,
         runId: ready.candidateId,
-        baselineIds: [],
+        baselineIds: ready.baselineIds.slice(0, 2),
       })
-    ).rejects.toThrow("At least one baseline run is required");
+    ).rejects.toThrow("At least 3 baseline runs are required");
+    await expect(
+      ready.owner.client.mutation(api.reports.start, {
+        projectId: ready.projectId,
+        runId: ready.candidateId,
+        baselineIds: Array.from({ length: 9 }, () => ready.baselineId),
+      })
+    ).rejects.toThrow("At most 8 baseline runs are allowed");
     await expect(
       ready.owner.client.action(api.reports.generate, {
         projectId: ready.projectId,
         runId: ready.otherRunId,
-        baselineIds: [ready.baselineId],
+        baselineIds: ready.baselineIds,
       })
     ).rejects.toThrow("Candidate run not found");
     await expect(
       ready.owner.client.action(api.reports.generate, {
         projectId: ready.projectId,
         runId: ready.candidateId,
-        baselineIds: [ready.otherRunId],
+        baselineIds: [ready.otherRunId, ...ready.baselineIds.slice(0, 2)],
       })
     ).rejects.toThrow("Baseline run not found");
     await expect(
       processingCandidate.owner.client.action(api.reports.generate, {
         projectId: processingCandidate.projectId,
         runId: processingCandidate.candidateId,
-        baselineIds: [processingCandidate.baselineId],
+        baselineIds: processingCandidate.baselineIds,
       })
     ).rejects.toThrow("Candidate run is not ready");
     await expect(
       processingBaseline.owner.client.action(api.reports.generate, {
         projectId: processingBaseline.projectId,
         runId: processingBaseline.candidateId,
-        baselineIds: [processingBaseline.baselineId],
+        baselineIds: processingBaseline.baselineIds,
       })
     ).rejects.toThrow("Baseline run is not ready");
-  });
-
-  it("generates a ready cited report from stored runs through worker analyze", async () => {
-    vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
-    const seed = await seedReportData();
-    const fetchWorker = vi.fn((_url: string, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body)) as WorkerAnalysisRequest;
-
-      expect(body.candidate).toMatchObject({
-        runId: seed.candidateId,
-        source: "k6",
-        metrics: expect.arrayContaining([
-          expect.objectContaining({
-            name: "http_req_duration",
-            kind: "latency",
-          }),
-        ]),
-        series: expect.arrayContaining([
-          expect.objectContaining({ metricIndex: 0, index: 0 }),
-        ]),
-      });
-      expect(body.baselines).toHaveLength(1);
-      expect(body.baselines[0]).toMatchObject({
-        runId: seed.baselineId,
-        metrics: expect.arrayContaining([
-          expect.objectContaining({ name: "http_req_duration" }),
-        ]),
-      });
-
-      return new Response(JSON.stringify(getWorkerResponse()), {
-        headers: { "content-type": "application/json" },
-        status: 200,
-      });
-    });
-    vi.stubGlobal("fetch", fetchWorker);
-
-    const result = await seed.owner.client.action(api.reports.generate, {
-      projectId: seed.projectId,
-      runId: seed.candidateId,
-      baselineIds: [seed.baselineId],
-    });
-    const detail = await seed.owner.client.query(api.reports.get, {
-      reportId: result.reportId,
-    });
-    const status = await seed.owner.client.query(api.reports.status, {
-      reportId: result.reportId,
-    });
-    const trace = await seed.owner.client.query(api.jobs.trace, {
-      jobId: result.jobId,
-      limit: 10,
-    });
-
-    expect(fetchWorker).toHaveBeenCalledWith(
-      "http://worker.test/analyze",
-      expect.objectContaining({ method: "POST" })
-    );
-    expect(detail.report).toMatchObject({
-      status: "ready",
-      verdict: "failed",
-      title: "http_req_duration failed",
-    });
-    expect(detail.findings).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          metricId: seed.latencyId,
-          status: "open",
-          type: "regression",
-        }),
-        expect.objectContaining({
-          metricId: seed.cpuId,
-          type: "correlation",
-        }),
-      ])
-    );
-    expect(status).toMatchObject({ status: "ready", jobId: result.jobId });
-    expect(trace.steps.map((step) => step.title)).toEqual([
-      "Loaded report evidence",
-      "Analyzed stored runs",
-      "Mapped deterministic output",
-      "Skipped report agent narration",
-      "Wrote ready report",
-    ]);
-  });
-
-  it("adds grounded report narration without changing deterministic verdict fields", async () => {
-    vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
-    vi.stubEnv("MAPLE_MASTRA_REPORT_URL", "http://agent.test/orchestrate");
-    vi.stubEnv("MAPLE_MASTRA_REPORT_KEY", "agent-key");
-    const seed = await seedReportData();
-    const agentBodies: AgentRequest[] = [];
-    const fetchBoundary = vi.fn((url: string, init?: RequestInit) => {
-      if (url === "http://worker.test/analyze") {
-        return new Response(JSON.stringify(getWorkerResponse()), {
-          headers: { "content-type": "application/json" },
-          status: 200,
-        });
-      }
-
-      agentBodies.push(JSON.parse(String(init?.body)) as AgentRequest);
-
-      return new Response(
-        JSON.stringify({
-          ok: true,
-          data: {
-            summary: {
-              headline: "Agent reviewed the cited regression",
-              body: "Narrative is grounded in the stored latency metric and does not recompute the failed verdict.",
-            },
-            recommendation: {
-              title: "Review owners query path",
-              body: "Inspect the owners endpoint query pattern before changing infrastructure limits.",
-            },
-            challenge: {
-              title: "Checked deterministic authority",
-              summary:
-                "The agent treated Rust output as authoritative and found no unsupported evidence claims.",
-            },
-          },
-        }),
-        {
-          headers: { "content-type": "application/json" },
-          status: 200,
-        }
-      );
-    });
-    vi.stubGlobal("fetch", fetchBoundary);
-
-    const result = await seed.owner.client.action(api.reports.generate, {
-      projectId: seed.projectId,
-      runId: seed.candidateId,
-      baselineIds: [seed.baselineId],
-    });
-    const detail = await seed.owner.client.query(api.reports.get, {
-      reportId: result.reportId,
-    });
-    const trace = await seed.owner.client.query(api.jobs.trace, {
-      jobId: result.jobId,
-      limit: 10,
-    });
-
-    expect(detail.report).toMatchObject({
-      status: "ready",
-      verdict: "failed",
-      summary: {
-        headline: "Agent reviewed the cited regression",
-      },
-      recommendation: {
-        title: "Review owners query path",
-      },
-    });
-    expect(detail.report.evidence).toEqual([
-      runEvidence(seed.candidateId, "Candidate run"),
-      runEvidence(seed.baselineId, "Baseline run"),
-      metricEvidence(seed.latencyId),
-    ]);
-    expect(trace.steps.map((step) => step.title)).toEqual([
-      "Loaded report evidence",
-      "Analyzed stored runs",
-      "Mapped deterministic output",
-      "Checked deterministic authority",
-      "Wrote ready report",
-    ]);
-    expect(agentBodies).toHaveLength(1);
-    expect(agentBodies[0]?.context.evidence).toHaveLength(3);
-    expect(JSON.stringify(agentBodies)).not.toMatch(AGENT_CONTEXT_LEAK_PATTERN);
-  });
-
-  it("inserts report challenge before the structural write step when write title changes", async () => {
-    vi.stubEnv("MAPLE_MASTRA_REPORT_URL", "http://agent.test/orchestrate");
-    vi.stubEnv("MAPLE_MASTRA_REPORT_KEY", "agent-key");
-    const seed = await seedReportData();
-    const started = await startReport(seed);
-    const analysis = mapAnalysisOutput(
-      getWorkerResponse().data as Parameters<typeof mapAnalysisOutput>[0],
-      getAnalysisRefs(seed, started.reportId)
-    );
-    const steps = analysis.steps.map((step) =>
-      step.title === "Wrote ready report"
-        ? { ...step, title: "Persisted report rows" }
-        : step
-    );
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        () =>
-          new Response(
-            JSON.stringify({
-              ok: true,
-              data: {
-                challenge: {
-                  title: "Checked deterministic authority",
-                  summary: "The agent kept the deterministic write step last.",
-                },
-              },
-            }),
-            {
-              headers: { "content-type": "application/json" },
-              status: 200,
-            }
-          )
-      )
-    );
-    const result = await orchestrateReport({
-      ...analysis,
-      steps,
-    });
-
-    await seed.owner.client.mutation(internal.reports.complete, {
-      jobId: started.jobId,
-      reportId: started.reportId,
-      result,
-    });
-    const trace = await seed.owner.client.query(api.jobs.trace, {
-      jobId: started.jobId,
-      limit: 10,
-    });
-
-    expect(trace.steps.map((step) => step.title)).toEqual([
-      "Loaded report evidence",
-      "Analyzed stored runs",
-      "Mapped deterministic output",
-      "Checked deterministic authority",
-      "Persisted report rows",
-    ]);
-  });
-
-  it("ignores report agent output that attempts to change deterministic fields", async () => {
-    vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
-    vi.stubEnv("MAPLE_MASTRA_REPORT_URL", "http://agent.test/orchestrate");
-    vi.stubEnv("MAPLE_MASTRA_REPORT_KEY", "agent-key");
-    const seed = await seedReportData();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((url: string) => {
-        if (url === "http://worker.test/analyze") {
-          return new Response(JSON.stringify(getWorkerResponse()), {
-            headers: { "content-type": "application/json" },
-            status: 200,
-          });
-        }
-
-        return new Response(
-          JSON.stringify({
-            ok: true,
-            data: {
-              verdict: "passed",
-              evidence: [
-                {
-                  kind: "metric",
-                  id: seed.otherMetricId,
-                  label: "Cross-project metric",
-                },
-              ],
-              summary: {
-                headline: "Agent tried to rewrite the verdict",
-                body: "This wording should not be accepted.",
-              },
-            },
-          }),
-          {
-            headers: { "content-type": "application/json" },
-            status: 200,
-          }
-        );
-      })
-    );
-
-    const result = await seed.owner.client.action(api.reports.generate, {
-      projectId: seed.projectId,
-      runId: seed.candidateId,
-      baselineIds: [seed.baselineId],
-    });
-    const detail = await seed.owner.client.query(api.reports.get, {
-      reportId: result.reportId,
-    });
-
-    expect(detail.report).toMatchObject({
-      status: "ready",
-      verdict: "failed",
-      summary: {
-        headline: "Candidate regressed against baseline",
-      },
-    });
-    expect(detail.report.evidence).toEqual([
-      runEvidence(seed.candidateId, "Candidate run"),
-      runEvidence(seed.baselineId, "Baseline run"),
-      metricEvidence(seed.latencyId),
-    ]);
-    expect(JSON.stringify(detail.report)).not.toContain("Cross-project metric");
-  });
-
-  it("marks report generation failed when worker analyze fails safely", async () => {
-    vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
-    const seed = await seedReportData();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              ok: false,
-              error: {
-                code: "analysis_error",
-                detail: "raw secret Authorization Bearer cookie",
-                message: "analysis failed",
-              },
-            }),
-            {
-              headers: { "content-type": "application/json" },
-              status: 200,
-            }
-          )
-      )
-    );
-
-    const result = await seed.owner.client.action(api.reports.generate, {
-      projectId: seed.projectId,
-      runId: seed.candidateId,
-      baselineIds: [seed.baselineId],
-    });
-    const status = await seed.owner.client.query(api.reports.status, {
-      reportId: result.reportId,
-    });
-    const trace = await seed.owner.client.query(api.jobs.trace, {
-      jobId: result.jobId,
-      limit: 10,
-    });
-
-    expect(status).toMatchObject({
-      status: "failed",
-      error: {
-        code: "analysis_error",
-        message: "analysis failed",
-      },
-    });
-    expect(JSON.stringify(status)).not.toContain("Authorization");
-    expect(trace.job).toMatchObject({
-      status: "failed",
-      error: {
-        code: "analysis_error",
-        message: "analysis failed",
-      },
-    });
-    expect(trace.steps).toEqual([
-      expect.objectContaining({
-        status: "failed",
-        title: "Report generation failed",
-      }),
-    ]);
   });
 
   it("completes validated analysis into ready report rows and findings", async () => {
@@ -837,6 +459,57 @@ describe("report lifecycle", () => {
       "open",
       "open",
     ]);
+  });
+
+  it("keeps the loadAnalysis step return (refs only) under the 800 KiB step cap", async () => {
+    const seed = await seedReportData();
+    const started = await startReport(seed);
+
+    const refs = await seed.owner.client.query(internal.reports.loadAnalysis, {
+      projectId: seed.projectId,
+      runId: seed.candidateId,
+      baselineIds: seed.baselineIds,
+      reportId: started.reportId,
+    });
+    const full = await seed.owner.client.query(internal.reports.loadRequest, {
+      projectId: seed.projectId,
+      runId: seed.candidateId,
+      baselineIds: seed.baselineIds,
+      reportId: started.reportId,
+    });
+
+    expect(getConvexSize(refs)).toBeLessThan(800 * 1024);
+    expect(refs.metrics.length).toBeGreaterThan(0);
+    expect(full.request.baselines).toHaveLength(3);
+    expect(full.request.candidate.series.length).toBeGreaterThan(0);
+  });
+
+  it("yields a non-inconclusive verdict when the worker analyzes 3 baselines", async () => {
+    vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
+    const seed = await seedReportData();
+    const started = await startReport(seed);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify(getWorkerResponse()), {
+            headers: { "content-type": "application/json" },
+            status: 200,
+          })
+      )
+    );
+
+    const analyzed = await seed.owner.client.action(internal.reports.analyze, {
+      projectId: seed.projectId,
+      runId: seed.candidateId,
+      baselineIds: seed.baselineIds,
+      reportId: started.reportId,
+    });
+
+    expect(analyzed.ok).toBe(true);
+    if (analyzed.ok) {
+      expect(analyzed.result.verdict).not.toBe("inconclusive");
+    }
   });
 
   it("records failed analysis state and strips unsafe error detail", async () => {
@@ -937,6 +610,69 @@ describe("report lifecycle", () => {
         jobId: started.jobId,
       })
     ).rejects.toThrow("Unauthorized");
+  });
+
+  it("fails the report and job when the workflow terminates non-success, and does not reuse it", async () => {
+    const seed = await seedReportData();
+    const started = await startReport(seed);
+
+    await seed.owner.client.mutation(internal.reports.failFromWorkflow, {
+      workflowId: "wf_test",
+      context: { reportId: started.reportId, jobId: started.jobId },
+      result: { kind: "failed", error: "Function returned too large a value" },
+    });
+
+    const status = await seed.owner.client.query(api.reports.status, {
+      reportId: started.reportId,
+    });
+    const trace = await seed.owner.client.query(api.jobs.trace, {
+      jobId: started.jobId,
+      limit: 10,
+    });
+
+    expect(status.status).toBe("failed");
+    expect(status.error?.message).toBe("Report workflow failed");
+    expect(trace.job.status).toBe("failed");
+    expect(trace.job.error?.message).toBe("Report workflow failed");
+
+    const retry = await startReport(seed);
+    expect(retry.reportId).not.toBe(started.reportId);
+    expect(retry.reused).toBe(false);
+  });
+
+  it("stores a fixed safe message when the workflow is canceled", async () => {
+    const seed = await seedReportData();
+    const started = await startReport(seed);
+
+    await seed.owner.client.mutation(internal.reports.failFromWorkflow, {
+      workflowId: "wf_test",
+      context: { reportId: started.reportId, jobId: started.jobId },
+      result: { kind: "canceled" },
+    });
+
+    const status = await seed.owner.client.query(api.reports.status, {
+      reportId: started.reportId,
+    });
+
+    expect(status.status).toBe("failed");
+    expect(status.error?.message).toBe("Report workflow was canceled");
+  });
+
+  it("no-ops onComplete when the report already reached ready", async () => {
+    const seed = await seedReportData();
+    const started = await startReport(seed);
+    await completeReport(seed, started);
+
+    await seed.owner.client.mutation(internal.reports.failFromWorkflow, {
+      workflowId: "wf_test",
+      context: { reportId: started.reportId, jobId: started.jobId },
+      result: { kind: "failed", error: "late failure" },
+    });
+
+    const status = await seed.owner.client.query(api.reports.status, {
+      reportId: started.reportId,
+    });
+    expect(status.status).toBe("ready");
   });
 
   it("lists reports by verified project ownership", async () => {

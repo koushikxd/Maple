@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { createServer as createTcpServer } from "node:net";
 import { promisify } from "node:util";
+import type { DocumentByName, SystemDataModel } from "convex/server";
 import type {
   Doc,
   Id,
@@ -46,12 +47,8 @@ type InsertDoc<T extends TableNames> = Omit<
   "_creationTime" | "_id"
 >;
 type PatchDoc<T extends TableNames> = Partial<InsertDoc<T>>;
-type StorageDoc = {
-  _creationTime: number;
-  _id: Id<"_storage">;
-  contentType?: string;
-  sha256: string;
-  size: number;
+type StorageDoc = DocumentByName<SystemDataModel, "_storage"> & {
+  bytes: Buffer;
 };
 type Filter = {
   field: string;
@@ -93,6 +90,9 @@ type TestCtx = {
     args: AuthQueryArgs
   ) => Promise<AuthDoc | null>;
 };
+type PrepareUploadHandler = (typeof prepareUpload)["_handler"];
+type PrepareUploadArgs = Parameters<PrepareUploadHandler>[1];
+type PrepareUploadResult = Awaited<ReturnType<PrepareUploadHandler>>;
 type TestActionCtx = {
   runMutation: (
     ref: unknown,
@@ -100,15 +100,8 @@ type TestActionCtx = {
   ) => Promise<PersistIngestResult>;
   runQuery: (
     ref: unknown,
-    args: Pick<UploadIngestArgs, "connectionId" | "projectId" | "storageId">
-  ) => Promise<{
-    authId: string;
-    metadata: {
-      contentType?: string;
-      sha256: string;
-      size: number;
-    };
-  }>;
+    args: PrepareUploadArgs
+  ) => Promise<PrepareUploadResult>;
   storage: {
     generateUploadUrl: () => Promise<string>;
     get: (id: Id<"_storage">) => Promise<Blob | null>;
@@ -325,17 +318,7 @@ const getPersistHandler = () =>
   persist as unknown as Handler<PersistIngestArgs, PersistIngestResult>;
 
 const getPrepareUploadHandler = () =>
-  prepareUpload as unknown as Handler<
-    Pick<UploadIngestArgs, "connectionId" | "projectId" | "storageId">,
-    {
-      authId: string;
-      metadata: {
-        contentType?: string;
-        sha256: string;
-        size: number;
-      };
-    }
-  >;
+  prepareUpload as unknown as Handler<PrepareUploadArgs, PrepareUploadResult>;
 
 const getUploadHandler = () =>
   upload as unknown as Handler<
@@ -344,8 +327,8 @@ const getUploadHandler = () =>
     TestActionCtx
   >;
 
-const getFreeAddress = async () =>
-  await new Promise<string>((resolve, reject) => {
+const getFreeAddress = () =>
+  new Promise<string>((resolve, reject) => {
     const server = createTcpServer();
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
@@ -435,8 +418,8 @@ const stopWorker = async (worker: ChildProcess) => {
   });
 };
 
-const closeServer = async (server: Server) =>
-  await new Promise<void>((resolve, reject) => {
+const closeServer = (server: Server) =>
+  new Promise<void>((resolve, reject) => {
     server.close((error) => {
       if (error) {
         reject(error);
@@ -447,10 +430,8 @@ const closeServer = async (server: Server) =>
     });
   });
 
-const serveArtifact = async (
-  response: ArtifactResponse
-): Promise<ArtifactServer> =>
-  await new Promise((resolve, reject) => {
+const serveArtifact = (response: ArtifactResponse): Promise<ArtifactServer> =>
+  new Promise((resolve, reject) => {
     const server = createServer((_request, res) => {
       const body =
         typeof response.body === "string"
@@ -477,7 +458,7 @@ const serveArtifact = async (
       }
 
       resolve({
-        close: async () => await closeServer(server),
+        close: () => closeServer(server),
         url: `http://127.0.0.1:${address.port}/artifact?token=abc123`,
       });
     });
@@ -492,6 +473,7 @@ const addStorage = (
   storage.set(id, {
     _id: id,
     _creationTime: 1,
+    bytes,
     contentType: "application/jsonl",
     sha256: createHash("sha256").update(bytes).digest("hex"),
     size,
@@ -539,34 +521,43 @@ const uploadThroughApi = async (
     storage
   );
   const actionCtx: TestActionCtx = {
-    runMutation: async (_ref, args) =>
-      await getPersistHandler()._handler(ctx, args),
-    runQuery: async (_ref, args) =>
-      await getPrepareUploadHandler()._handler(ctx, args),
+    runMutation: (_ref, args) => getPersistHandler()._handler(ctx, args),
+    runQuery: (_ref, args) => getPrepareUploadHandler()._handler(ctx, args),
     storage: {
       generateUploadUrl: async () => "http://127.0.0.1/upload",
-      get: async () => null,
+      get: (id) => {
+        const doc = storage.get(id);
+
+        return Promise.resolve(
+          doc === undefined ? null : new Blob([Uint8Array.from(doc.bytes)])
+        );
+      },
       getUrl: async () => artifactUrl,
     },
   };
 
-  const result = await setWorkerUrl(
-    workerUrl,
-    async () =>
-      await getUploadHandler()._handler(actionCtx, {
-        projectId: ids.project,
-        connectionId: ids.connection,
-        storageId,
-        name,
-      })
+  const result = await setWorkerUrl(workerUrl, () =>
+    getUploadHandler()._handler(actionCtx, {
+      projectId: ids.project,
+      connectionId: ids.connection,
+      storageId,
+      name,
+    })
   );
 
   return { result, store };
 };
 
-const runSuccess = async (workerUrl: string, fixture: Buffer) => {
+// The production `upload` action hands the worker a `kind:"url"` storage URL,
+// and the worker's hardened SSRF guard rejects loopback/private hosts. A local
+// artifact server can only bind loopback, so the worker MUST reject a valid
+// artifact served from here. This asserts that contract (and that the rejection
+// still persists a sanitized `failed` artifact) on a real k6 fixture. The real
+// upload success path runs against a non-loopback (deployed) worker, and locally
+// via `pnpm demo`, which ingests inline through the worker directly.
+const runLoopbackRejection = async (workerUrl: string, fixture: Buffer) => {
   const server = await serveArtifact({ body: fixture, status: 200 });
-  const storageId = "storage:upload-e2e-success" as Id<"_storage">;
+  const storageId = "storage:upload-e2e-loopback" as Id<"_storage">;
   const storage = new Map<Id<"_storage">, StorageDoc>();
 
   addStorage(storage, storageId, fixture);
@@ -580,36 +571,24 @@ const runSuccess = async (workerUrl: string, fixture: Buffer) => {
       "k6-baseline.jsonl"
     );
     const artifacts = getRows(store, "artifacts");
-    const runs = getRows(store, "runs");
-    const metrics = getRows(store, "metrics");
-    const series = getRows(store, "series");
-    const extracts = getRows(store, "extracts");
 
-    if (result.runId === null) {
-      throw new Error("successful upload did not persist a run");
+    if (result.runId !== null) {
+      throw new Error("loopback artifact URL unexpectedly persisted a run");
     }
 
-    if (artifacts[0]?.status !== "ready") {
-      throw new Error("successful upload did not persist a ready artifact");
+    if (artifacts[0]?.status !== "failed") {
+      throw new Error("loopback rejection did not persist a failed artifact");
     }
 
-    if (
-      runs.length !== 1 ||
-      metrics.length === 0 ||
-      series.length === 0 ||
-      extracts.length === 0
-    ) {
-      throw new Error("successful upload did not persist complete evidence");
-    }
-
-    if (runs[0]?.summary.requestCount < 1000) {
+    if (artifacts[0].error?.code !== "invalid_artifact") {
       throw new Error(
-        "captured k6 upload did not parse realistic request volume"
+        `loopback rejection expected invalid_artifact, got ${artifacts[0].error?.code}`
       );
     }
 
+    assertSafeStore(store);
     console.log(
-      `upload-e2e: success artifacts=${artifacts.length} runs=${runs.length} metrics=${metrics.length} series=${series.length} extracts=${extracts.length}`
+      `upload-e2e: loopback rejection code=${artifacts[0].error.code}`
     );
   } finally {
     await server.close();
@@ -700,7 +679,7 @@ const main = async () => {
   const worker = await startWorker();
 
   try {
-    await runSuccess(worker.baseUrl, fixture);
+    await runLoopbackRejection(worker.baseUrl, fixture);
     await runFailure(worker.baseUrl, "404", {
       body: "missing",
       status: 404,

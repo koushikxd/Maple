@@ -352,14 +352,13 @@ describe("ingest behavior", () => {
         )
     );
     const fetchWorker = vi.fn((_url: string, init?: RequestInit) => {
-      expect(JSON.parse(String(init?.body))).toMatchObject({
+      const body = JSON.parse(String(init?.body));
+      expect(body).toMatchObject({
         name: "quickpizza.jsonl",
-        payload: {
-          content: "quickpizza",
-          kind: "inline",
-        },
+        payload: { kind: "url" },
         source: "k6",
       });
+      expect(typeof body.payload.url).toBe("string");
 
       return new Response(JSON.stringify({ ok: true, data: k6 }), {
         headers: { "content-type": "application/json" },
@@ -519,5 +518,52 @@ describe("ingest behavior", () => {
     expect(JSON.stringify(artifact)).not.toContain("Authorization");
     expect(JSON.stringify(artifact)).not.toContain("Bearer");
     expect(JSON.stringify(artifact)).not.toContain("cookie");
+  });
+
+  it("persists a failed artifact for client-side worker errors instead of throwing", async () => {
+    const cases = [
+      {
+        name: "schema",
+        response: new Response(
+          JSON.stringify({ ok: true, data: { bogus: 1 } }),
+          {
+            headers: { "content-type": "application/json" },
+            status: 200,
+          }
+        ),
+      },
+      {
+        name: "json",
+        response: new Response("not json at all", {
+          headers: { "content-type": "application/json" },
+          status: 200,
+        }),
+      },
+    ];
+
+    for (const testCase of cases) {
+      vi.stubEnv("MAPLE_WORKER_URL", "http://worker.test");
+      const t = createTest();
+      const { client, user } = await seedUser(t);
+      const projectId = await seedProject(client, user._id);
+      const storageId = await client.run(
+        async (ctx) => await ctx.storage.store(new Blob(["quickpizza"]))
+      );
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => testCase.response.clone())
+      );
+
+      const result = await client.action(api.ingest.upload, {
+        projectId,
+        storageId,
+        name: "quickpizza.jsonl",
+      });
+      const artifact = await getDoc(client, result.artifactId);
+
+      expect(result.runId, testCase.name).toBeNull();
+      expect(artifact, testCase.name).toMatchObject({ status: "failed" });
+      expect(artifact?.error, testCase.name).toBeDefined();
+    }
   });
 });

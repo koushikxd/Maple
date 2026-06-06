@@ -4,8 +4,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use maple_ingest::{
-    ExtractKind, GatlingAdapter, IngestError, JmeterAdapter, K6Adapter, MetricKind, MetricStats,
-    OtlpAdapter, PrometheusAdapter, RunSource, SourceAdapter, SourceInput,
+    ExtractKind, GatlingAdapter, IngestError, JmeterAdapter, K6Adapter, LATENCY_EXACT_LIMIT,
+    LATENCY_RELATIVE_ERROR, MetricKind, MetricStats, OtlpAdapter, PrometheusAdapter, RunSource,
+    SourceAdapter, SourceInput, parse_source_streaming,
 };
 
 const K6_FIXTURE: &[u8] = include_bytes!("../fixtures/k6/quickpizza.jsonl");
@@ -98,7 +99,7 @@ fn k6_fixture_creates_run_metrics_series_and_extracts() -> Result<(), IngestErro
     assert_eq!(output.series.len(), 3);
     assert_eq!(output.series[0].metric_index, 0);
     assert_eq!(output.series[0].points.len(), 5);
-    assert_eq!(output.series[2].points[4].v, 1.0);
+    assert!(output.series[2].points.iter().any(|point| point.v == 1.0));
     assert!(output.extracts.len() >= 4);
     assert!(output.extracts.iter().any(
         |extract| extract.kind == ExtractKind::Log && extract.text.contains("POST /api/pizza")
@@ -266,6 +267,46 @@ fn k6_bad_inputs_return_typed_errors() {
         K6Adapter.parse(SourceInput {
             bytes: b"{\"type\":\"Metric\",\"metric\":\"custom_counter\",\"data\":{\"type\":\"counter\",\"contains\":\"default\"}}\n{\"type\":\"Point\",\"metric\":\"custom_counter\",\"data\":{\"time\":\"2026-05-27T10:00:00Z\",\"value\":1}}",
             name: "unknown-only.jsonl",
+        }),
+        Err(IngestError::SchemaError {
+            source_kind: RunSource::K6,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn k6_failure_metric_drives_error_rate_without_status() -> Result<(), IngestError> {
+    let fixture = [
+        r#"{"type":"Point","data":{"time":"2026-05-27T10:00:00Z","value":100,"tags":{"name":"GET /api/tools"}},"metric":"http_req_duration"}"#,
+        r#"{"type":"Point","data":{"time":"2026-05-27T10:00:01Z","value":110,"tags":{"name":"GET /api/tools"}},"metric":"http_req_duration"}"#,
+        r#"{"type":"Point","data":{"time":"2026-05-27T10:00:00Z","value":0},"metric":"http_req_failed"}"#,
+        r#"{"type":"Point","data":{"time":"2026-05-27T10:00:01Z","value":1},"metric":"http_req_failed"}"#,
+    ]
+    .join("\n");
+    let output = K6Adapter.parse(SourceInput {
+        bytes: fixture.as_bytes(),
+        name: "failed-without-status.jsonl",
+    })?;
+
+    assert_eq!(output.run.summary.error_rate, 0.5);
+    assert_eq!(
+        output.metrics[2].stats,
+        MetricStats::ErrorRate {
+            count: 2,
+            rate: 0.5,
+        }
+    );
+
+    Ok(())
+}
+
+#[test]
+fn k6_rejects_invalid_latency_values() {
+    assert!(matches!(
+        K6Adapter.parse(SourceInput {
+            bytes: b"{\"type\":\"Point\",\"metric\":\"http_req_duration\",\"data\":{\"time\":\"2026-05-27T10:00:00Z\",\"value\":-1}}",
+            name: "negative-latency.jsonl",
         }),
         Err(IngestError::SchemaError {
             source_kind: RunSource::K6,
@@ -453,12 +494,43 @@ fn prometheus_bad_inputs_return_typed_errors() {
             ..
         })
     ));
+    assert!(matches!(
+        PrometheusAdapter.parse(SourceInput {
+            bytes: br#"{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"__name__":"cpu"},"values":[[-1,"1"]]}]}}"#,
+            name: "negative-timestamp.json",
+        }),
+        Err(IngestError::SchemaError {
+            source_kind: RunSource::Prometheus,
+            ..
+        })
+    ));
+    assert!(matches!(
+        PrometheusAdapter.parse(SourceInput {
+            bytes: br#"{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"__name__":"cpu"},"values":[[1779876000,"NaN"]]}]}}"#,
+            name: "nan-sample.json",
+        }),
+        Err(IngestError::SchemaError {
+            source_kind: RunSource::Prometheus,
+            ..
+        })
+    ));
 
     let unnamed = PrometheusAdapter.parse(SourceInput {
         bytes: br#"{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"job":"petclinic","instance":"app:8080"},"values":[[1779876000,"1"]]}]}}"#,
         name: "unnamed.json",
     });
     assert!(unnamed.is_ok_and(|output| output.metrics[0].name == "prometheus_metric"));
+}
+
+#[test]
+fn prometheus_accepts_result_before_result_type() -> Result<(), IngestError> {
+    let output = PrometheusAdapter.parse(SourceInput {
+        bytes: br#"{"status":"success","data":{"result":[{"metric":{"__name__":"cpu"},"values":[[1779876000,"1"]]}],"resultType":"matrix"}}"#,
+        name: "result-first.json",
+    })?;
+
+    assert_eq!(output.metrics[0].name, "cpu");
+    Ok(())
 }
 
 #[test]
@@ -532,6 +604,16 @@ fn scaffold_adapters_fail_with_typed_errors() {
     );
 }
 
+#[test]
+fn streaming_scaffold_adapters_fail_before_reading() {
+    let bytes = std::io::Cursor::new(Vec::<u8>::new());
+
+    assert_eq!(
+        parse_source_streaming(RunSource::Jmeter, bytes, "future.csv"),
+        Err(IngestError::NotImplemented(RunSource::Jmeter))
+    );
+}
+
 fn collect_files(root: &Path) -> Result<Vec<PathBuf>, std::io::Error> {
     let mut files = Vec::new();
     let mut stack = vec![root.to_path_buf()];
@@ -557,11 +639,14 @@ fn extract_and_series_bounds_are_enforced() -> Result<(), IngestError> {
             .to_owned(),
     ];
 
-    for index in 0..300 {
+    for index in 0..33_000 {
+        let hour = 10 + index / 3_600;
+        let minute = index % 3_600 / 60;
+        let second = index % 60;
+
         lines.push(format!(
-            r#"{{"type":"Point","data":{{"time":"2026-05-27T10:00:{:02}Z","value":{},"tags":{{"method":"GET","status":"200","name":"GET /api/tools"}}}},"metric":"http_req_duration"}}"#,
-            index % 60,
-            index
+            r#"{{"type":"Point","data":{{"time":"2026-05-27T{hour:02}:{minute:02}:{second:02}Z","value":{},"tags":{{"method":"GET","status":"200","name":"GET /api/tools"}}}},"metric":"http_req_duration"}}"#,
+            if index == 1 { 1_000_000 } else { 1 }
         ));
     }
 
@@ -572,8 +657,64 @@ fn extract_and_series_bounds_are_enforced() -> Result<(), IngestError> {
     })?;
 
     assert!(output.extracts.len() <= 8);
-    assert_eq!(output.series[0].points.len(), 256);
-    assert_eq!(output.series[1].points.len(), 44);
+    assert_eq!(output.run.summary.request_count, 33_000);
+    assert!(output.series.len() <= 384);
+    assert!(
+        output
+            .series
+            .iter()
+            .all(|series| series.points.len() <= 256)
+    );
+    assert!(
+        output
+            .series
+            .iter()
+            .filter(|series| series.metric_index == 0)
+            .flat_map(|series| series.points.iter())
+            .any(|point| point.v == 1_000_000.0 && point.t == 1_779_876_001_000)
+    );
+
+    Ok(())
+}
+
+#[test]
+fn k6_duration_ignores_unrelated_late_points() -> Result<(), IngestError> {
+    let fixture = [
+        r#"{"type":"Point","data":{"time":"2026-05-27T10:00:00Z","value":100,"tags":{"status":"200","name":"GET /api/tools"}},"metric":"http_req_duration"}"#,
+        r#"{"type":"Point","data":{"time":"2026-05-27T10:00:01Z","value":110,"tags":{"status":"200","name":"GET /api/tools"}},"metric":"http_req_duration"}"#,
+        r#"{"type":"Point","data":{"time":"2026-05-27T11:00:00Z","value":99},"metric":"cpu_usage"}"#,
+    ]
+    .join("\n");
+    let output = K6Adapter.parse(SourceInput {
+        bytes: fixture.as_bytes(),
+        name: "duration.jsonl",
+    })?;
+
+    assert_eq!(output.run.summary.duration_ms, 1_000);
+    assert_eq!(
+        output.metrics[1].stats,
+        MetricStats::Throughput {
+            count: 2,
+            rate: 2.0,
+        }
+    );
+
+    Ok(())
+}
+
+#[test]
+fn point_only_k6_output_keeps_contract_extract() -> Result<(), IngestError> {
+    let fixture = r#"{"type":"Point","data":{"time":"2026-05-27T10:00:00Z","value":100,"tags":{"status":"200","name":"GET /api/tools"}},"metric":"http_req_duration"}"#;
+    let output = K6Adapter.parse(SourceInput {
+        bytes: fixture.as_bytes(),
+        name: "point-only.jsonl",
+    })?;
+
+    assert!(!output.extracts.is_empty());
+    assert_eq!(
+        output.extracts[0].path.as_deref(),
+        Some("http_req_duration")
+    );
 
     Ok(())
 }
@@ -626,6 +767,173 @@ fn fixture_inventory_is_explicitly_covered_or_unsupported() -> Result<(), Box<dy
             .iter()
             .any(|(_, status)| *status == FixtureStatus::Unsupported)
     );
+
+    Ok(())
+}
+
+/// Builds a k6 artifact with `count` http_req_duration points whose latencies are
+/// `1.0, 2.0, ... count` ms, so the exact percentiles are known in closed form.
+fn k6_ramp_fixture(count: usize) -> String {
+    let mut lines = vec![
+        r#"{"type":"Metric","metric":"http_req_duration","data":{"type":"trend","contains":"time"}}"#
+            .to_owned(),
+    ];
+
+    for index in 0..count {
+        let seconds = index;
+        let value = (index + 1) as f64;
+        let hour = 10 + seconds / 3_600;
+        let minute = seconds % 3_600 / 60;
+        let second = seconds % 60;
+
+        lines.push(format!(
+            r#"{{"type":"Point","metric":"http_req_duration","data":{{"time":"2026-05-27T{hour:02}:{minute:02}:{second:02}Z","value":{value},"tags":{{"method":"GET","status":"200","name":"GET /owners"}}}}}}"#,
+        ));
+    }
+
+    lines.join("\n")
+}
+
+/// Exact linear-interpolated percentile of the ramp `1.0 ..= count`.
+fn ramp_percentile(count: usize, q: f64) -> f64 {
+    let rank = q * (count - 1) as f64;
+    1.0 + rank
+}
+
+#[test]
+fn large_run_latency_percentiles_stay_within_the_sketch_error_bound() -> Result<(), IngestError> {
+    // Past LATENCY_EXACT_LIMIT (4096) the summary switches to the DDSketch, so a
+    // ramp of 20_000 points exercises the approximate path.
+    let count = 20_000;
+    let output = K6Adapter.parse(SourceInput {
+        bytes: k6_ramp_fixture(count).as_bytes(),
+        name: "ramp.jsonl",
+    })?;
+
+    let MetricStats::Latency {
+        count: parsed_count,
+        p50: Some(p50),
+        p95: Some(p95),
+        p99: Some(p99),
+        mean: Some(mean),
+    } = output.metrics[0].stats
+    else {
+        return Err(IngestError::InvalidArtifact(
+            "expected populated latency stats".to_owned(),
+        ));
+    };
+
+    assert_eq!(parsed_count, count as u64);
+    // Mean is tracked exactly even on the sketch path: average of 1..=count.
+    let exact_mean = (count + 1) as f64 / 2.0;
+    assert!((mean - exact_mean).abs() < 0.000_001);
+
+    for (estimate, q) in [(p50, 0.50), (p95, 0.95), (p99, 0.99)] {
+        let exact = ramp_percentile(count, q);
+
+        assert!(
+            (estimate - exact).abs() / exact <= 0.01,
+            "q{q}: estimate {estimate} exceeds 1% of exact {exact}"
+        );
+    }
+
+    Ok(())
+}
+
+#[test]
+fn small_run_latency_percentiles_stay_exact() -> Result<(), IngestError> {
+    // Below the exact limit, percentiles must be exact, not approximate.
+    let count = 1_000;
+    let output = K6Adapter.parse(SourceInput {
+        bytes: k6_ramp_fixture(count).as_bytes(),
+        name: "small-ramp.jsonl",
+    })?;
+
+    let MetricStats::Latency { p50: Some(p50), .. } = output.metrics[0].stats else {
+        return Err(IngestError::InvalidArtifact(
+            "expected populated latency stats".to_owned(),
+        ));
+    };
+
+    assert!((p50 - ramp_percentile(count, 0.50)).abs() < 0.000_001);
+
+    Ok(())
+}
+
+#[test]
+fn latency_percentiles_are_exact_at_the_limit() -> Result<(), IngestError> {
+    let count = LATENCY_EXACT_LIMIT;
+    let output = K6Adapter.parse(SourceInput {
+        bytes: k6_ramp_fixture(count).as_bytes(),
+        name: "exact-limit.jsonl",
+    })?;
+
+    let MetricStats::Latency { p99: Some(p99), .. } = output.metrics[0].stats else {
+        return Err(IngestError::InvalidArtifact(
+            "expected populated latency stats".to_owned(),
+        ));
+    };
+
+    assert!((p99 - ramp_percentile(count, 0.99)).abs() < 0.000_001);
+    Ok(())
+}
+
+#[test]
+fn latency_percentiles_keep_count_after_sketch_transition() -> Result<(), IngestError> {
+    let count = LATENCY_EXACT_LIMIT + 1;
+    let output = K6Adapter.parse(SourceInput {
+        bytes: k6_ramp_fixture(count).as_bytes(),
+        name: "sketch-transition.jsonl",
+    })?;
+
+    let MetricStats::Latency {
+        count: parsed_count,
+        p95: Some(p95),
+        ..
+    } = output.metrics[0].stats
+    else {
+        return Err(IngestError::InvalidArtifact(
+            "expected populated latency stats".to_owned(),
+        ));
+    };
+    let exact = ramp_percentile(count, 0.95);
+
+    assert_eq!(parsed_count, count as u64);
+    assert!((p95 - exact).abs() / exact <= LATENCY_RELATIVE_ERROR);
+    Ok(())
+}
+
+#[test]
+fn prometheus_streaming_matches_across_many_series() -> Result<(), IngestError> {
+    // A wide matrix exercises the streaming series-by-series fold.
+    let series: Vec<PrometheusFixture<'_>> = (0..16)
+        .map(|_| {
+            (
+                "node_cpu_seconds_total",
+                &[][..] as PrometheusLabels<'_>,
+                &[
+                    (1_700_000_000.0, "1"),
+                    (1_700_000_001.0, "2"),
+                    (1_700_000_002.0, "3"),
+                ][..] as PrometheusSamples<'_>,
+            )
+        })
+        .collect();
+    let body = prometheus_fixture(&series);
+    let output = PrometheusAdapter.parse(SourceInput {
+        bytes: body.as_bytes(),
+        name: "wide.json",
+    })?;
+
+    assert_eq!(output.metrics.len(), 16);
+    assert!(matches!(
+        output.metrics[0].stats,
+        MetricStats::Infra {
+            count: 3,
+            max: Some(3.0),
+            ..
+        }
+    ));
 
     Ok(())
 }

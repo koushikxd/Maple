@@ -1,15 +1,19 @@
 import type { Doc, Id } from "@/_generated/dataModel";
 import type { QueryCtx } from "@/_generated/server";
 import { listRunMetrics, listSeriesChunks } from "@/model/runs.model";
-import type { AnalysisFinding, AnalysisResult } from "@/reports";
 import type {
   WorkerAnalysisOutput,
-  WorkerAnalysisRequest,
   WorkerFinding,
   WorkerMetric,
   WorkerNormalizedRun,
   WorkerSeries,
 } from "@/worker/client.worker";
+import type {
+  AnalysisFinding,
+  AnalysisRefs,
+  AnalysisResult,
+  LoadAnalysisResult,
+} from "./validators.report";
 
 export const MAX_ANALYSIS_SERIES_PER_METRIC = 20;
 
@@ -32,23 +36,11 @@ export type MetricRef = {
   name: string;
 };
 
-export type AnalysisRefs = {
-  baselineIds: Id<"runs">[];
-  candidateId: Id<"runs">;
-  metrics: MetricRef[];
-  reportId: Id<"reports">;
-};
-
 export type LoadAnalysisArgs = {
   baselineIds: Id<"runs">[];
   projectId: Id<"projects">;
   reportId: Id<"reports">;
   runId: Id<"runs">;
-};
-
-export type LoadAnalysisResult = {
-  refs: AnalysisRefs;
-  request: WorkerAnalysisRequest;
 };
 
 const REGRESSION_FINDINGS = {
@@ -304,6 +296,40 @@ const getStepEvidence = (
     : [getMetricEvidence(metric, metric.name)];
 };
 
+const toRefs = (
+  args: LoadAnalysisArgs,
+  candidateMetrics: MetricDoc[]
+): AnalysisRefs => ({
+  baselineIds: args.baselineIds,
+  candidateId: args.runId,
+  metrics: candidateMetrics.map((metric) => ({
+    id: metric._id,
+    kind: metric.kind,
+    labels: metric.labels,
+    name: metric.name,
+  })),
+  reportId: args.reportId,
+});
+
+export const loadAnalysisRefs = async (
+  ctx: QueryCtx,
+  args: LoadAnalysisArgs
+): Promise<AnalysisRefs> => {
+  const run = await ctx.db.get(args.runId);
+
+  if (!run || run.projectId !== args.projectId) {
+    throw new Error("Run not found");
+  }
+
+  if (run.status !== "ready") {
+    throw new Error("Run is not ready");
+  }
+
+  const metrics = await listRunMetrics(ctx, args.runId);
+
+  return toRefs(args, metrics);
+};
+
 export const loadAnalysisRequest = async (
   ctx: QueryCtx,
   args: LoadAnalysisArgs
@@ -316,17 +342,7 @@ export const loadAnalysisRequest = async (
   );
 
   return {
-    refs: {
-      baselineIds: args.baselineIds,
-      candidateId: args.runId,
-      metrics: candidate.metrics.map((metric) => ({
-        id: metric._id,
-        kind: metric.kind,
-        labels: metric.labels,
-        name: metric.name,
-      })),
-      reportId: args.reportId,
-    },
+    refs: toRefs(args, candidate.metrics),
     request: {
       candidate: toNormalizedRun(candidate),
       baselines: baselines.map(toNormalizedRun),

@@ -30,6 +30,7 @@ import {
 } from "@/worker/client.worker";
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
+// Stored gzip transfer cap; the worker enforces the raw decompressed cap.
 const MAX_UPLOAD_BYTES = 250 * 1024 * 1024;
 const WORKER_URL_ENV = "MAPLE_WORKER_URL";
 
@@ -186,18 +187,6 @@ const getWorkerConfig = (): WorkerConfig => ({
   url: process.env[WORKER_URL_ENV],
 });
 
-const getBlobText = async (blob: Blob | null) => {
-  if (!blob) {
-    throw new Error("Storage file not found");
-  }
-
-  if (blob.size > MAX_UPLOAD_BYTES) {
-    throw new Error("Upload exceeds maximum allowed size");
-  }
-
-  return await blob.text();
-};
-
 const getStorageMetadata = async (
   ctx: StorageMetadataCtx,
   storageId: Id<"_storage">
@@ -253,15 +242,7 @@ const toIngestResult = (
     return { ok: true, output: result.value };
   }
 
-  if (
-    result.error.kind === "worker" ||
-    result.error.kind === "transport" ||
-    result.error.kind === "status"
-  ) {
-    return toIngestError(result.error);
-  }
-
-  throw new Error(result.error.message);
+  return toIngestError(result.error);
 };
 
 export const prepareUpload = internalQuery({
@@ -337,14 +318,17 @@ export const upload = action({
       storageId: args.storageId,
     });
     validateUploadSize(access.metadata.size);
-    const content = await getBlobText(await ctx.storage.get(args.storageId));
+    const url = await ctx.storage.getUrl(args.storageId);
+    if (!url) {
+      throw new Error("Storage file not found");
+    }
 
     const result = await ingestWorker(getWorkerConfig(), {
       source: "k6",
       name: args.name,
       payload: {
-        content,
-        kind: "inline",
+        url,
+        kind: "url",
       },
     });
     return await ctx.runMutation(persistMutation, {

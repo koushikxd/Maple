@@ -11,6 +11,7 @@ Read these before architecture or feature work:
 - `apps/docs/content/database.mdx`: Convex schema, indexes, table names, type rules, and authorization rules.
 - `apps/docs/content/roster.mdx`: ownership boundaries and parallel work plan.
 - `apps/docs/content/strategy.mdx`: judging and demo positioning. Use for presentation/demo choices, not core architecture.
+- `apps/docs/content/prompting.mdx`: rules for tool descriptions, agent instructions, and narration prompts. Read before touching any LLM-facing string.
 
 If docs and code disagree, verify the current code and call out the drift. Do not silently choose one.
 
@@ -68,6 +69,16 @@ These rules are load-bearing. Follow them before local preference, generated def
 - Do not hardcode duplicate domain types when they can be derived from Convex schema, Zod, or package contracts.
 - This project is Convex-first. Do not add Drizzle rules, migrations, manual column strings, or drizzle-zod unless the storage decision changes.
 - If SQL is introduced later, map naming at the SQL seam instead of contaminating Convex field names.
+
+### Prompting and LLM-Facing Text
+
+- Any change to an LLM-facing string follows `apps/docs/content/prompting.mdx`. LLM-facing means tool descriptions and `.describe()` inputs, agent instructions, and narration or Q&A system/user prompts. This currently means `packages/api/convex/report/narrate.ts`, `apps/web/lib/agent/qa.ts`, and `apps/web/lib/agent/tools.ts`.
+- Every tool description carries the six ingredients: active-verb intent, a call trigger, per-field input docs, the real wrapped return shape, a boundary clause, and a downstream chain hint. A wrong return shape or a missing boundary clause is a defect, not a style gap.
+- Keep tool ids resource-noun form and object keys `camelCase`. The id is a model-facing label; the key is a code contract. Do not conflate them.
+- Keep the `qa.ts` capabilities, workflow, examples, and tool chain hints in sync. A renamed tool or rewired read-chain updates all of them together.
+- Keep the narration static prefix first and byte-stable for OpenAI prefix caching. Dynamic data goes in the user turn. Bump the `promptCacheKey` suffix when the static prefix changes materially.
+- Never transform an Evidence Pack `quote` on its way into the prompt. The Quote-Rule validator matches raw `ref.quote`; serialization may change, the quote may not.
+- The no-em-dash / no-semicolon style rule applies only to model-written output fields (narration `summary`/`recommendation`/`challenge`, Q&A answers) via the `<style>` block. In model-read text it is a mechanical punctuation swap only. Never delete a boundary clause or chain arrow for style. Selection accuracy outranks aesthetics.
 
 ### UI Rules
 

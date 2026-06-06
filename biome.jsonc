@@ -86,7 +86,8 @@
       "!packages/skills/catalog/tracker/evals/fixtures",
       "!packages/skills/src/generated.ts",
       "!.context",
-      "!**/*.html"
+      "!**/*.html",
+      "!.agents/skills/*"
     ]
   },
   "formatter": {

@@ -22,7 +22,8 @@ import {
 export const MAX_EXTRACT_TEXT = 2048;
 export const MAX_EXTRACTS = 8;
 export const MAX_METRICS = 64;
-export const MAX_SERIES_CHUNKS = 128;
+// Total persisted chunks across all metrics.
+export const MAX_SERIES_CHUNKS = 512;
 export const MAX_SERIES_POINTS = 256;
 
 type ErrorPayload = NonNullable<Doc<"runs">["error"]>;

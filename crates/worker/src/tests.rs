@@ -3,12 +3,21 @@ use axum::{
     http::{Request, StatusCode, header::CONTENT_TYPE},
     response::Response,
 };
+use bytes::Bytes;
 use maple_analysis::AnalysisRequest;
-use maple_ingest::{Labels, Metric, MetricKind, MetricStats, Point, RunSource, Series};
+use maple_ingest::{
+    Labels, Metric, MetricKind, MetricStats, Point, RunSource, Series, parse_source_streaming,
+};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use super::{app, route::MAX_ARTIFACT_BYTES};
+use flate2::{Compression, write::GzEncoder};
+use std::io::{BufReader, Cursor, Read, Write};
+
+use super::{
+    app,
+    route::{LimitedReader, MAX_ARTIFACT_BYTES, decoded_reader, is_allowed_artifact_addr},
+};
 
 const BASE_TIME: u64 = 1_779_876_000_000;
 const K6_FIXTURE: &str = include_str!("../../ingest/fixtures/k6/quickpizza.jsonl");
@@ -139,6 +148,23 @@ async fn ingest_url_payload_rejects_loopback_hosts() -> Result<(), Box<dyn std::
     Ok(())
 }
 
+#[test]
+fn artifact_host_filter_rejects_special_use_addresses() -> Result<(), Box<dyn std::error::Error>> {
+    let cases = [
+        "224.0.0.1",
+        "198.18.0.1",
+        "100.64.0.1",
+        "240.0.0.1",
+        "ff02::1",
+    ];
+
+    for case in cases {
+        assert!(!is_allowed_artifact_addr(case.parse()?));
+    }
+
+    Ok(())
+}
+
 #[tokio::test]
 async fn ingest_request_rejects_oversized_content_length() -> Result<(), Box<dyn std::error::Error>>
 {
@@ -200,6 +226,100 @@ async fn analyze_invalid_input_returns_typed_error() -> Result<(), Box<dyn std::
         "at least one baseline run is required"
     );
     Ok(())
+}
+
+fn gzip(bytes: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(bytes)?;
+
+    Ok(encoder.finish()?)
+}
+
+fn synth_k6_jsonl(points: usize) -> String {
+    let mut out = String::new();
+
+    for index in 0..points {
+        let second_of_day = index % 86_400;
+        let hour = second_of_day / 3_600;
+        let minute = (second_of_day % 3_600) / 60;
+        let second = second_of_day % 60;
+        out.push_str(&format!(
+            "{{\"type\":\"Point\",\"metric\":\"http_req_duration\",\"data\":{{\"time\":\"2026-05-27T{hour:02}:{minute:02}:{second:02}Z\",\"value\":{}}}}}\n",
+            100 + index % 50
+        ));
+    }
+
+    out
+}
+
+#[test]
+fn gzip_and_plain_artifacts_stream_to_the_same_request_count()
+-> Result<(), Box<dyn std::error::Error>> {
+    let raw = synth_k6_jsonl(200_000);
+    let raw_bytes = raw.clone().into_bytes();
+    let gz_bytes = gzip(raw.as_bytes())?;
+
+    assert!(gz_bytes.len() < raw_bytes.len() / 10);
+
+    let from_plain = parse_source_streaming(
+        RunSource::K6,
+        decoded_reader(Bytes::from(raw_bytes)),
+        "synth.jsonl",
+    )?;
+    let from_gzip = parse_source_streaming(
+        RunSource::K6,
+        decoded_reader(Bytes::from(gz_bytes)),
+        "synth.jsonl",
+    )?;
+
+    assert_eq!(from_plain.run.summary.request_count, 200_000);
+    assert!(!from_plain.extracts.is_empty());
+    assert_eq!(
+        from_gzip.run.summary.request_count,
+        from_plain.run.summary.request_count
+    );
+    assert_eq!(from_gzip.metrics, from_plain.metrics);
+    Ok(())
+}
+
+#[test]
+fn decoded_k6_limit_error_maps_to_invalid_artifact() {
+    let bytes = vec![b'a'; 4096];
+    let reader = LimitedReader::new(Cursor::new(bytes), 1024);
+    let result = parse_source_streaming(RunSource::K6, BufReader::new(reader), "too-large.jsonl");
+
+    assert!(result.is_err_and(|error| {
+        error.to_string() == "invalid artifact: decompressed artifact exceeds maximum allowed size"
+    }));
+}
+
+#[test]
+fn decoded_non_k6_limit_error_maps_to_invalid_artifact() {
+    let bytes = vec![b'a'; 4096];
+    let reader = LimitedReader::new(Cursor::new(bytes), 1024);
+    let result = parse_source_streaming(
+        RunSource::Prometheus,
+        BufReader::new(reader),
+        "too-large.json",
+    );
+
+    assert!(result.is_err_and(|error| {
+        error.to_string() == "invalid artifact: decompressed artifact exceeds maximum allowed size"
+    }));
+}
+
+#[test]
+fn limited_reader_aborts_past_the_decompressed_ceiling() {
+    let bytes = vec![b'a'; 4096];
+    let mut reader = LimitedReader::new(Cursor::new(bytes), 1024);
+    let mut sink = Vec::new();
+    let result = reader.read_to_end(&mut sink);
+
+    assert!(result.is_err());
+    assert_eq!(
+        result.err().map(|error| error.kind()),
+        Some(std::io::ErrorKind::InvalidData)
+    );
 }
 
 async fn post_json(path: &str, body: Value) -> Result<Response, Box<dyn std::error::Error>> {

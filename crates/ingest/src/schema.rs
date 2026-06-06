@@ -176,7 +176,7 @@ pub struct Series {
 }
 
 /// One bounded time-series point.
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Point {
     /// Timestamp in milliseconds since epoch.

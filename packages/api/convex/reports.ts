@@ -1,8 +1,10 @@
 import { makeFunctionReference } from "convex/server";
 import { type Infer, v } from "convex/values";
+import { internal } from "@/_generated/api";
 import type { Id } from "@/_generated/dataModel";
 import {
   action,
+  internalAction,
   internalMutation,
   internalQuery,
   mutation,
@@ -16,7 +18,7 @@ import {
   listReports,
 } from "@/model/reports.model";
 import {
-  type LoadAnalysisResult,
+  loadAnalysisRefs,
   loadAnalysisRequest,
   mapAnalysisOutput,
 } from "@/report/analysis.report";
@@ -25,18 +27,19 @@ import {
   failReportJob,
   startReportJob,
 } from "@/report/jobs.report";
-import { orchestrateReport } from "@/report/orchestration.report";
+import { assembleFromAnalysis } from "@/report/pack";
 import {
-  error,
-  evidence,
-  findingType,
-  recommendation,
-  severity,
-  stepAgent,
-  stepKind,
-  stepStatus,
-  verdict,
-} from "@/tables/validators.table";
+  type AnalysisRefs,
+  analysisRefs,
+  analysisResult,
+  completeReportArgs,
+  evidencePack,
+  failReportArgs,
+  type LoadAnalysisResult,
+  loadAnalysisResult,
+} from "@/report/validators.report";
+import { workflow } from "@/report/workflow";
+import { error } from "@/tables/validators.table";
 import {
   analyze as analyzeWorker,
   type WorkerConfig,
@@ -55,38 +58,6 @@ const reportStartResult = v.object({
   jobId: v.id("jobs"),
   reportId: v.id("reports"),
   reused: v.boolean(),
-});
-
-const analysisStep = v.object({
-  agent: v.optional(stepAgent),
-  kind: stepKind,
-  status: stepStatus,
-  title: v.string(),
-  summary: v.optional(v.string()),
-  evidence: v.array(evidence),
-});
-
-const analysisFinding = v.object({
-  metricId: v.optional(v.id("metrics")),
-  type: findingType,
-  severity,
-  title: v.string(),
-  summary: v.string(),
-  evidence: v.array(evidence),
-  recommendation: v.optional(recommendation),
-});
-
-const analysisResult = v.object({
-  verdict,
-  title: v.string(),
-  summary: v.object({
-    headline: v.string(),
-    body: v.string(),
-  }),
-  evidence: v.array(evidence),
-  recommendation: v.optional(recommendation),
-  steps: v.array(analysisStep),
-  findings: v.array(analysisFinding),
 });
 
 const reportCompletionResult = v.object({
@@ -117,19 +88,11 @@ type ProjectView = {
 
 export type ReportStartArgs = Infer<typeof reportStartArgs>;
 export type ReportStartResult = Infer<typeof reportStartResult>;
-export type AnalysisStep = Infer<typeof analysisStep>;
-export type AnalysisFinding = Infer<typeof analysisFinding>;
-export type AnalysisResult = Infer<typeof analysisResult>;
-export type CompleteReportArgs = {
-  jobId: Id<"jobs">;
-  reportId: Id<"reports">;
-  result: AnalysisResult;
-};
-export type FailReportArgs = {
-  jobId: Id<"jobs">;
-  reportId: Id<"reports">;
-  error: Infer<typeof error>;
-};
+export type {
+  AnalysisFinding,
+  AnalysisResult,
+  AnalysisStep,
+} from "@/report/validators.report";
 export type LoadAnalysisArgs = ReportStartArgs & {
   reportId: Id<"reports">;
 };
@@ -146,23 +109,17 @@ const startReportMutation = makeFunctionReference<
   ReportStartResult
 >("reports:start");
 
-const loadAnalysisQuery = makeFunctionReference<
+const loadAnalysisRefsQuery = makeFunctionReference<
+  "query",
+  LoadAnalysisArgs,
+  AnalysisRefs
+>("reports:loadAnalysis");
+
+const loadAnalysisRequestQuery = makeFunctionReference<
   "query",
   LoadAnalysisArgs,
   LoadAnalysisResult
->("reports:loadAnalysis");
-
-const completeReportMutation = makeFunctionReference<
-  "mutation",
-  CompleteReportArgs,
-  Infer<typeof reportCompletionResult>
->("reports:complete");
-
-const failReportMutation = makeFunctionReference<
-  "mutation",
-  FailReportArgs,
-  Infer<typeof reportFailureResult>
->("reports:fail");
+>("reports:loadRequest");
 
 const detailView = v.object({
   report: reportView,
@@ -201,6 +158,17 @@ const toReportIds = (started: ReportStartResult) => ({
   reportId: started.reportId,
 });
 
+const runResult = v.union(
+  v.object({ kind: v.literal("success"), returnValue: v.null() }),
+  v.object({ kind: v.literal("failed"), error: v.string() }),
+  v.object({ kind: v.literal("canceled") })
+);
+
+const workflowErrorMessage = (result: Infer<typeof runResult>) =>
+  result.kind === "canceled"
+    ? "Report workflow was canceled"
+    : "Report workflow failed";
+
 export const list = query({
   args: {
     projectId: v.id("projects"),
@@ -235,44 +203,56 @@ export const generate = action({
       return started;
     }
 
-    try {
-      const loaded = await ctx.runQuery(loadAnalysisQuery, {
+    await ctx.runQuery(loadAnalysisRefsQuery, {
+      ...args,
+      reportId: started.reportId,
+    });
+
+    await workflow.start(
+      ctx,
+      internal.report.workflow.reportWorkflow,
+      {
         ...args,
-        reportId: started.reportId,
-      });
-      const analyzed = await analyzeWorker(getWorkerConfig(), loaded.request);
-
-      if (analyzed.isErr()) {
-        await ctx.runMutation(failReportMutation, {
-          ...toReportIds(started),
-          error: toReportError(analyzed.error),
-        });
-
-        return started;
+        ...toReportIds(started),
+      },
+      {
+        onComplete: internal.reports.failFromWorkflow,
+        context: toReportIds(started),
       }
+    );
 
-      const result = await orchestrateReport(
-        mapAnalysisOutput(analyzed.value, loaded.refs)
-      );
+    return started;
+  },
+});
 
-      await ctx.runMutation(completeReportMutation, {
-        ...toReportIds(started),
-        result,
-      });
+const analyzeResult = v.union(
+  v.object({ ok: v.literal(true), result: analysisResult }),
+  v.object({ ok: v.literal(false), error })
+);
 
-      return started;
-    } catch (cause) {
-      await ctx.runMutation(failReportMutation, {
-        ...toReportIds(started),
-        error: {
-          code: "report_generation_failed",
-          message:
-            cause instanceof Error ? cause.message : "Report generation failed",
-        },
-      });
+export const analyze = internalAction({
+  args: {
+    projectId: v.id("projects"),
+    runId: v.id("runs"),
+    baselineIds: v.array(v.id("runs")),
+    reportId: v.id("reports"),
+  },
+  returns: analyzeResult,
+  handler: async (ctx, args): Promise<Infer<typeof analyzeResult>> => {
+    const loaded: LoadAnalysisResult = await ctx.runQuery(
+      loadAnalysisRequestQuery,
+      args
+    );
+    const analyzed = await analyzeWorker(getWorkerConfig(), loaded.request);
 
-      return started;
+    if (analyzed.isErr()) {
+      return { ok: false, error: toReportError(analyzed.error) };
     }
+
+    return {
+      ok: true,
+      result: mapAnalysisOutput(analyzed.value, loaded.refs),
+    };
   },
 });
 
@@ -298,11 +278,7 @@ export const get = query({
 });
 
 export const complete = internalMutation({
-  args: {
-    jobId: v.id("jobs"),
-    reportId: v.id("reports"),
-    result: analysisResult,
-  },
+  args: completeReportArgs.fields,
   returns: reportCompletionResult,
   handler: async (ctx, args) => await completeReportJob(ctx, args),
 });
@@ -314,18 +290,67 @@ export const loadAnalysis = internalQuery({
     baselineIds: v.array(v.id("runs")),
     reportId: v.id("reports"),
   },
-  returns: v.any(),
+  returns: analysisRefs,
+  handler: async (ctx, args) => await loadAnalysisRefs(ctx, args),
+});
+
+export const loadRequest = internalQuery({
+  args: {
+    projectId: v.id("projects"),
+    runId: v.id("runs"),
+    baselineIds: v.array(v.id("runs")),
+    reportId: v.id("reports"),
+  },
+  returns: loadAnalysisResult,
   handler: async (ctx, args) => await loadAnalysisRequest(ctx, args),
 });
 
-export const fail = internalMutation({
+export const loadPack = internalQuery({
   args: {
-    jobId: v.id("jobs"),
-    reportId: v.id("reports"),
-    error,
+    result: analysisResult,
   },
+  returns: evidencePack,
+  handler: async (ctx, args) => await assembleFromAnalysis(ctx, args.result),
+});
+
+export const fail = internalMutation({
+  args: failReportArgs.fields,
   returns: reportFailureResult,
   handler: async (ctx, args) => await failReportJob(ctx, args),
+});
+
+export const failFromWorkflow = internalMutation({
+  args: {
+    workflowId: v.string(),
+    context: v.object({
+      reportId: v.id("reports"),
+      jobId: v.id("jobs"),
+    }),
+    result: runResult,
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    if (args.result.kind === "success") {
+      return null;
+    }
+
+    const report = await ctx.db.get(args.context.reportId);
+
+    if (report?.status !== "generating") {
+      return null;
+    }
+
+    await failReportJob(ctx, {
+      jobId: args.context.jobId,
+      reportId: args.context.reportId,
+      error: {
+        code: "report_workflow_failed",
+        message: workflowErrorMessage(args.result),
+      },
+    });
+
+    return null;
+  },
 });
 
 export const status = query({

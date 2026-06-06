@@ -24,3 +24,4 @@ minimumReleaseAgeExclude:
   - '@turbo/windows-arm64@2.9.15'
   - shadcn@4.8.2
   - turbo@2.9.15
+  - '@ai-sdk/openai@3.0.67'

@@ -1,13 +1,15 @@
 //! k6 source adapter.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, io::BufRead, str};
 
 use serde::Deserialize;
 
 use crate::{
     Extract, ExtractKind, IngestError, IngestOutput, Labels, Metric, MetricKind, MetricStats,
     Point, Run, RunSource, RunSummary, SourceAdapter, SourceInput,
-    summary::{build_series, mean, percentile, push_extract, truncate_text},
+    latency::LatencySummary,
+    source::read_error_detail,
+    summary::{SeriesReducer, push_extract, truncate_text},
     time::parse_millis,
 };
 
@@ -54,117 +56,152 @@ struct K6Data {
     contains: Option<String>,
 }
 
-#[derive(Clone, Debug)]
-struct RequestPoint {
-    t: u64,
-    latency: f64,
-    failed: bool,
-}
-
-/// Parses k6 JSONL into normalized ingest output.
+/// Parses a k6 artifact's bytes into normalized ingest output.
 ///
 /// # Errors
 ///
 /// Returns [`IngestError`] when the artifact is not valid k6 JSONL or has no HTTP duration samples.
 pub fn parse_k6(input: SourceInput<'_>) -> Result<IngestOutput, IngestError> {
-    let text = std::str::from_utf8(input.bytes).map_err(|error| IngestError::ParseError {
-        source_kind: RunSource::K6,
-        detail: error.to_string(),
-    })?;
-    let mut requests = Vec::new();
-    let mut extracts = Vec::new();
-    let mut ended_at = 0_u64;
+    parse_k6_streaming(input.bytes, input.name)
+}
 
-    for (line, raw) in text.lines().enumerate() {
-        let trimmed = raw.trim();
+/// Parses k6 JSONL from a line reader into normalized ingest output.
+///
+/// # Errors
+///
+/// Returns [`IngestError::InvalidArtifact`] when the reader fails,
+/// [`IngestError::ParseError`] when a line is not valid k6 JSONL, or
+/// [`IngestError::SchemaError`] when there are no HTTP duration samples.
+pub fn parse_k6_streaming(
+    mut reader: impl BufRead,
+    name: &str,
+) -> Result<IngestOutput, IngestError> {
+    let mut extracts = Vec::new();
+    let mut latency = LatencySummary::new();
+    let mut latency_points = SeriesReducer::new();
+    let mut throughput_points = SeriesReducer::new();
+    let mut status_error_points = SeriesReducer::new();
+    let mut failed_metric_points = SeriesReducer::new();
+    let mut started_at: Option<u64> = None;
+    let mut ended_at = 0_u64;
+    let mut status_failed_count = 0_u64;
+    let mut failed_metric_count = 0_u64;
+    let mut saw_failed_metric = false;
+    let mut raw = Vec::new();
+    let mut line_number = 0_usize;
+
+    loop {
+        raw.clear();
+        let read = reader
+            .read_until(b'\n', &mut raw)
+            .map_err(|error| IngestError::InvalidArtifact(read_error_detail(&error)))?;
+
+        if read == 0 {
+            break;
+        }
+
+        line_number += 1;
+        let text = str::from_utf8(&raw).map_err(|error| IngestError::ParseError {
+            source_kind: RunSource::K6,
+            detail: format!("line {line_number}: {error}"),
+        })?;
+        let trimmed = text.trim();
 
         if trimmed.is_empty() {
             continue;
         }
 
-        let record = parse_record(trimmed, line + 1)?;
+        let record = parse_record(trimmed, line_number)?;
 
         match record.kind {
-            K6RecordKind::Metric => push_metric_extract(&mut extracts, line + 1, &record),
+            K6RecordKind::Metric => push_metric_extract(&mut extracts, line_number, &record),
             K6RecordKind::Point => {
-                let point = parse_point(&record, line + 1)?;
-                ended_at = ended_at.max(point.t);
+                let point = parse_point(&record, line_number)?;
 
                 if record.metric == "http_req_duration" {
-                    let failed = record.data.tags.as_ref().is_some_and(is_failed);
-                    let request = RequestPoint {
-                        t: point.t,
-                        latency: point.v,
-                        failed,
-                    };
-
-                    if failed {
-                        push_failure_extract(&mut extracts, line + 1, &record, &request);
+                    if point.v < 0.0 || !point.v.is_finite() {
+                        return Err(k6_schema_error(
+                            line_number,
+                            "latency value must be finite and non-negative",
+                        ));
                     }
 
-                    requests.push(request);
+                    let failed = record.data.tags.as_ref().is_some_and(is_failed);
+
+                    if failed {
+                        push_failure_extract(&mut extracts, line_number, &record, point.v);
+                        status_failed_count += 1;
+                    }
+
+                    started_at = Some(started_at.map_or(point.t, |min| min.min(point.t)));
+                    ended_at = ended_at.max(point.t);
+                    latency.add(point.v);
+                    latency_points.push(point);
+                    throughput_points.push(Point { t: point.t, v: 1.0 });
+                    status_error_points.push(Point {
+                        t: point.t,
+                        v: if failed { 1.0 } else { 0.0 },
+                    });
+                } else if record.metric == "http_req_failed" {
+                    if !point.v.is_finite() {
+                        return Err(k6_schema_error(line_number, "failure value must be finite"));
+                    }
+
+                    saw_failed_metric = true;
+
+                    if point.v > 0.0 {
+                        failed_metric_count += 1;
+                    }
+
+                    failed_metric_points.push(Point {
+                        t: point.t,
+                        v: if point.v > 0.0 { 1.0 } else { 0.0 },
+                    });
                 }
             }
         }
     }
 
-    if requests.is_empty() {
+    let request_count = latency.count();
+
+    if request_count == 0 {
         return Err(IngestError::SchemaError {
             source_kind: RunSource::K6,
             detail: "missing http_req_duration points".to_owned(),
         });
     }
 
-    let started_at =
-        requests
-            .iter()
-            .map(|point| point.t)
-            .min()
-            .ok_or_else(|| IngestError::SchemaError {
-                source_kind: RunSource::K6,
-                detail: "missing start timestamp".to_owned(),
-            })?;
+    let started_at = started_at.ok_or_else(|| IngestError::SchemaError {
+        source_kind: RunSource::K6,
+        detail: "missing start timestamp".to_owned(),
+    })?;
     let duration_ms = ended_at.saturating_sub(started_at);
-    let request_count = requests.len() as u64;
-    let mut failed_count = 0_u64;
-    let mut latencies = Vec::with_capacity(requests.len());
-    let mut latency_points = Vec::with_capacity(requests.len());
-    let mut throughput_points = Vec::with_capacity(requests.len());
-    let mut error_points = Vec::with_capacity(requests.len());
-
-    for point in &requests {
-        if point.failed {
-            failed_count += 1;
-        }
-
-        latencies.push(point.latency);
-        latency_points.push(Point {
-            t: point.t,
-            v: point.latency,
-        });
-        throughput_points.push(Point { t: point.t, v: 1.0 });
-        error_points.push(Point {
-            t: point.t,
-            v: if point.failed { 1.0 } else { 0.0 },
-        });
-    }
-
+    let failed_count = if saw_failed_metric {
+        failed_metric_count
+    } else {
+        status_failed_count
+    };
     let error_rate = failed_count as f64 / request_count as f64;
-    let p50 = percentile(&latencies, 50.0);
-    let p95 = percentile(&latencies, 95.0);
-    let p99 = percentile(&latencies, 99.0);
-    let mean = mean(&latencies);
+    let mean = latency.mean();
+    let p50 = latency.quantile(0.50);
+    let p95 = latency.quantile(0.95);
+    let p99 = latency.quantile(0.99);
     let duration_seconds = f64::max(duration_ms as f64 / MILLISECONDS_PER_SECOND, 0.001);
     let throughput = request_count as f64 / duration_seconds;
-    let mut series = Vec::new();
-    series.extend(build_series(LATENCY_METRIC_INDEX, latency_points));
-    series.extend(build_series(THROUGHPUT_METRIC_INDEX, throughput_points));
-    series.extend(build_series(ERROR_METRIC_INDEX, error_points));
+    push_summary_extract(&mut extracts, request_count, started_at, ended_at);
+    let mut series = latency_points.finish(LATENCY_METRIC_INDEX);
+    series.extend(throughput_points.finish(THROUGHPUT_METRIC_INDEX));
+    let error_points = if saw_failed_metric {
+        failed_metric_points
+    } else {
+        status_error_points
+    };
+    series.extend(error_points.finish(ERROR_METRIC_INDEX));
 
     Ok(IngestOutput {
         run: Run {
             source: RunSource::K6,
-            name: input.name.to_owned(),
+            name: name.to_owned(),
             started_at,
             ended_at,
             summary: RunSummary {
@@ -276,7 +313,7 @@ fn push_failure_extract(
     extracts: &mut Vec<Extract>,
     line_number: usize,
     record: &K6Record,
-    point: &RequestPoint,
+    latency: f64,
 ) {
     let tags = record.data.tags.as_ref();
     let endpoint = tags
@@ -285,10 +322,7 @@ fn push_failure_extract(
     let status = tags
         .and_then(|tags| tags.get("status"))
         .map_or("unknown status", String::as_str);
-    let text = format!(
-        "k6 failed request `{endpoint}` status `{status}` latency `{}` ms",
-        point.latency
-    );
+    let text = format!("k6 failed request `{endpoint}` status `{status}` latency `{latency}` ms");
 
     push_extract(
         extracts,
@@ -299,6 +333,31 @@ fn push_failure_extract(
             line_end: Some(line_number as u64),
             path: Some(record.metric.clone()),
             index: extracts.len() as u64,
+        },
+    );
+}
+
+fn push_summary_extract(
+    extracts: &mut Vec<Extract>,
+    request_count: u64,
+    started_at: u64,
+    ended_at: u64,
+) {
+    if !extracts.is_empty() {
+        return;
+    }
+
+    let text = format!("k6 run `{request_count}` requests from `{started_at}` to `{ended_at}`");
+
+    push_extract(
+        extracts,
+        Extract {
+            kind: ExtractKind::Text,
+            text: truncate_text(&text),
+            line_start: None,
+            line_end: None,
+            path: Some("http_req_duration".to_owned()),
+            index: 0,
         },
     );
 }

@@ -3,6 +3,7 @@ import { err, fromPromise, fromThrowable, ok, type Result } from "neverthrow";
 import type { Id } from "@/_generated/dataModel";
 import type { QueryCtx } from "@/_generated/server";
 import { getStoredSecret } from "@/model/secrets.model";
+import { redact } from "@/report/redact";
 import type {
   SecretCredential,
   StoredSecret,
@@ -52,6 +53,8 @@ export type PrometheusPrepare = Result<PrometheusReady, PrometheusResult>;
 type EvidenceRef = Infer<typeof evidence>;
 
 type PrometheusValue = [number, string];
+
+type TimeWindow = { start: number; end: number };
 
 type PrometheusSeries = {
   metric: Record<string, string>;
@@ -106,13 +109,13 @@ export const queryPrometheus = async (
   ready: PrometheusReady,
   credential: SecretCredential | null
 ): Promise<PrometheusResult> => {
-  const window = getPrometheusWindow(args);
+  const win = getPrometheusWindow(args);
 
-  if (window.isErr()) {
-    return window.error;
+  if (win.isErr()) {
+    return win.error;
   }
 
-  const url = getPrometheusUrl(ready.endpoint, args.query, window.value);
+  const url = getPrometheusUrl(ready.endpoint, args.query, win.value);
 
   if (url.isErr()) {
     return url.error;
@@ -162,7 +165,7 @@ export const queryPrometheus = async (
     status: "ready",
     reason: `Fetched ${parsed.value.length} Prometheus series.`,
     evidence: parsed.value.map((series) =>
-      prometheusEvidence(ready.connectionId, series, window.value)
+      prometheusEvidence(ready.connectionId, series, win.value)
     ),
   };
 };
@@ -176,7 +179,7 @@ const prometheusError = (reason: string): PrometheusResult => ({
 
 const getPrometheusWindow = (
   args: PrometheusQuery
-): Result<{ start: number; end: number }, PrometheusResult> => {
+): Result<TimeWindow, PrometheusResult> => {
   const now = Date.now();
   const end = args.end ?? now;
   const start = args.start ?? end - DEFAULT_PROMETHEUS_RANGE_MS;
@@ -195,7 +198,7 @@ const getPrometheusWindow = (
 const getPrometheusUrl = (
   endpoint: string,
   query: string,
-  window: { start: number; end: number }
+  win: TimeWindow
 ): Result<string, PrometheusResult> => {
   const parsed = parsePrometheusUrl(endpoint);
 
@@ -228,8 +231,8 @@ const getPrometheusUrl = (
   url.search = "";
   url.hash = "";
   url.searchParams.set("query", query);
-  url.searchParams.set("start", String(Math.floor(window.start / 1000)));
-  url.searchParams.set("end", String(Math.floor(window.end / 1000)));
+  url.searchParams.set("start", String(Math.floor(win.start / 1000)));
+  url.searchParams.set("end", String(Math.floor(win.end / 1000)));
   url.searchParams.set("step", `${PROMETHEUS_STEP_SECONDS}s`);
 
   return ok(url.toString());
@@ -311,13 +314,12 @@ const parsePrometheusResponse = (
     return err(prometheusError("Prometheus response is invalid."));
   }
 
-  const result = parsed.value.data.result.slice(0, MAX_PROMETHEUS_SERIES);
-
-  if (result.some((series) => series.values.length > MAX_PROMETHEUS_POINTS)) {
-    return err(prometheusError("Prometheus response is too large."));
-  }
-
-  return ok(result);
+  return ok(
+    parsed.value.data.result.slice(0, MAX_PROMETHEUS_SERIES).map((series) => ({
+      metric: series.metric,
+      values: series.values.slice(0, MAX_PROMETHEUS_POINTS),
+    }))
+  );
 };
 
 const parsePrometheusJson = fromThrowable(
@@ -379,22 +381,21 @@ const isStringRecord = (value: unknown): value is Record<string, string> =>
 const prometheusEvidence = (
   connectionId: Id<"connections">,
   series: PrometheusSeries,
-  window: { start: number; end: number }
+  win: TimeWindow
 ): EvidenceRef => ({
   kind: "connection",
   id: connectionId,
   label: prometheusSeriesLabel(series),
   highlight: {
     kind: "time",
-    start: window.start,
-    end: window.end,
+    start: win.start,
+    end: win.end,
   },
 });
 
 const prometheusSeriesLabel = (series: PrometheusSeries) => {
   const name = series.metric.__name__ ?? "prometheus_series";
-  const labels = Object.entries(series.metric)
-    .filter(([key]) => key !== "__name__")
+  const labels = Object.entries(redact(series.metric))
     .map(([key, value]) => `${key}=${value}`)
     .join(" ");
 

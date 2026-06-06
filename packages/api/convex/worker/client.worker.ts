@@ -1,6 +1,18 @@
+import { type Infer, v } from "convex/values";
 import { err, ok, type Result } from "neverthrow";
 import type { IngestOutput } from "@/ingest";
 import { assertIngestOutput } from "@/report/ingest.report";
+import {
+  errorStats,
+  infraStats,
+  labels,
+  latencyStats,
+  metricKind,
+  point,
+  runSource,
+  throughputStats,
+  verdict,
+} from "@/tables/validators.table";
 
 const TRAILING_SLASH = /\/$/;
 
@@ -29,124 +41,165 @@ export type WorkerErrorBody = {
   detail?: string;
 };
 
-export type WorkerInlinePayload = {
-  kind: "inline" | "fixture";
-  content: string;
-};
+export const workerFilePayload = v.object({
+  kind: v.literal("url"),
+  url: v.string(),
+});
 
-export type WorkerFilePayload = {
-  kind: "url";
-  url: string;
-};
+export type WorkerFilePayload = Infer<typeof workerFilePayload>;
 
-export type WorkerIngestRequest = {
-  source: "k6" | "jmeter" | "gatling" | "prometheus" | "otlp";
-  name: string;
-  payload: WorkerFilePayload | WorkerInlinePayload;
-};
+export const workerInlinePayload = v.object({
+  kind: v.union(v.literal("inline"), v.literal("fixture")),
+  content: v.string(),
+});
+
+export type WorkerInlinePayload = Infer<typeof workerInlinePayload>;
+
+export const workerIngestRequest = v.object({
+  source: runSource,
+  name: v.string(),
+  payload: v.union(workerFilePayload, workerInlinePayload),
+});
+
+export type WorkerIngestRequest = Infer<typeof workerIngestRequest>;
 
 export type WorkerLabels = Record<string, unknown>;
 
 export type WorkerStats = Record<string, unknown>;
 
-export type WorkerMetric = {
-  name: string;
-  kind: "latency" | "throughput" | "errorRate" | "infra";
-  unit: string;
-  labels: WorkerLabels;
-  stats: WorkerStats;
-};
+export const workerStats = v.union(
+  latencyStats,
+  throughputStats,
+  errorStats,
+  infraStats
+);
 
-export type WorkerPoint = {
-  t: number;
-  v: number;
-};
+export const workerMetric = v.object({
+  name: v.string(),
+  kind: metricKind,
+  unit: v.string(),
+  labels,
+  stats: workerStats,
+});
 
-export type WorkerSeries = {
-  metricIndex: number;
-  index: number;
-  points: WorkerPoint[];
-};
+export type WorkerMetric = Infer<typeof workerMetric>;
 
-export type WorkerNormalizedRun = {
-  runId: string;
-  source: WorkerIngestRequest["source"];
-  startedAt: number;
-  endedAt: number;
-  metrics: WorkerMetric[];
-  series: WorkerSeries[];
-};
+export const workerSeries = v.object({
+  metricIndex: v.number(),
+  index: v.number(),
+  points: v.array(point),
+});
 
-export type WorkerAnalysisRequest = {
-  baselines: WorkerNormalizedRun[];
-  candidate: WorkerNormalizedRun;
-};
+export type WorkerPoint = Infer<typeof point>;
+export type WorkerSeries = Infer<typeof workerSeries>;
 
-export type WorkerReportedValue = {
-  name: string;
-  candidateValue: number;
-  baselineValue: number;
-};
+export const workerNormalizedRun = v.object({
+  runId: v.string(),
+  source: runSource,
+  startedAt: v.number(),
+  endedAt: v.number(),
+  metrics: v.array(workerMetric),
+  series: v.array(workerSeries),
+});
 
-export type WorkerEvidence = {
-  metricName: string;
-  endpoint?: string;
-  windowStart: number;
-  windowEnd: number;
-  candidateValue: number;
-  baselineValue: number;
-  label: string;
-};
+export type WorkerNormalizedRun = Infer<typeof workerNormalizedRun>;
 
-export type WorkerFinding = {
-  kind: "latency" | "throughput" | "errorRate" | "baseline";
-  title: string;
-  severity: "low" | "medium" | "high" | "critical";
-  metricName: string;
-  candidateValue: number;
-  baselineValue: number;
-  effectSize: number;
-  pValue?: number;
-  reported?: WorkerReportedValue;
-  evidence: WorkerEvidence[];
-};
+export const workerAnalysisRequest = v.object({
+  baselines: v.array(workerNormalizedRun),
+  candidate: workerNormalizedRun,
+});
 
-export type WorkerChangePoint = {
-  timestamp: number;
-  metricName: string;
-  windowStart: number;
-  windowEnd: number;
-  beforeValue: number;
-  afterValue: number;
-  effectSize: number;
-  score: number;
-};
+export type WorkerAnalysisRequest = Infer<typeof workerAnalysisRequest>;
 
-export type WorkerCorrelation = {
-  metricName: string;
-  relatedMetricName: string;
-  windowStart: number;
-  windowEnd: number;
-  score: number;
-  label: string;
-};
+export const workerReportedValue = v.object({
+  name: v.string(),
+  candidateValue: v.number(),
+  baselineValue: v.number(),
+});
 
-export type WorkerGuard = {
-  pValue: number;
-  practicalEffect: number;
-  minSamples: number;
-  maxBaselineAgeMs: number;
-};
+export type WorkerReportedValue = Infer<typeof workerReportedValue>;
 
-export type WorkerAnalysisOutput = {
-  verdict: "passed" | "failed" | "inconclusive";
-  confidence: "high" | "medium" | "low";
-  primaryMetric?: string;
-  findings: WorkerFinding[];
-  changePoints: WorkerChangePoint[];
-  correlations: WorkerCorrelation[];
-  guard: WorkerGuard;
-};
+export const workerEvidence = v.object({
+  metricName: v.string(),
+  endpoint: v.optional(v.string()),
+  windowStart: v.number(),
+  windowEnd: v.number(),
+  candidateValue: v.number(),
+  baselineValue: v.number(),
+  label: v.string(),
+});
+
+export type WorkerEvidence = Infer<typeof workerEvidence>;
+
+export const workerFinding = v.object({
+  kind: v.union(
+    v.literal("latency"),
+    v.literal("throughput"),
+    v.literal("errorRate"),
+    v.literal("baseline")
+  ),
+  title: v.string(),
+  severity: v.union(
+    v.literal("low"),
+    v.literal("medium"),
+    v.literal("high"),
+    v.literal("critical")
+  ),
+  metricName: v.string(),
+  candidateValue: v.number(),
+  baselineValue: v.number(),
+  effectSize: v.number(),
+  pValue: v.optional(v.number()),
+  reported: v.optional(workerReportedValue),
+  evidence: v.array(workerEvidence),
+});
+
+export type WorkerFinding = Infer<typeof workerFinding>;
+
+export const workerChangePoint = v.object({
+  timestamp: v.number(),
+  metricName: v.string(),
+  windowStart: v.number(),
+  windowEnd: v.number(),
+  beforeValue: v.number(),
+  afterValue: v.number(),
+  effectSize: v.number(),
+  score: v.number(),
+});
+
+export type WorkerChangePoint = Infer<typeof workerChangePoint>;
+
+export const workerCorrelation = v.object({
+  metricName: v.string(),
+  relatedMetricName: v.string(),
+  windowStart: v.number(),
+  windowEnd: v.number(),
+  score: v.number(),
+  label: v.string(),
+});
+
+export type WorkerCorrelation = Infer<typeof workerCorrelation>;
+
+export const workerGuard = v.object({
+  pValue: v.number(),
+  practicalEffect: v.number(),
+  minSamples: v.number(),
+  maxBaselineAgeMs: v.number(),
+});
+
+export type WorkerGuard = Infer<typeof workerGuard>;
+
+export const workerAnalysisOutput = v.object({
+  verdict,
+  confidence: v.union(v.literal("high"), v.literal("medium"), v.literal("low")),
+  primaryMetric: v.optional(v.string()),
+  findings: v.array(workerFinding),
+  changePoints: v.array(workerChangePoint),
+  correlations: v.array(workerCorrelation),
+  guard: workerGuard,
+});
+
+export type WorkerAnalysisOutput = Infer<typeof workerAnalysisOutput>;
 
 type WorkerPath = "analyze" | "ingest";
 
