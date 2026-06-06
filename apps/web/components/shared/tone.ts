@@ -19,54 +19,46 @@ export type StepStatus = "started" | "succeeded" | "failed";
 export type StepAgent = "lead" | "detector" | "correlator" | "skeptic";
 
 export const runStatusTone: Record<RunStatus, BadgeVariant> = {
-  processing: "secondary",
-  ready: "outline",
+  processing: "info",
+  ready: "success",
   failed: "destructive",
 };
 
 export const reportStatusTone: Record<ReportStatus, BadgeVariant> = {
-  generating: "secondary",
-  ready: "outline",
+  generating: "info",
+  ready: "success",
   failed: "destructive",
 };
 
 export const findingStatusTone: Record<FindingStatus, BadgeVariant> = {
-  open: "secondary",
-  acknowledged: "outline",
-  resolved: "ghost",
+  open: "warning",
+  acknowledged: "info",
+  resolved: "success",
 };
 
 export const verdictTone: Record<Verdict, BadgeVariant> = {
-  passed: "default",
+  passed: "success",
   failed: "destructive",
-  inconclusive: "secondary",
+  inconclusive: "warning",
 };
 
 export const severityTone: Record<Severity, BadgeVariant> = {
-  low: "ghost",
-  medium: "outline",
-  high: "secondary",
+  low: "outline",
+  medium: "info",
+  high: "warning",
   critical: "destructive",
-};
-
-/** Extra emphasis for the most severe levels, layered over the badge variant. */
-export const severityAccent: Record<Severity, string> = {
-  low: "",
-  medium: "",
-  high: "text-amber-600 dark:text-amber-500",
-  critical: "",
 };
 
 export const jobStatusTone: Record<JobStatus, BadgeVariant> = {
   queued: "ghost",
-  running: "secondary",
-  done: "outline",
+  running: "info",
+  done: "success",
   failed: "destructive",
 };
 
 export const stepStatusTone: Record<StepStatus, BadgeVariant> = {
-  started: "secondary",
-  succeeded: "outline",
+  started: "info",
+  succeeded: "success",
   failed: "destructive",
 };
 

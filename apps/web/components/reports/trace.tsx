@@ -31,7 +31,7 @@ const NODE_BASE =
 const Node = ({ status }: { status: StepStatus }) => {
   if (status === "succeeded") {
     return (
-      <span className={cn(NODE_BASE, "bg-foreground/10 text-foreground/70")}>
+      <span className={cn(NODE_BASE, "bg-success/15 text-success")}>
         <CheckIcon aria-hidden className="size-3.5" />
       </span>
     );
@@ -47,7 +47,7 @@ const Node = ({ status }: { status: StepStatus }) => {
     );
   }
   return (
-    <span className={cn(NODE_BASE, "bg-foreground text-background")}>
+    <span className={cn(NODE_BASE, "bg-info/15 text-info")}>
       <Spinner className="size-3.5" />
     </span>
   );
