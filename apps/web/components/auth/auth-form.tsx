@@ -11,19 +11,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 
-type Mode = "signin" | "signup";
+const email = z.string().email("Enter a valid email.");
+const password = z.string().min(8, "Password must be at least 8 characters.");
 
 const schemas = {
-  signin: z.object({
-    email: z.string().email("Enter a valid email."),
-    password: z.string().min(8, "Password must be at least 8 characters."),
-  }),
+  signin: z.object({ email, password }),
   signup: z.object({
     name: z.string().min(1, "Enter your name."),
-    email: z.string().email("Enter a valid email."),
-    password: z.string().min(8, "Password must be at least 8 characters."),
+    email,
+    password,
   }),
-};
+} as const satisfies Record<string, z.ZodType>;
+
+type Mode = keyof typeof schemas;
 
 const copy = {
   signin: {
@@ -42,7 +42,11 @@ const copy = {
     switchPrompt: "Already have an account?",
     switchAction: "Sign in",
   },
-} as const;
+} as const satisfies Record<Mode, Record<string, string>>;
+
+type AuthRequest =
+  | ReturnType<typeof authClient.signIn.email>
+  | ReturnType<typeof authClient.signUp.email>;
 
 export const AuthForm = () => {
   const router = useRouter();
@@ -62,17 +66,28 @@ export const AuthForm = () => {
     setError(null);
 
     const data = Object.fromEntries(new FormData(event.currentTarget));
-    const parsed = schemas[mode].safeParse(data);
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Check your details.");
-      return;
-    }
 
+    if (mode === "signin") {
+      const parsed = schemas.signin.safeParse(data);
+      if (!parsed.success) {
+        return reject(parsed);
+      }
+      await finish(authClient.signIn.email(parsed.data));
+    } else {
+      const parsed = schemas.signup.safeParse(data);
+      if (!parsed.success) {
+        return reject(parsed);
+      }
+      await finish(authClient.signUp.email(parsed.data));
+    }
+  };
+
+  const reject = (parsed: { error: z.ZodError }) =>
+    setError(parsed.error.issues[0]?.message ?? "Check your details.");
+
+  const finish = async (request: AuthRequest) => {
     setPending(true);
-    const { error: authError } =
-      mode === "signin"
-        ? await authClient.signIn.email(parsed.data)
-        : await authClient.signUp.email(parsed.data as never);
+    const { error: authError } = await request;
     setPending(false);
 
     if (authError) {
