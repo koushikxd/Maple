@@ -482,7 +482,7 @@ describe("search behavior", () => {
             {
               kind: "connection",
               id: seed.connectionId,
-              label: "http_requests_total job=petclinic",
+              label: "http_requests_total",
               highlight: {
                 kind: "time",
                 start: 1_779_876_000_000,

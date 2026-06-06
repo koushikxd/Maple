@@ -1,15 +1,10 @@
+import workflowComponent from "@convex-dev/workflow/test";
 import type { UserIdentity } from "convex/server";
 import { convexTest, type TestConvexForDataModel } from "convex-test";
 import { components } from "@/_generated/api";
 import type { DataModel, Doc, Id } from "@/_generated/dataModel";
 import authSchema from "@/auth/schema";
 import schema from "@/schema";
-
-declare global {
-  interface ImportMeta {
-    glob: (pattern: string) => Record<string, () => Promise<object>>;
-  }
-}
 
 const modules = import.meta.glob("../**/*.ts");
 const authModules = import.meta.glob("../auth/**/*.ts");
@@ -157,6 +152,7 @@ type StepInput = {
 export const createTest = () => {
   const t = convexTest({ schema, modules });
   t.registerComponent("auth", authSchema, authModules);
+  workflowComponent.register(t, "workflow");
 
   return t;
 };

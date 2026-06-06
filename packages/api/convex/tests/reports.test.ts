@@ -99,7 +99,6 @@ const seedReportData = async (
     status: candidateStatus,
     startedAt: 1_779_876_000_000,
   });
-  // Three baselines: the minimum a meaningful (non-Inconclusive) verdict needs.
   const baselines = await Promise.all(
     [0, 1, 2].map(async (offset) => {
       const runId = await seedRun(owner.client, projectId, {
@@ -479,8 +478,6 @@ describe("report lifecycle", () => {
       reportId: started.reportId,
     });
 
-    // The refs the workflow step returns carry no series; the full request
-    // (built in-process by analyze) carries all three baselines' series.
     expect(getConvexSize(refs)).toBeLessThan(800 * 1024);
     expect(refs.metrics.length).toBeGreaterThan(0);
     expect(full.request.baselines).toHaveLength(3);
@@ -619,8 +616,6 @@ describe("report lifecycle", () => {
     const seed = await seedReportData();
     const started = await startReport(seed);
 
-    // Simulate the library calling onComplete after an oversized-step→FAILED
-    // run, the failure mode no in-handler try/catch can observe.
     await seed.owner.client.mutation(internal.reports.failFromWorkflow, {
       workflowId: "wf_test",
       context: { reportId: started.reportId, jobId: started.jobId },
@@ -639,7 +634,6 @@ describe("report lifecycle", () => {
     expect(status.error?.message).toBe("Function returned too large a value");
     expect(trace.job.status).toBe("failed");
 
-    // A terminated report is not reused: a fresh start opens a new report/job.
     const retry = await startReport(seed);
     expect(retry.reportId).not.toBe(started.reportId);
     expect(retry.reused).toBe(false);
@@ -650,7 +644,6 @@ describe("report lifecycle", () => {
     const started = await startReport(seed);
     await completeReport(seed, started);
 
-    // onComplete firing after a successful complete must not flip ready→failed.
     await seed.owner.client.mutation(internal.reports.failFromWorkflow, {
       workflowId: "wf_test",
       context: { reportId: started.reportId, jobId: started.jobId },

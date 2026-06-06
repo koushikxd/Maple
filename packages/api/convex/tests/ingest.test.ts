@@ -521,9 +521,6 @@ describe("ingest behavior", () => {
   });
 
   it("persists a failed artifact for client-side worker errors instead of throwing", async () => {
-    // schema (valid JSON, wrong shape) and json (unparseable body) errors used
-    // to throw out of toIngestResult, leaving no artifact record. They must now
-    // persist a failed artifact like every other worker-error kind.
     const cases = [
       {
         name: "schema",
