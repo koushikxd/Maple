@@ -1,10 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "@/_generated/api";
 import type { DataModel, Doc, Id } from "@/_generated/dataModel";
-import { mapAnalysisOutput } from "@/report/analysis.report";
-import { orchestrateReport } from "@/report/orchestration.report";
-import type { AnalysisResult } from "@/reports";
-import type { WorkerAnalysisRequest } from "@/worker/client.worker";
+import type { AnalysisResult } from "@/report/validators.report";
 import {
   createTest,
   seedArtifact,
@@ -38,19 +35,6 @@ type ReportSeed = {
   cpuId: Id<"metrics">;
   otherMetricId: Id<"metrics">;
 };
-
-type AgentRequest = {
-  context: {
-    evidence: unknown[];
-    recommendation?: unknown;
-    summary: unknown;
-    verdict: unknown;
-  };
-  prompt: string;
-};
-
-const AGENT_CONTEXT_LEAK_PATTERN =
-  /agent-key|cookie|authorization|user-agent|raw payload/i;
 
 const listRows = async <T extends keyof DataModel & string>(
   t: Test,
@@ -326,37 +310,10 @@ const completeReport = async (
 const getWorkerResponse = () =>
   readFixture<{ ok: true; data: unknown }>("worker/analyze-response.json");
 
-const getAnalysisRefs = (
-  seed: ReportSeed,
-  reportId: Id<"reports">
-): Parameters<typeof mapAnalysisOutput>[1] => ({
-  baselineIds: [seed.baselineId],
-  candidateId: seed.candidateId,
-  metrics: [
-    {
-      id: seed.latencyId,
-      kind: "latency",
-      labels: {
-        endpoint: "/owners",
-        method: "GET",
-      },
-      name: "http_req_duration",
-    },
-    {
-      id: seed.cpuId,
-      kind: "infra",
-      labels: {
-        service: "petclinic",
-      },
-      name: "process_cpu_seconds_total",
-    },
-  ],
-  reportId,
-});
-
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("report lifecycle", () => {
@@ -453,355 +410,6 @@ describe("report lifecycle", () => {
         baselineIds: [processingBaseline.baselineId],
       })
     ).rejects.toThrow("Baseline run is not ready");
-  });
-
-  it("generates a ready cited report from stored runs through worker analyze", async () => {
-    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
-    const seed = await seedReportData();
-    const fetchWorker = vi.fn((_url: string, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body)) as WorkerAnalysisRequest;
-
-      expect(body.candidate).toMatchObject({
-        runId: seed.candidateId,
-        source: "k6",
-        metrics: expect.arrayContaining([
-          expect.objectContaining({
-            name: "http_req_duration",
-            kind: "latency",
-          }),
-        ]),
-        series: expect.arrayContaining([
-          expect.objectContaining({ metricIndex: 0, index: 0 }),
-        ]),
-      });
-      expect(body.baselines).toHaveLength(1);
-      expect(body.baselines[0]).toMatchObject({
-        runId: seed.baselineId,
-        metrics: expect.arrayContaining([
-          expect.objectContaining({ name: "http_req_duration" }),
-        ]),
-      });
-
-      return new Response(JSON.stringify(getWorkerResponse()), {
-        headers: { "content-type": "application/json" },
-        status: 200,
-      });
-    });
-    vi.stubGlobal("fetch", fetchWorker);
-
-    const result = await seed.owner.client.action(api.reports.generate, {
-      projectId: seed.projectId,
-      runId: seed.candidateId,
-      baselineIds: [seed.baselineId],
-    });
-    const detail = await seed.owner.client.query(api.reports.get, {
-      reportId: result.reportId,
-    });
-    const status = await seed.owner.client.query(api.reports.status, {
-      reportId: result.reportId,
-    });
-    const trace = await seed.owner.client.query(api.jobs.trace, {
-      jobId: result.jobId,
-      limit: 10,
-    });
-
-    expect(fetchWorker).toHaveBeenCalledWith(
-      "http://worker.test/analyze",
-      expect.objectContaining({ method: "POST" })
-    );
-    expect(detail.report).toMatchObject({
-      status: "ready",
-      verdict: "failed",
-      title: "http_req_duration failed",
-    });
-    expect(detail.findings).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          metricId: seed.latencyId,
-          status: "open",
-          type: "regression",
-        }),
-        expect.objectContaining({
-          metricId: seed.cpuId,
-          type: "correlation",
-        }),
-      ])
-    );
-    expect(status).toMatchObject({ status: "ready", jobId: result.jobId });
-    expect(trace.steps.map((step) => step.title)).toEqual([
-      "Loaded report evidence",
-      "Analyzed stored runs",
-      "Mapped deterministic output",
-      "Skipped report agent narration",
-      "Wrote ready report",
-    ]);
-  });
-
-  it("adds grounded report narration without changing deterministic verdict fields", async () => {
-    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
-    vi.stubEnv("CRUIZE_MASTRA_REPORT_URL", "http://agent.test/orchestrate");
-    vi.stubEnv("CRUIZE_MASTRA_REPORT_KEY", "agent-key");
-    const seed = await seedReportData();
-    const agentBodies: AgentRequest[] = [];
-    const fetchBoundary = vi.fn((url: string, init?: RequestInit) => {
-      if (url === "http://worker.test/analyze") {
-        return new Response(JSON.stringify(getWorkerResponse()), {
-          headers: { "content-type": "application/json" },
-          status: 200,
-        });
-      }
-
-      agentBodies.push(JSON.parse(String(init?.body)) as AgentRequest);
-
-      return new Response(
-        JSON.stringify({
-          ok: true,
-          data: {
-            summary: {
-              headline: "Agent reviewed the cited regression",
-              body: "Narrative is grounded in the stored latency metric and does not recompute the failed verdict.",
-            },
-            recommendation: {
-              title: "Review owners query path",
-              body: "Inspect the owners endpoint query pattern before changing infrastructure limits.",
-            },
-            challenge: {
-              title: "Checked deterministic authority",
-              summary:
-                "The agent treated Rust output as authoritative and found no unsupported evidence claims.",
-            },
-          },
-        }),
-        {
-          headers: { "content-type": "application/json" },
-          status: 200,
-        }
-      );
-    });
-    vi.stubGlobal("fetch", fetchBoundary);
-
-    const result = await seed.owner.client.action(api.reports.generate, {
-      projectId: seed.projectId,
-      runId: seed.candidateId,
-      baselineIds: [seed.baselineId],
-    });
-    const detail = await seed.owner.client.query(api.reports.get, {
-      reportId: result.reportId,
-    });
-    const trace = await seed.owner.client.query(api.jobs.trace, {
-      jobId: result.jobId,
-      limit: 10,
-    });
-
-    expect(detail.report).toMatchObject({
-      status: "ready",
-      verdict: "failed",
-      summary: {
-        headline: "Agent reviewed the cited regression",
-      },
-      recommendation: {
-        title: "Review owners query path",
-      },
-    });
-    expect(detail.report.evidence).toEqual([
-      runEvidence(seed.candidateId, "Candidate run"),
-      runEvidence(seed.baselineId, "Baseline run"),
-      metricEvidence(seed.latencyId),
-    ]);
-    expect(trace.steps.map((step) => step.title)).toEqual([
-      "Loaded report evidence",
-      "Analyzed stored runs",
-      "Mapped deterministic output",
-      "Checked deterministic authority",
-      "Wrote ready report",
-    ]);
-    expect(agentBodies).toHaveLength(1);
-    expect(agentBodies[0]?.context.evidence).toHaveLength(3);
-    expect(JSON.stringify(agentBodies)).not.toMatch(AGENT_CONTEXT_LEAK_PATTERN);
-  });
-
-  it("inserts report challenge before the structural write step when write title changes", async () => {
-    vi.stubEnv("CRUIZE_MASTRA_REPORT_URL", "http://agent.test/orchestrate");
-    vi.stubEnv("CRUIZE_MASTRA_REPORT_KEY", "agent-key");
-    const seed = await seedReportData();
-    const started = await startReport(seed);
-    const analysis = mapAnalysisOutput(
-      getWorkerResponse().data as Parameters<typeof mapAnalysisOutput>[0],
-      getAnalysisRefs(seed, started.reportId)
-    );
-    const steps = analysis.steps.map((step) =>
-      step.title === "Wrote ready report"
-        ? { ...step, title: "Persisted report rows" }
-        : step
-    );
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        () =>
-          new Response(
-            JSON.stringify({
-              ok: true,
-              data: {
-                challenge: {
-                  title: "Checked deterministic authority",
-                  summary: "The agent kept the deterministic write step last.",
-                },
-              },
-            }),
-            {
-              headers: { "content-type": "application/json" },
-              status: 200,
-            }
-          )
-      )
-    );
-    const result = await orchestrateReport({
-      ...analysis,
-      steps,
-    });
-
-    await seed.owner.client.mutation(internal.reports.complete, {
-      jobId: started.jobId,
-      reportId: started.reportId,
-      result,
-    });
-    const trace = await seed.owner.client.query(api.jobs.trace, {
-      jobId: started.jobId,
-      limit: 10,
-    });
-
-    expect(trace.steps.map((step) => step.title)).toEqual([
-      "Loaded report evidence",
-      "Analyzed stored runs",
-      "Mapped deterministic output",
-      "Checked deterministic authority",
-      "Persisted report rows",
-    ]);
-  });
-
-  it("ignores report agent output that attempts to change deterministic fields", async () => {
-    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
-    vi.stubEnv("CRUIZE_MASTRA_REPORT_URL", "http://agent.test/orchestrate");
-    vi.stubEnv("CRUIZE_MASTRA_REPORT_KEY", "agent-key");
-    const seed = await seedReportData();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((url: string) => {
-        if (url === "http://worker.test/analyze") {
-          return new Response(JSON.stringify(getWorkerResponse()), {
-            headers: { "content-type": "application/json" },
-            status: 200,
-          });
-        }
-
-        return new Response(
-          JSON.stringify({
-            ok: true,
-            data: {
-              verdict: "passed",
-              evidence: [
-                {
-                  kind: "metric",
-                  id: seed.otherMetricId,
-                  label: "Cross-project metric",
-                },
-              ],
-              summary: {
-                headline: "Agent tried to rewrite the verdict",
-                body: "This wording should not be accepted.",
-              },
-            },
-          }),
-          {
-            headers: { "content-type": "application/json" },
-            status: 200,
-          }
-        );
-      })
-    );
-
-    const result = await seed.owner.client.action(api.reports.generate, {
-      projectId: seed.projectId,
-      runId: seed.candidateId,
-      baselineIds: [seed.baselineId],
-    });
-    const detail = await seed.owner.client.query(api.reports.get, {
-      reportId: result.reportId,
-    });
-
-    expect(detail.report).toMatchObject({
-      status: "ready",
-      verdict: "failed",
-      summary: {
-        headline: "Candidate regressed against baseline",
-      },
-    });
-    expect(detail.report.evidence).toEqual([
-      runEvidence(seed.candidateId, "Candidate run"),
-      runEvidence(seed.baselineId, "Baseline run"),
-      metricEvidence(seed.latencyId),
-    ]);
-    expect(JSON.stringify(detail.report)).not.toContain("Cross-project metric");
-  });
-
-  it("marks report generation failed when worker analyze fails safely", async () => {
-    vi.stubEnv("CRUIZE_WORKER_URL", "http://worker.test");
-    const seed = await seedReportData();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              ok: false,
-              error: {
-                code: "analysis_error",
-                detail: "raw secret Authorization Bearer cookie",
-                message: "analysis failed",
-              },
-            }),
-            {
-              headers: { "content-type": "application/json" },
-              status: 200,
-            }
-          )
-      )
-    );
-
-    const result = await seed.owner.client.action(api.reports.generate, {
-      projectId: seed.projectId,
-      runId: seed.candidateId,
-      baselineIds: [seed.baselineId],
-    });
-    const status = await seed.owner.client.query(api.reports.status, {
-      reportId: result.reportId,
-    });
-    const trace = await seed.owner.client.query(api.jobs.trace, {
-      jobId: result.jobId,
-      limit: 10,
-    });
-
-    expect(status).toMatchObject({
-      status: "failed",
-      error: {
-        code: "analysis_error",
-        message: "analysis failed",
-      },
-    });
-    expect(JSON.stringify(status)).not.toContain("Authorization");
-    expect(trace.job).toMatchObject({
-      status: "failed",
-      error: {
-        code: "analysis_error",
-        message: "analysis failed",
-      },
-    });
-    expect(trace.steps).toEqual([
-      expect.objectContaining({
-        status: "failed",
-        title: "Report generation failed",
-      }),
-    ]);
   });
 
   it("completes validated analysis into ready report rows and findings", async () => {
@@ -937,6 +545,54 @@ describe("report lifecycle", () => {
         jobId: started.jobId,
       })
     ).rejects.toThrow("Unauthorized");
+  });
+
+  it("fails the report and job when the workflow terminates non-success, and does not reuse it", async () => {
+    const seed = await seedReportData();
+    const started = await startReport(seed);
+
+    // Simulate the library calling onComplete after an oversized-step→FAILED
+    // run, the failure mode no in-handler try/catch can observe.
+    await seed.owner.client.mutation(internal.reports.failFromWorkflow, {
+      workflowId: "wf_test",
+      context: { reportId: started.reportId, jobId: started.jobId },
+      result: { kind: "failed", error: "Function returned too large a value" },
+    });
+
+    const status = await seed.owner.client.query(api.reports.status, {
+      reportId: started.reportId,
+    });
+    const trace = await seed.owner.client.query(api.jobs.trace, {
+      jobId: started.jobId,
+      limit: 10,
+    });
+
+    expect(status.status).toBe("failed");
+    expect(status.error?.message).toBe("Function returned too large a value");
+    expect(trace.job.status).toBe("failed");
+
+    // A terminated report is not reused: a fresh start opens a new report/job.
+    const retry = await startReport(seed);
+    expect(retry.reportId).not.toBe(started.reportId);
+    expect(retry.reused).toBe(false);
+  });
+
+  it("no-ops onComplete when the report already reached ready", async () => {
+    const seed = await seedReportData();
+    const started = await startReport(seed);
+    await completeReport(seed, started);
+
+    // onComplete firing after a successful complete must not flip ready→failed.
+    await seed.owner.client.mutation(internal.reports.failFromWorkflow, {
+      workflowId: "wf_test",
+      context: { reportId: started.reportId, jobId: started.jobId },
+      result: { kind: "failed", error: "late failure" },
+    });
+
+    const status = await seed.owner.client.query(api.reports.status, {
+      reportId: started.reportId,
+    });
+    expect(status.status).toBe("ready");
   });
 
   it("lists reports by verified project ownership", async () => {

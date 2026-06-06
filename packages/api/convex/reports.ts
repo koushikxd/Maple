@@ -1,8 +1,10 @@
 import { makeFunctionReference } from "convex/server";
 import { type Infer, v } from "convex/values";
+import { internal } from "@/_generated/api";
 import type { Id } from "@/_generated/dataModel";
 import {
   action,
+  internalAction,
   internalMutation,
   internalQuery,
   mutation,
@@ -25,18 +27,14 @@ import {
   failReportJob,
   startReportJob,
 } from "@/report/jobs.report";
-import { orchestrateReport } from "@/report/orchestration.report";
+import { assembleFromAnalysis } from "@/report/pack";
 import {
-  error,
-  evidence,
-  findingType,
-  recommendation,
-  severity,
-  stepAgent,
-  stepKind,
-  stepStatus,
-  verdict,
-} from "@/tables/validators.table";
+  type AnalysisResult,
+  analysisResult,
+  evidencePack,
+} from "@/report/validators.report";
+import { workflow } from "@/report/workflow";
+import { error } from "@/tables/validators.table";
 import {
   analyze as analyzeWorker,
   type WorkerConfig,
@@ -55,38 +53,6 @@ const reportStartResult = v.object({
   jobId: v.id("jobs"),
   reportId: v.id("reports"),
   reused: v.boolean(),
-});
-
-const analysisStep = v.object({
-  agent: v.optional(stepAgent),
-  kind: stepKind,
-  status: stepStatus,
-  title: v.string(),
-  summary: v.optional(v.string()),
-  evidence: v.array(evidence),
-});
-
-const analysisFinding = v.object({
-  metricId: v.optional(v.id("metrics")),
-  type: findingType,
-  severity,
-  title: v.string(),
-  summary: v.string(),
-  evidence: v.array(evidence),
-  recommendation: v.optional(recommendation),
-});
-
-const analysisResult = v.object({
-  verdict,
-  title: v.string(),
-  summary: v.object({
-    headline: v.string(),
-    body: v.string(),
-  }),
-  evidence: v.array(evidence),
-  recommendation: v.optional(recommendation),
-  steps: v.array(analysisStep),
-  findings: v.array(analysisFinding),
 });
 
 const reportCompletionResult = v.object({
@@ -117,9 +83,11 @@ type ProjectView = {
 
 export type ReportStartArgs = Infer<typeof reportStartArgs>;
 export type ReportStartResult = Infer<typeof reportStartResult>;
-export type AnalysisStep = Infer<typeof analysisStep>;
-export type AnalysisFinding = Infer<typeof analysisFinding>;
-export type AnalysisResult = Infer<typeof analysisResult>;
+export type {
+  AnalysisFinding,
+  AnalysisResult,
+  AnalysisStep,
+} from "@/report/validators.report";
 export type CompleteReportArgs = {
   jobId: Id<"jobs">;
   reportId: Id<"reports">;
@@ -151,18 +119,6 @@ const loadAnalysisQuery = makeFunctionReference<
   LoadAnalysisArgs,
   LoadAnalysisResult
 >("reports:loadAnalysis");
-
-const completeReportMutation = makeFunctionReference<
-  "mutation",
-  CompleteReportArgs,
-  Infer<typeof reportCompletionResult>
->("reports:complete");
-
-const failReportMutation = makeFunctionReference<
-  "mutation",
-  FailReportArgs,
-  Infer<typeof reportFailureResult>
->("reports:fail");
 
 const detailView = v.object({
   report: reportView,
@@ -235,44 +191,54 @@ export const generate = action({
       return started;
     }
 
-    try {
-      const loaded = await ctx.runQuery(loadAnalysisQuery, {
+    // Pre-validate run existence/readiness synchronously so callers still get a
+    // thrown error for bad input. The workflow re-loads inside its own durable
+    // step for resumability.
+    await ctx.runQuery(loadAnalysisQuery, {
+      ...args,
+      reportId: started.reportId,
+    });
+
+    await workflow.start(
+      ctx,
+      internal.report.workflow.reportWorkflow,
+      {
         ...args,
-        reportId: started.reportId,
-      });
-      const analyzed = await analyzeWorker(getWorkerConfig(), loaded.request);
-
-      if (analyzed.isErr()) {
-        await ctx.runMutation(failReportMutation, {
-          ...toReportIds(started),
-          error: toReportError(analyzed.error),
-        });
-
-        return started;
+        ...toReportIds(started),
+      },
+      {
+        onComplete: internal.reports.failFromWorkflow,
+        context: toReportIds(started),
       }
+    );
 
-      const result = await orchestrateReport(
-        mapAnalysisOutput(analyzed.value, loaded.refs)
-      );
+    return started;
+  },
+});
 
-      await ctx.runMutation(completeReportMutation, {
-        ...toReportIds(started),
-        result,
-      });
+const analyzeResult = v.union(
+  v.object({ ok: v.literal(true), result: analysisResult }),
+  v.object({ ok: v.literal(false), error })
+);
 
-      return started;
-    } catch (cause) {
-      await ctx.runMutation(failReportMutation, {
-        ...toReportIds(started),
-        error: {
-          code: "report_generation_failed",
-          message:
-            cause instanceof Error ? cause.message : "Report generation failed",
-        },
-      });
+export const analyze = internalAction({
+  args: {
+    // request/refs cross the Rust-worker boundary (WorkerAnalysisRequest,
+    // AnalysisRefs), whose contract lives in client.worker.ts, not a Convex
+    // validator. Typing them here would either duplicate the serde shape or
+    // smuggle v.any() into a validator. See AGENTS.md schema/worker rules.
+    request: v.any(),
+    refs: v.any(),
+  },
+  returns: analyzeResult,
+  handler: async (_ctx, args): Promise<Infer<typeof analyzeResult>> => {
+    const analyzed = await analyzeWorker(getWorkerConfig(), args.request);
 
-      return started;
+    if (analyzed.isErr()) {
+      return { ok: false, error: toReportError(analyzed.error) };
     }
+
+    return { ok: true, result: mapAnalysisOutput(analyzed.value, args.refs) };
   },
 });
 
@@ -314,8 +280,17 @@ export const loadAnalysis = internalQuery({
     baselineIds: v.array(v.id("runs")),
     reportId: v.id("reports"),
   },
+  // Returns { refs, request } for the Rust-worker boundary; see analyze above.
   returns: v.any(),
   handler: async (ctx, args) => await loadAnalysisRequest(ctx, args),
+});
+
+export const loadPack = internalQuery({
+  args: {
+    result: analysisResult,
+  },
+  returns: evidencePack,
+  handler: async (ctx, args) => await assembleFromAnalysis(ctx, args.result),
 });
 
 export const fail = internalMutation({
@@ -326,6 +301,58 @@ export const fail = internalMutation({
   },
   returns: reportFailureResult,
   handler: async (ctx, args) => await failReportJob(ctx, args),
+});
+
+// @convex-dev/workflow RunResult union (success | failed | canceled). The
+// workflow library calls onComplete with this once the run terminates,
+// including the library-level conversion of an oversized-step into a FAILED
+// run that no in-handler try/catch can observe.
+const runResult = v.union(
+  v.object({ kind: v.literal("success"), returnValue: v.any() }),
+  v.object({ kind: v.literal("failed"), error: v.string() }),
+  v.object({ kind: v.literal("canceled") })
+);
+
+// onComplete for reportWorkflow. Idempotent against the success path: if the
+// workflow already wrote `ready` via complete, the report is no longer
+// `generating` and this no-ops. Guards the `generating` check here rather than
+// relying on failReportJob's "Report is immutable" throw, because throwing
+// inside onComplete is wrong.
+export const failFromWorkflow = internalMutation({
+  args: {
+    workflowId: v.string(),
+    context: v.object({
+      reportId: v.id("reports"),
+      jobId: v.id("jobs"),
+    }),
+    result: runResult,
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    if (args.result.kind === "success") {
+      return null;
+    }
+
+    const report = await ctx.db.get(args.context.reportId);
+
+    if (report?.status !== "generating") {
+      return null;
+    }
+
+    await failReportJob(ctx, {
+      jobId: args.context.jobId,
+      reportId: args.context.reportId,
+      error: {
+        code: "report_workflow_failed",
+        message:
+          args.result.kind === "canceled"
+            ? "Report workflow was canceled"
+            : args.result.error,
+      },
+    });
+
+    return null;
+  },
 });
 
 export const status = query({
