@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { createServer as createTcpServer } from "node:net";
 import { promisify } from "node:util";
+import { gzipSync } from "node:zlib";
 import type {
   Doc,
   Id,
@@ -49,6 +50,7 @@ type PatchDoc<T extends TableNames> = Partial<InsertDoc<T>>;
 type StorageDoc = {
   _creationTime: number;
   _id: Id<"_storage">;
+  bytes: Buffer;
   contentType?: string;
   sha256: string;
   size: number;
@@ -93,6 +95,14 @@ type TestCtx = {
     args: AuthQueryArgs
   ) => Promise<AuthDoc | null>;
 };
+type PrepareUploadResult = {
+  authId: string;
+  metadata: {
+    contentType?: string;
+    sha256: string;
+    size: number;
+  };
+};
 type TestActionCtx = {
   runMutation: (
     ref: unknown,
@@ -101,14 +111,7 @@ type TestActionCtx = {
   runQuery: (
     ref: unknown,
     args: Pick<UploadIngestArgs, "connectionId" | "projectId" | "storageId">
-  ) => Promise<{
-    authId: string;
-    metadata: {
-      contentType?: string;
-      sha256: string;
-      size: number;
-    };
-  }>;
+  ) => Promise<PrepareUploadResult>;
   storage: {
     generateUploadUrl: () => Promise<string>;
     get: (id: Id<"_storage">) => Promise<Blob | null>;
@@ -327,14 +330,7 @@ const getPersistHandler = () =>
 const getPrepareUploadHandler = () =>
   prepareUpload as unknown as Handler<
     Pick<UploadIngestArgs, "connectionId" | "projectId" | "storageId">,
-    {
-      authId: string;
-      metadata: {
-        contentType?: string;
-        sha256: string;
-        size: number;
-      };
-    }
+    PrepareUploadResult
   >;
 
 const getUploadHandler = () =>
@@ -344,8 +340,8 @@ const getUploadHandler = () =>
     TestActionCtx
   >;
 
-const getFreeAddress = async () =>
-  await new Promise<string>((resolve, reject) => {
+const getFreeAddress = () =>
+  new Promise<string>((resolve, reject) => {
     const server = createTcpServer();
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
@@ -435,8 +431,8 @@ const stopWorker = async (worker: ChildProcess) => {
   });
 };
 
-const closeServer = async (server: Server) =>
-  await new Promise<void>((resolve, reject) => {
+const closeServer = (server: Server) =>
+  new Promise<void>((resolve, reject) => {
     server.close((error) => {
       if (error) {
         reject(error);
@@ -447,10 +443,8 @@ const closeServer = async (server: Server) =>
     });
   });
 
-const serveArtifact = async (
-  response: ArtifactResponse
-): Promise<ArtifactServer> =>
-  await new Promise((resolve, reject) => {
+const serveArtifact = (response: ArtifactResponse): Promise<ArtifactServer> =>
+  new Promise((resolve, reject) => {
     const server = createServer((_request, res) => {
       const body =
         typeof response.body === "string"
@@ -477,7 +471,7 @@ const serveArtifact = async (
       }
 
       resolve({
-        close: async () => await closeServer(server),
+        close: () => closeServer(server),
         url: `http://127.0.0.1:${address.port}/artifact?token=abc123`,
       });
     });
@@ -492,6 +486,7 @@ const addStorage = (
   storage.set(id, {
     _id: id,
     _creationTime: 1,
+    bytes,
     contentType: "application/jsonl",
     sha256: createHash("sha256").update(bytes).digest("hex"),
     size,
@@ -539,34 +534,39 @@ const uploadThroughApi = async (
     storage
   );
   const actionCtx: TestActionCtx = {
-    runMutation: async (_ref, args) =>
-      await getPersistHandler()._handler(ctx, args),
-    runQuery: async (_ref, args) =>
-      await getPrepareUploadHandler()._handler(ctx, args),
+    runMutation: (_ref, args) => getPersistHandler()._handler(ctx, args),
+    runQuery: (_ref, args) => getPrepareUploadHandler()._handler(ctx, args),
     storage: {
       generateUploadUrl: async () => "http://127.0.0.1/upload",
-      get: async () => null,
+      get: (id) => {
+        const doc = storage.get(id);
+
+        return doc === undefined ? null : new Blob([doc.bytes]);
+      },
       getUrl: async () => artifactUrl,
     },
   };
 
-  const result = await setWorkerUrl(
-    workerUrl,
-    async () =>
-      await getUploadHandler()._handler(actionCtx, {
-        projectId: ids.project,
-        connectionId: ids.connection,
-        storageId,
-        name,
-      })
+  const result = await setWorkerUrl(workerUrl, () =>
+    getUploadHandler()._handler(actionCtx, {
+      projectId: ids.project,
+      connectionId: ids.connection,
+      storageId,
+      name,
+    })
   );
 
   return { result, store };
 };
 
-const runSuccess = async (workerUrl: string, fixture: Buffer) => {
+const runSuccess = async (
+  workerUrl: string,
+  fixture: Buffer,
+  label = "success",
+  storageKey = "success"
+): Promise<number> => {
   const server = await serveArtifact({ body: fixture, status: 200 });
-  const storageId = "storage:upload-e2e-success" as Id<"_storage">;
+  const storageId = `storage:upload-e2e-${storageKey}` as Id<"_storage">;
   const storage = new Map<Id<"_storage">, StorageDoc>();
 
   addStorage(storage, storageId, fixture);
@@ -602,18 +602,42 @@ const runSuccess = async (workerUrl: string, fixture: Buffer) => {
       throw new Error("successful upload did not persist complete evidence");
     }
 
-    if (runs[0]?.summary.requestCount < 1000) {
+    const requestCount = runs[0]?.summary.requestCount ?? 0;
+
+    if (requestCount < 1000) {
       throw new Error(
         "captured k6 upload did not parse realistic request volume"
       );
     }
 
     console.log(
-      `upload-e2e: success artifacts=${artifacts.length} runs=${runs.length} metrics=${metrics.length} series=${series.length} extracts=${extracts.length}`
+      `upload-e2e: ${label} artifacts=${artifacts.length} runs=${runs.length} metrics=${metrics.length} series=${series.length} extracts=${extracts.length} requestCount=${requestCount}`
     );
+
+    return requestCount;
   } finally {
     await server.close();
   }
+};
+
+const runGzipRoundTrip = async (workerUrl: string, fixture: Buffer) => {
+  const rawCount = await runSuccess(workerUrl, fixture, "raw", "raw");
+  const gzCount = await runSuccess(
+    workerUrl,
+    gzipSync(fixture),
+    "gzip",
+    "gzip"
+  );
+
+  if (gzCount !== rawCount) {
+    throw new Error(
+      `gzip round-trip request count ${gzCount} != raw ${rawCount}`
+    );
+  }
+
+  console.log(
+    `upload-e2e: gzip round-trip matches raw requestCount=${gzCount}`
+  );
 };
 
 const runFailure = async (
@@ -701,6 +725,7 @@ const main = async () => {
 
   try {
     await runSuccess(worker.baseUrl, fixture);
+    await runGzipRoundTrip(worker.baseUrl, fixture);
     await runFailure(worker.baseUrl, "404", {
       body: "missing",
       status: 404,

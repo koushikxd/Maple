@@ -30,6 +30,10 @@ import {
 } from "@/worker/client.worker";
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
+// Cap on the stored (gzip-compressed) blob size — the transfer ceiling, kept
+// equal to the client cap (upload/schema.ts MAX_BYTES). A 1-2 GB raw artifact
+// fits because it is gzipped before upload; the worker enforces the real raw
+// ceiling via its decompressed-size guard (crates/worker MAX_DECOMPRESSED_BYTES).
 const MAX_UPLOAD_BYTES = 250 * 1024 * 1024;
 const WORKER_URL_ENV = "CRUIZE_WORKER_URL";
 
@@ -186,18 +190,6 @@ const getWorkerConfig = (): WorkerConfig => ({
   url: process.env[WORKER_URL_ENV],
 });
 
-const getBlobText = async (blob: Blob | null) => {
-  if (!blob) {
-    throw new Error("Storage file not found");
-  }
-
-  if (blob.size > MAX_UPLOAD_BYTES) {
-    throw new Error("Upload exceeds maximum allowed size");
-  }
-
-  return await blob.text();
-};
-
 const getStorageMetadata = async (
   ctx: StorageMetadataCtx,
   storageId: Id<"_storage">
@@ -253,15 +245,10 @@ const toIngestResult = (
     return { ok: true, output: result.value };
   }
 
-  if (
-    result.error.kind === "worker" ||
-    result.error.kind === "transport" ||
-    result.error.kind === "status"
-  ) {
-    return toIngestError(result.error);
-  }
-
-  throw new Error(result.error.message);
+  // Persist a `failed` artifact for every worker-error kind (including
+  // config/contentType/json/schema, which previously threw and left no record).
+  // persistFailed sanitizes the message via toSafeError.
+  return toIngestError(result.error);
 };
 
 export const prepareUpload = internalQuery({
@@ -337,14 +324,21 @@ export const upload = action({
       storageId: args.storageId,
     });
     validateUploadSize(access.metadata.size);
-    const content = await getBlobText(await ctx.storage.get(args.storageId));
+    // Hand the worker a signed download URL instead of buffering the whole blob
+    // into this action's heap (a Convex action caps at 64MB; a single inline
+    // copy plus the worker request body OOMs on large uploads). The worker
+    // streams the artifact itself via its `url` payload.
+    const url = await ctx.storage.getUrl(args.storageId);
+    if (!url) {
+      throw new Error("Storage file not found");
+    }
 
     const result = await ingestWorker(getWorkerConfig(), {
       source: "k6",
       name: args.name,
       payload: {
-        content,
-        kind: "inline",
+        url,
+        kind: "url",
       },
     });
     return await ctx.runMutation(persistMutation, {
