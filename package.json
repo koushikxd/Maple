@@ -27,6 +27,7 @@
     "dev:docs": "pnpm --filter docs dev",
     "dev:web": "pnpm --filter web dev",
     "dev:worker": "pnpm --filter @workspace/engine dev",
+    "demo": "pnpm --filter @workspace/api demo",
     "test": "pnpm --filter @workspace/api test && pnpm --filter web test",
     "test:smoke": "pnpm --filter @workspace/api test:smoke && pnpm --filter web test:smoke",
     "test:integration": "pnpm --filter @workspace/api test:integration && pnpm --filter web test:integration",

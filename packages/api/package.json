@@ -22,6 +22,7 @@
     "test:ingest": "vitest run convex/tests/ingest.test.ts",
     "test:smoke": "vitest run convex/tests/grid.test.ts",
     "test:integration": "vitest run convex/tests/grid.test.ts",
+    "demo": "vitest run -c vitest.demo.config.ts",
     "validate:contracts": "tsx ../../scripts/contract-e2e.ts"
   },
   "dependencies": {
