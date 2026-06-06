@@ -16,7 +16,7 @@ use std::io::{BufReader, Cursor, Read, Write};
 
 use super::{
     app,
-    route::{LimitedReader, MAX_ARTIFACT_BYTES, decoded_reader},
+    route::{LimitedReader, MAX_ARTIFACT_BYTES, decoded_reader, is_allowed_artifact_addr},
 };
 
 const BASE_TIME: u64 = 1_779_876_000_000;
@@ -143,6 +143,23 @@ async fn ingest_url_payload_rejects_loopback_hosts() -> Result<(), Box<dyn std::
         assert_eq!(body["error"]["code"], "invalid_artifact");
         assert_eq!(body["error"]["message"], "artifact is invalid");
         assert_eq!(body["error"]["detail"], "artifact URL host is not allowed");
+    }
+
+    Ok(())
+}
+
+#[test]
+fn artifact_host_filter_rejects_special_use_addresses() -> Result<(), Box<dyn std::error::Error>> {
+    let cases = [
+        "224.0.0.1",
+        "198.18.0.1",
+        "100.64.0.1",
+        "240.0.0.1",
+        "ff02::1",
+    ];
+
+    for case in cases {
+        assert!(!is_allowed_artifact_addr(case.parse()?));
     }
 
     Ok(())

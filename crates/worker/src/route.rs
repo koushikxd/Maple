@@ -3,7 +3,7 @@ use axum::{
     extract::DefaultBodyLimit,
     routing::{get, post},
 };
-use bytes::Bytes;
+use bytes::{Bytes, BytesMut};
 use cruize_analysis::{AnalysisOutput, AnalysisRequest, analyze as analyze_run};
 use cruize_ingest::{IngestOutput, RunSource, SourceInput, parse_source, parse_source_streaming};
 use flate2::bufread::MultiGzDecoder;
@@ -13,7 +13,7 @@ use crate::{
     schema::{HealthResponse, IngestPayload, IngestRequest, WorkerResponse},
 };
 use std::{
-    io,
+    cmp, io,
     io::{BufRead, BufReader, Read},
     net::{IpAddr, SocketAddr, ToSocketAddrs},
     time::Duration,
@@ -105,15 +105,7 @@ async fn health() -> Json<HealthResponse> {
 async fn ingest(Json(request): Json<IngestRequest>) -> WorkerResult<IngestOutput> {
     let output = match request.payload {
         IngestPayload::Inline { content } | IngestPayload::Fixture { content } => {
-            validate_artifact_size(content.len() as u64)?;
-            parse_source(
-                request.source,
-                SourceInput {
-                    bytes: content.as_bytes(),
-                    name: &request.name,
-                },
-            )
-            .map_err(WorkerError::from)?
+            ingest_inline(request.source, content, request.name).await?
         }
         IngestPayload::Url { url } => {
             let bytes = fetch_artifact(&url).await?;
@@ -123,6 +115,26 @@ async fn ingest(Json(request): Json<IngestRequest>) -> WorkerResult<IngestOutput
     };
 
     Ok(WorkerResponse::ok(output))
+}
+
+async fn ingest_inline(
+    source: RunSource,
+    content: String,
+    name: String,
+) -> Result<IngestOutput, WorkerError> {
+    tokio::task::spawn_blocking(move || {
+        validate_artifact_size(content.len() as u64)?;
+        parse_source(
+            source,
+            SourceInput {
+                bytes: content.as_bytes(),
+                name: &name,
+            },
+        )
+        .map_err(WorkerError::from)
+    })
+    .await
+    .map_err(|_| WorkerError::internal("artifact parsing task failed"))?
 }
 
 async fn ingest_decoded(
@@ -164,7 +176,7 @@ async fn fetch_artifact(url: &str) -> Result<Bytes, WorkerError> {
         .resolve_to_addrs(&host.name, &host.addrs)
         .build()
         .map_err(|_| WorkerError::source_unreachable("artifact URL could not be fetched"))?;
-    let response = client
+    let mut response = client
         .get(parsed)
         .send()
         .await
@@ -180,14 +192,30 @@ async fn fetch_artifact(url: &str) -> Result<Bytes, WorkerError> {
         validate_artifact_size(size)?;
     }
 
-    let bytes = response
-        .bytes()
+    collect_limited_response(&mut response).await
+}
+
+pub(crate) async fn collect_limited_response(
+    response: &mut reqwest::Response,
+) -> Result<Bytes, WorkerError> {
+    let capacity = response
+        .content_length()
+        .map(|size| cmp::min(size, MAX_ARTIFACT_BYTES) as usize)
+        .unwrap_or_default();
+    let mut bytes = BytesMut::with_capacity(capacity);
+    let mut total = 0_u64;
+
+    while let Some(chunk) = response
+        .chunk()
         .await
-        .map_err(|_| WorkerError::source_unreachable("artifact URL could not be read"))?;
+        .map_err(|_| WorkerError::source_unreachable("artifact URL could not be read"))?
+    {
+        total = total.saturating_add(chunk.len() as u64);
+        validate_artifact_size(total)?;
+        bytes.extend_from_slice(&chunk);
+    }
 
-    validate_artifact_size(bytes.len() as u64)?;
-
-    Ok(bytes)
+    Ok(bytes.freeze())
 }
 
 fn resolve_artifact_host(url: &reqwest::Url) -> Result<ArtifactHost, WorkerError> {
@@ -203,7 +231,7 @@ fn resolve_artifact_host(url: &reqwest::Url) -> Result<ArtifactHost, WorkerError
     });
 
     if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {
-        return if is_public_addr(ip) {
+        return if is_allowed_artifact_addr(ip) {
             Ok(ArtifactHost {
                 name: host.to_owned(),
                 addrs: vec![SocketAddr::new(ip, port)],
@@ -221,7 +249,7 @@ fn resolve_artifact_host(url: &reqwest::Url) -> Result<ArtifactHost, WorkerError
         .to_socket_addrs()
         .map_err(|_| WorkerError::source_unreachable("artifact URL could not be resolved"))?
     {
-        if !is_public_addr(addr.ip()) {
+        if !is_allowed_artifact_addr(addr.ip()) {
             return Err(WorkerError::invalid_artifact(
                 "artifact URL host is not allowed",
             ));
@@ -252,25 +280,33 @@ fn validate_artifact_size(size: u64) -> Result<(), WorkerError> {
     Ok(())
 }
 
-fn is_public_addr(ip: IpAddr) -> bool {
+pub(crate) fn is_allowed_artifact_addr(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => {
+            let octets = ip.octets();
+
             !(ip.is_private()
                 || ip.is_loopback()
                 || ip.is_link_local()
                 || ip.is_broadcast()
                 || ip.is_documentation()
-                || ip.is_unspecified())
+                || ip.is_unspecified()
+                || ip.is_multicast()
+                || octets[0] == 0
+                || octets[0] >= 240
+                || octets[0] == 100 && (64..=127).contains(&octets[1])
+                || octets[0] == 198 && (18..=19).contains(&octets[1]))
         }
         IpAddr::V6(ip) => {
             if let Some(mapped) = ip.to_ipv4_mapped() {
-                return is_public_addr(IpAddr::V4(mapped));
+                return is_allowed_artifact_addr(IpAddr::V4(mapped));
             }
 
             !(ip.is_loopback()
                 || ip.is_unspecified()
                 || ip.is_unique_local()
                 || ip.is_unicast_link_local()
+                || ip.is_multicast()
                 || ip.segments()[0] == 0x2001 && ip.segments()[1] == 0x0db8)
         }
     }
