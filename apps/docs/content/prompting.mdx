@@ -133,7 +133,7 @@ are load-bearing beyond the general rules:
 
 The user turn renders the Evidence Pack as XML-ish blocks: a `<report>` element, then an
 `<evidence>` element of `<ref>` entries. Each `<ref>` carries context as attributes (`kind`, `id`,
-`label`, optional `service`/`endpoint`/`method`/`host`), and the verbatim quote sits raw and
+`label`, optional `service`/`endpoint`/`method`), and the verbatim quote sits raw and
 unescaped between the opening tag and `</ref>`.
 
 The quote is placed raw on purpose. The Quote-Rule validator (`quote.ts`) matches the model's

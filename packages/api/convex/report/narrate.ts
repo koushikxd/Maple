@@ -17,16 +17,12 @@ const MODEL_ENV = "MAPLE_MASTRA_MODEL";
 const DEFAULT_MODEL = "gpt-5.4-mini";
 const KEY_ENV = "OPENAI_API_KEY";
 
-// Static system prompt. OpenAI applies automatic prefix caching (there are no
-// cache_control markers) once a prompt's static prefix exceeds ~1024 tokens, so
-// this block stays byte-identical and first while the dynamic Evidence Pack goes
-// in the user turn, keeping the cacheable prefix stable across every narration.
 const SYSTEM_PROMPT = `<role>
 You are Cruize's report narrator. You produce the human-readable layer of a performance analysis report from a bounded Evidence Pack assembled by the deterministic analysis engine.
 </role>
 
 <input_format>
-The user turn contains a <report> element with the deterministic verdict and summary, followed by an <evidence> element of <ref> entries. Each <ref> carries attributes (kind, id, label, and optional service/endpoint/method/host context). The text between its opening tag and </ref> is a verbatim evidence quote, the only text you may cite.
+The user turn contains a <report> element with the deterministic verdict and summary, followed by an <evidence> element of <ref> entries. Each <ref> carries attributes (kind, id, label, and optional service/endpoint/method context). The text between its opening tag and </ref> is a verbatim evidence quote, the only text you may cite.
 </input_format>
 
 <task>
@@ -83,15 +79,8 @@ const narrationSchema = z.object({
   citations: z.array(z.string().min(1)).min(1),
 });
 
-// XML-style attribute value: single line, no quotes. These are model-facing
-// hints (labels/ids), never the citation source, so light sanitizing is safe.
 const attr = (value: string) => value.replace(/[\n\r"]/g, " ").trim();
 
-// Render the Evidence Pack for the user turn. The quote, the only text the
-// model must copy verbatim, is placed raw and unescaped between <ref> tags, so
-// what the model sees is byte-for-byte what validateQuotes matches against
-// (validation runs on ref.quote, not on this serialization). Assembly-time
-// fields the narrator cannot use (budget, highlight positions) are omitted.
 const formatEvidencePack = (pack: EvidencePack): string => {
   const recommendation = pack.recommendation
     ? `\n  <recommendation title="${attr(pack.recommendation.title)}">${pack.recommendation.body}</recommendation>`
@@ -104,7 +93,6 @@ const formatEvidencePack = (pack: EvidencePack): string => {
             ref.labels.service && `service="${attr(ref.labels.service)}"`,
             ref.labels.endpoint && `endpoint="${attr(ref.labels.endpoint)}"`,
             ref.labels.method && `method="${attr(ref.labels.method)}"`,
-            ref.labels.host && `host="${attr(ref.labels.host)}"`,
           ]
             .filter(Boolean)
             .join(" ")
@@ -145,7 +133,7 @@ const generateNarration = async (
       providerOptions: {
         openai: {
           serviceTier: "priority",
-          promptCacheKey: "maple-narrate-v1",
+          promptCacheKey: "maple-narrate-v2",
         },
       },
       messages: [
