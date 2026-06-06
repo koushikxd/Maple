@@ -1,0 +1,207 @@
+---
+title: Prompting principles
+description: The rules for writing tool descriptions, agent instructions, and narration prompts in Cruize, with the rationale behind each.
+icon: PencilRuler
+---
+
+This is the contract for every LLM-facing string in the codebase: tool descriptions, agent
+instructions, and narration system prompts. Read it before you change a tool, an agent, or a prompt.
+The goal is a model that selects the right tool, cites real evidence, and never drifts when someone
+adds the next tool six months from now.
+
+These rules were applied to the three surfaces that exist today. Keep them aligned when you touch
+those files:
+
+- `packages/api/convex/report/narrate.ts` — the report narration system prompt.
+- `apps/web/lib/agent/qa.ts` — the Q&A agent instructions.
+- `apps/web/lib/agent/tools.ts` — the Q&A read-tool descriptions.
+
+If you add a tool, an agent, or a prompt, it follows these rules from the first commit. A new tool
+with a vague description is a regression even if it typechecks.
+
+## What is LLM-facing
+
+A string is LLM-facing if a model reads it to decide what to do or what to say. That is every tool
+`description` and `.describe()`, every line of an agent's `instructions`, and every system or user
+message sent to a model. Comments in those files are not LLM-facing, but they sit next to text that
+is, so keep them honest about what the model sees.
+
+Two kinds of LLM-facing text, with different rules:
+
+- **Model-read text** — tool descriptions, instructions, examples. The model reads it to choose and
+  call tools. Optimize it for selection accuracy. Aesthetics never override selection accuracy here.
+- **Model-written text** — the narration fields, the Q&A answer. The model produces it and a user
+  reads it. This is the only text a `<style>` directive governs.
+
+## Tool descriptions
+
+A tool description is a mini-prompt. It is the model's only guide to what a tool does, and the
+quality of the description, not the quality of the model, is usually what decides whether the right
+tool gets called. Every description carries six ingredients, in this order:
+
+1. **Active-verb intent.** Open with what the tool does, as a verb. "List load-test runs", "Read the
+   time-series points", "Run a read-only Prometheus query". Name the resource. `metric-search` beats
+   `data`.
+2. **A call trigger.** A "Call this when..." sentence naming the question shapes that should route
+   here. The model matches the user's question against this, not against the function name.
+3. **Per-field input docs.** Every input has a `.describe()` stating meaning, format, and bounds.
+   `"Max runs to return (1 to 20). Defaults to 10."`, not `"limit"`.
+4. **The real return shape.** State the actual wrapped shape the tool returns, with real field
+   names, so the model can read fields and cite ids off the result. If a tool returns
+   `{ run, evidence }` keyed by `_id`, say that. A wrong `Returns:` line teaches the model a schema
+   it will never observe, and it then fails to read the fields or chain the ids.
+5. **A boundary clause.** State when to prefer a sibling tool, or when not to call this one.
+   "Use metric-search for summary values. For raw log lines use extract-search instead." This is the
+   load-bearing half. The when-to-avoid is more important than the when-to-use, because it is what
+   stops the model reaching for the wrong tool when two look plausible. Never delete a boundary
+   clause for style.
+6. **A downstream chain hint.** Name which id from this result feeds which next tool, so the model
+   can plan a multi-step read. "Use run._id as the runId for run-get and metric-search."
+
+### Tool naming
+
+Tool ids are resource-noun form: `run-list`, `metric-search`, `series-read`, `report-steps`,
+`prometheus-query`. A verb-resource id tells the model what the tool acts on before it reads a word
+of the description.
+
+Object keys stay `camelCase` (`listRuns`, `searchMetrics`). Tests and callers reference tools by
+object key, so the key is a code contract; the id is a model-facing label. Changing an id is a
+prompt change. Changing a key is a breaking API change. Do not conflate them.
+
+### Keep the toolset narrow
+
+Irrelevant tools crowd the context and push the model toward the wrong one. Do not add a tool
+speculatively. Every tool the agent holds is one more thing it can pick wrongly. The Q&A agent holds
+exactly the read tools its questions need, and no more.
+
+## Agent instructions
+
+Agent instructions are XML-sectioned so each concern is addressable and the block stays
+byte-stable across turns. The sections in `qa.ts`, in order:
+
+- `<role>` — one sentence on who the agent is and its single hard constraint (grounded only in
+  retrieved evidence).
+- `<context>` — what data it can reach, its scope, and that it is stateless. State statelessness
+  outright: each question stands alone, nothing carries from a prior turn.
+- `<capabilities>` — the tools in `tool-name: one-line purpose` form. Mirror the tool descriptions;
+  do not let them drift.
+- `<workflow>` — the Thought, Action, Observation loop. Decide the smallest next read, call one
+  tool, inspect the result before continuing. Name the natural read-chains explicitly.
+- `<examples>` — one or two few-shot lines per chain, in `question -> tool calls` form. Few-shot
+  tool selection is the single highest-leverage thing for routing accuracy.
+- `<rules>` — the hard constraints: never invent ids or values, cite sources, claim correlation not
+  causation, read-only, be concise.
+- `<style>` — only for the prose the user reads. See below.
+
+The read-chains the workflow and examples must keep naming, because they match the real tool graph:
+
+```text
+run-list -> run-get | metric-search -> series-read
+finding-list -> report-get (via finding.reportId) -> report-steps (via report.jobId)
+report-list -> report-get -> report-steps
+extract-search -> artifact-read
+prometheus-query            only on an explicit live-data ask
+```
+
+`report-steps` is keyed by `jobId`, taken from a report's `report.jobId`, not by `reportId`. If you
+rewire a chain in code, fix the workflow, the examples, and the matching tool chain hints together,
+or the model will plan a read that cannot resolve.
+
+### Single-agent, by decision
+
+The shipped Q&A agent is one agent running a ReAct loop over its read tools. It is not a
+multi-agent fan-out. A stateless, read-only Q&A over one project's data, with a handful of
+dependency-chained read tools, is single-agent territory. Multi-agent is for context-window-busting
+breadth-first research, and it introduces coordination overhead at a large token multiple. Do not
+add sub-agents to this path without a concrete requirement that single-agent cannot meet. If the
+fan-out described in `agentic-backend.mdx` is built later, this paragraph is what changes.
+
+## Narration prompt
+
+The narration system prompt in `narrate.ts` is a static block sent first, every call. Its sections:
+`<role>`, `<input_format>`, `<task>`, `<method>`, `<rules>`, `<style>`, `<output_format>`. Two parts
+are load-bearing beyond the general rules:
+
+- `<method>` is a scoped, silent chain-of-thought directive. The model reasons over the evidence,
+  picks exact substrings to cite, and confirms each appears verbatim, before writing any field. It
+  does not reveal the reasoning. Scoped CoT, tied to this task, is the form that helps. A generic
+  "think step by step" is not.
+- `<input_format>` describes the evidence serialization the user turn carries, so the model knows
+  where its citable text lives.
+
+### The Evidence Pack serialization
+
+The user turn renders the Evidence Pack as XML-ish blocks: a `<report>` element, then an
+`<evidence>` element of `<ref>` entries. Each `<ref>` carries context as attributes (`kind`, `id`,
+`label`, optional `service`/`endpoint`/`method`/`host`), and the verbatim quote sits raw and
+unescaped between the opening tag and `</ref>`.
+
+The quote is placed raw on purpose. The Quote-Rule validator (`quote.ts`) matches the model's
+citations against the raw `ref.quote`, not against this serialization. So what the model sees between
+the tags is byte-for-byte what validation compares against. JSON-escaping the quote would make the
+model copy escaped text that then fails the verbatim check. Attribute values are sanitized (newlines
+and quotes stripped) because they are model-facing hints, never the citation source. The quote is
+never sanitized.
+
+This is why serialization is free to change but the quote is not: the validator depends on
+`ref.quote`, not on the wire format. Restructure the tags if you have a reason. Never transform the
+quote text on its way into the prompt.
+
+## Caching
+
+OpenAI applies automatic prefix caching once a prompt's static prefix exceeds about 1024 tokens.
+There are no `cache_control` markers to set, unlike Anthropic. Two things make the cache work:
+
+- **Keep the static prefix first and byte-identical.** The system prompt and tool schemas go first
+  and never interpolate per-request data. Dynamic content (the Evidence Pack, the user question)
+  goes in the user turn. Nothing static leaks into the user turn; nothing dynamic leaks into the
+  system turn.
+- **Set `promptCacheKey`.** Pass `providerOptions.openai.promptCacheKey` for routing stability so the
+  same prefix lands on the same cache. The shipped keys are `cruize-narrate-v1` (narration) and
+  `cruize-qa-v1` (Q&A). Bump the suffix when the static prefix changes materially, so a stale cache
+  is not reused.
+
+Because of this, treat the static prefix as append-mostly. Reordering or rewording the system prompt
+invalidates the cache for every call until the new prefix warms again.
+
+## Style: the no-slop rule
+
+This rule governs **model-written text only**: the narration `summary`, `recommendation`, and
+`challenge` fields, and the Q&A answer. It lives in a `<style>` block in `narrate.ts` and `qa.ts`,
+and nowhere else. It is the only generation-shaping rule in this guide, and it shapes phrasing, not
+tool selection.
+
+The directive: write in plain, direct prose an engineer would write. No em-dashes and no semicolons,
+use periods or commas. No filler openers or throat-clearing. State the answer outright.
+
+The rule does **not** reach model-read text in a way that changes meaning. You may sweep em-dashes
+and prose semicolons out of tool descriptions and instructions for consistency, but only as
+mechanical punctuation swaps. The structures the model relies on for routing stay exactly as they
+are:
+
+- **Boundary clauses stay.** "Use X for A. For B use Y instead." is contrastive structure the model
+  reads to disambiguate tools. Swap a semicolon for a period if you must, never delete the contrast.
+- **Chain arrows stay.** `->` and `Thought -> Action -> Observation` are functional read-chain
+  notation, not rhetorical dashes.
+- **Hyphenated compounds stay.** `read-only`, `full-text`, `error-rate`, `step-by-step` are correct
+  English, not slop.
+
+The test for any style edit to model-read text: does it change which tool the model picks or how it
+chains? If yes, do not make it. Aesthetics never win over selection accuracy.
+
+## When you touch these files
+
+1. Match the six-ingredient shape for any new or changed tool description. A real return shape and a
+   boundary clause are not optional.
+2. Keep `qa.ts` capabilities, workflow, and examples in sync with the actual tools and their chains.
+   A renamed tool or rewired chain updates all three.
+3. Keep the narration static prefix first and stable. Bump the `promptCacheKey` suffix if you change
+   it materially.
+4. Apply the `<style>` rule only to model-written fields. Sweep punctuation in model-read text only
+   as a mechanical swap that preserves every boundary clause and chain.
+5. Run the gates: `pnpm typecheck` and `pnpm check`, plus the relevant tool and narration tests.
+
+```bash
+pnpm typecheck
+pnpm check
+```

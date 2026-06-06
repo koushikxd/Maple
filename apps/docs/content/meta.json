@@ -6,6 +6,8 @@
     "architecture",
     "database",
     "backend-gaps",
+    "agentic-backend",
+    "prompting",
     "qa",
     "roster",
     "strategy",

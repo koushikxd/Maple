@@ -1,0 +1,386 @@
+---
+title: Agentic backend
+description: Two subsystems — in-process deterministic report narration and grounded multi-agent project Q&A.
+icon: Bot
+---
+
+Status: Report narration is implemented and runs in-process in Convex. The Q&A path uses Mastra/AI SDK in `apps/web`.
+
+## Two subsystems
+
+Both differ in who assembles evidence.
+
+- **Report narration** — deterministic. Rust produces the verdict, Convex pre-builds the Evidence Pack, and a Convex narration step narrates over it via the AI SDK. The narration reads nothing it was not handed.
+- **Project Q&A** — interactive questions. The question is unknown in advance, so the pack is built at query time by an orchestrator-worker fan-out. Read-only, project-scoped, output-bounded.
+
+Shared safety layer: label redaction and the Quote-Rule validator. Sections below apply to the report path unless marked Q&A.
+
+## Runtime
+
+Report narration runs in-process inside Convex — there is no separate agent service for reports. Convex is the product API, authz, persistence, and evidence source of truth, and it now also runs narration via a durable Convex workflow plus a `"use node"` action that calls the AI SDK directly. Rust stays the deterministic ingest/analysis runtime. The Q&A path runs in `apps/web` over Mastra/AI SDK.
+
+Rules:
+
+- The report narration path does not use Mastra; it uses a durable Convex workflow (`@convex-dev/workflow`) and the AI SDK (`ai` + `@ai-sdk/openai`). The Q&A path may use Mastra in `apps/web`.
+- Do not create `packages/ai`. If shared contracts prove necessary, extract `packages/agent-contracts` later.
+- All public entry points are Convex. Reports run entirely server-side inside Convex; the frontend only calls `reports.generate`.
+
+## Report workflow
+
+A durable Convex workflow (`@convex-dev/workflow`) is the outer primitive; the narration step calls the model. The workflow controls flow — the model never decides what happens next. `reports.generate` pre-validates the runs, then starts `reportWorkflow`.
+
+```text
+load        deterministic   Convex loads the stored analysis inputs
+analyze     deterministic   call Rust worker /analyze; validate AnalysisOutput
+assemble    deterministic   Convex builds the Evidence Pack (typed, budgeted)
+narrate     node action     AI SDK generateText + Output.object over the Evidence Pack only
+validate    deterministic   schema + Quote-Rule check; reject unsafe output
+persist     deterministic   Convex writes report, findings, steps
+```
+
+The narrate step is a Convex `"use node"` action that calls the AI SDK's `generateText` with `Output.object` (`ai` + `@ai-sdk/openai`) and a structured schema. No HTTP hop, no separate service. If no `OPENAI_API_KEY` is set, the model errors, or a citation fails the Quote-Rule check, the deterministic report is persisted unchanged.
+
+```mermaid
+sequenceDiagram
+    participant API as Convex reports.generate
+    participant Flow as Convex reportWorkflow
+    participant Worker as Rust /analyze
+    participant Node as Convex narrate (use node)
+    participant DB as Convex DB
+
+    API->>Flow: start durable workflow
+    Flow->>Worker: analyze candidate against baselines
+    Worker-->>Flow: AnalysisOutput
+    Flow->>Flow: assemble Evidence Pack
+    Flow->>Node: narrate (AI SDK generateText + Output.object)
+    Node-->>Flow: summary, recommendation + citations
+    Flow->>Flow: schema + Quote-Rule check
+    Flow->>DB: persist (or fall back, no narration)
+```
+
+## The Evidence Pack
+
+The typed, bounded object Convex builds in `assemble`. It is the agent's entire world — the agent narrates over the pack and nothing else.
+
+```text
+EvidencePack
+  verdict                     deterministic verdict to narrate around
+  summary
+  recommendation?
+  evidence: EvidenceRef[]     bounded; see below
+  budget
+    maxRefs
+    maxCharsPerRef
+    maxSeries
+    maxPointsPerSeries
+```
+
+The `EvidenceRef` carries its own quote text. The existing Convex evidence ref
+(`validators.table.ts`) is structural only — `id`, `label`, `highlight` range — it points
+*at* text it does not hold. The Quote Rule matches against text, so the pack must materialize it:
+
+```text
+EvidenceRef
+  id                          source row id (run | metric | series | extract | artifact | step | report)
+  label
+  highlight?                  structural range, as today
+  quote                       the verbatim substring, materialized at assemble time, <= maxCharsPerRef
+```
+
+- `quote` is resolved once during `assemble`, from the source row the `highlight` points at. The
+  validator reads `quote` and never re-fetches the source.
+- For text rows (extract, artifact, finding) `quote` is a substring of the source text. For numeric
+  rows (`series`, metric values) there is no text field to slice, so `assemble` *renders* the number
+  to a fixed string — e.g. `"p99 = 180ms @ 2026-05-28T14:00Z"` — and stores that as `quote`. The
+  agent must cite that string verbatim; it cannot reword the number ("180 milliseconds", "0.18s").
+  `assemble` owns numeric phrasing. This keeps one validator and one substring rule; bare-token
+  matching (`"180"`) is rejected because it substring-matches `1180`, `2180`, etc.
+- The pack is built to the budget; the agent cannot request more.
+- All tool outputs (including `queryPrometheus`) are shaped down to the budget, not bounded ad hoc.
+- The Quote-Rule validator matches agent citations against `evidence[].quote` only.
+
+`EvidencePack` is one type with two assemblers — the validator depends on the type, not on either
+assembler, so the two paths cannot drift:
+
+```text
+assembleFromAnalysis(AnalysisResult)  -> EvidencePack   report path, pre-built
+assembleFromWorkers(WorkerResult[])   -> EvidencePack   Q&A path, built at query time
+```
+
+Both produce one `EvidencePack` type and materialize `quote` the same way. Bounding differs by path.
+The report path bounds once: `assembleFromAnalysis` is the single place. The Q&A path cannot —
+workers fetch in parallel through the facade (which bounds each tool call) before
+`assembleFromWorkers` ever sees the aggregate, so the global `maxRefs` is a post-hoc clamp on work
+already paid for. That clamp must drop by relevance rank, not arbitrarily, or it can delete the one
+ref that answered the question. Per-worker dispatch budgets vs. aggregate clamp is part of the Cost
+open question below.
+
+## Contracts
+
+### Report narration — in-process
+
+There is no HTTP contract for the report path: narration runs inside the Convex `reportWorkflow`. The narrate step is a `"use node"` action that receives the assembled `EvidencePack` and returns a structured object via the AI SDK's `generateText` with `Output.object`:
+
+```text
+narrate(evidencePack: { verdict, summary, recommendation?, evidence[], budget })
+  -> { summary?, recommendation?, citations[] }
+```
+
+`citations[]` are verbatim substrings from `evidencePack.evidence`. The narration must not return or mutate `verdict`, `title`, `findings`, `metrics`, `evidence`, or any numeric value. The Convex deployment needs `OPENAI_API_KEY` set in its own env (optional `CRUIZE_MASTRA_MODEL`, default `gpt-5.4-mini`).
+
+### Q&A path — async, streamed through Convex
+
+No synchronous HTTP response. The frontend uses a Convex mutation plus a reactive query (T3 Chat "stream into the DB, subscribe to the row" pattern).
+
+```text
+frontend:
+  qa.start(projectId, question, threadId?)   Convex mutation
+    -> insert placeholder row, schedule action, return { threadId }
+  useQuery(qa.events, { threadId })          reactive subscription
+
+Convex action (off the request path):
+  -> calls apps/agent /ask, consumes its stream
+  -> writes each chunk as a QaEvent row (closed discriminated union):
+       { seq, type: 'progress',  payload: { stage } }
+       { seq, type: 'token',     payload: { text } }    text is a delta, not cumulative
+       { seq, type: 'citation',  payload: { ref } }
+       { seq, type: 'done' }
+       { seq, type: 'error',     payload: { message } }
+     seq is a per-thread monotonic integer the action allocates — single writer, gap-free by
+     construction, and the sort key the reactive query orders by (Convex returns index order, not
+     insertion order). convertMessage sorts by seq and concatenates token deltas; a re-fired
+     subscription re-reads all rows and recomputes from scratch, so refresh/tab-switch is safe.
+  -> validates final answer against Quote Rule, then sets finished
+
+apps/agent /ask:
+  -> orchestrator-worker fan-out
+  -> emits answer tokens + progress + citation events
+```
+
+Source of truth is the Convex row, so the stream survives refresh and tab-switch. Q&A fails closed: if synthesis fails or the Quote-Rule check rejects the answer, the action writes an `error`/empty-answer terminal row. No deterministic fallback answer.
+
+## Evidence facade
+
+A narrow server-to-server Convex facade. All agent tools are adapters over it; no agent tool reads Convex directly. The facade owns: auth + project access checks, request/response bounds, evidence-ref creation (including `quote` materialization), highlight shape, label redaction via the `redact()` allowlist projection (see queryPrometheus), error shape, UI-safe payload shaping.
+
+Tools (all read-only). Report path uses none — its evidence is pre-assembled.
+
+| Tool | Purpose | Q&A worker |
+| --- | --- | --- |
+| `listRuns` | Recent scoped runs. | History |
+| `getRun` | One scoped run. | History |
+| `searchMetrics` | Bounded metric search. | Metrics |
+| `readSeries` | Bounded series window for one metric. | Metrics |
+| `listReports` | Recent reports. | History |
+| `getReport` | One report. | History |
+| `listFindings` | Bounded finding search. | History |
+| `searchExtracts` | Full-text artifact extract search. | Artifact |
+| `readArtifact` | Bounded artifact text window. | Artifact |
+| `readSteps` | Bounded trace steps. | History |
+| `queryPrometheus` | Read-only live provider reads. Scoped, bounded, redacted. | Metrics |
+
+Tool rules:
+
+- Require a server-to-server credential.
+- Require `projectId`; re-check project access through the facade.
+- Schema-validated inputs and outputs; bounded UI-safe payloads; evidence refs with highlights.
+- Never expose secrets, raw headers, cookies, user agents, raw provider responses, or unbounded artifact text.
+
+## queryPrometheus
+
+The model generates raw PromQL; the facade executes it. No query templating. Required before it is an agent tool:
+
+- **Read-only by construction.** Only instant and range reads exist in the tool. No write/delete/TSDB-admin/reload surface — absent, not flag-gated. *Demo-critical* — a write surface the model can reach is the one that ends the demo badly.
+- **Output bounding.** Cap series count, points per series, total payload before the model sees results. Query length and time-window bounds fold into this. *Demo-critical* — model-generated PromQL with an unbounded range (`[30d]`) times out or floods the payload mid-demo.
+- **Server-side project scoping.** The facade injects the caller's `projectId` scope and validates any model-supplied selector against the allowed set. *Security, not demo-critical against a single-project demo Prometheus — but cheap; keep.*
+- **Label redaction — allowlist projection, not a denylist.** One `redact()` module behind the
+  facade constructs the output from an allowlist of permitted fields. Labels not on the allowlist
+  (`pod`, `instance`, `namespace`, hostnames, customer identifiers) never get copied, so a new label
+  kind cannot leak by being forgotten. This replaces the `BLOCKED_TERMS` denylist in
+  `orchestration.report.ts`, which fails open. Redaction runs before the result enters the prompt or
+  any persisted narration. *Note: `prometheusSeriesLabel` (`prometheus.provider.ts`) currently
+  copies every label unfiltered — this is the real gap to close.* Security, not demo-critical
+  against non-sensitive demo labels; de-prioritize if time is short, but it is a known hole.
+
+## Quote Rule
+
+The hallucination guard for both subsystems. Every evidence-bearing item in an agent response must carry at least one substring that appears **verbatim** in the supplied evidence.
+
+Enforced server-side in Convex, not by prompt. Every cited substring must exact-substring-match the evidence pack, or:
+
+- Report path: narration is rejected; the deterministic report is served unchanged.
+- Q&A path: the answer is rejected; fails closed.
+
+The validator takes one input type — `EvidencePack` — regardless of which assembler built it
+(`assembleFromAnalysis` for reports, `assembleFromWorkers` for Q&A). It matches each cited substring
+against `evidence[].quote`. One validator, one input type, two assemblers.
+
+## Challenge agent
+
+`report-skeptic.ts` runs over the same Evidence Pack as the narrator. It reads the same pack the
+narrator does and has no independent source of ground truth, so it **contextualizes the verdict, it
+never contradicts it** — emphasis, scope, caveats *within* the verdict's frame, not "the verdict is
+wrong." The deterministic pipeline is the verdict authority by construction; a challenge that tries
+to overturn it is out of scope, so there is no escalation path to design. Same constraints:
+read-only, pack-bound, Quote-Rule validated. Returns a `challenge` string only; cannot touch
+`verdict`, `findings`, or any numeric value.
+
+De-prioritized for the hackathon: the skeptic is an extra model call on the report path and adds
+nothing the demo needs. Ship the narrator first; wire the skeptic only if time remains.
+
+## Project Q&A
+
+### Orchestrator-worker topology
+
+```text
+user question
+  -> Orchestrator agent       decompose into sub-queries; NO data tools, delegates only
+  -> fan out, parallel:
+       Metrics worker         searchMetrics, readSeries, queryPrometheus
+       Artifact worker        searchExtracts, readArtifact
+       History worker         listRuns, getRun, listReports, getReport, listFindings, readSteps
+  -> Synthesizer agent        merge worker evidence into one answer over that evidence only
+  -> Quote-Rule validator     every cited value verbatim, or reject
+  -> answer + citations; question + answer persisted to the chat thread
+```
+
+Rules:
+
+- Orchestrator has no data tools — it can only route to workers.
+- Workers are narrow (one domain each) and run in parallel.
+- Workers return evidence refs + verbatim quotes, never raw data.
+- Synthesizer narrates over worker evidence only.
+
+No `Worker` interface. The fan-out is `Promise.all` over three concrete workers — too thin to wrap.
+The two pieces worth testing offline are testable on their own data types, without a fake worker:
+decompose/route is tested by inspecting the orchestrator's *plan* (sub-query → domains) before any
+worker runs; synthesizer merge is tested by handing it canned `EvidenceRef[]`. An interface
+justified only by a test fake would be a shallow pass-through.
+
+Reuses unchanged: evidence facade, every read tool, tool rules, Quote-Rule validator, label redaction. New: the fan-out, the dynamic evidence set, persistent chat threads.
+
+### Q&A streaming
+
+Verify every Mastra API name against the installed version before coding — names below are from remote docs.
+
+Inside `apps/agent`:
+
+- Stream the agent with `stream()` (stable). `streamVNext` is experimental. Use the native `mastra` stream format so custom events survive in `fullStream`.
+- Workers emit events from inside tools: `await writer.custom({ type: 'data-progress' | 'data-citation', data: {...}, transient: true })`. The `await` is mandatory — an un-awaited writer call locks the stream.
+- Use `streamUntilIdle()` for the fan-out — plain `stream()` can close before delegated sub-agents finish.
+- **Known bug — highest demo risk.** `writer.custom` events from sub-agents can be filtered out before reaching the consumer (fixes landed late 2025). If this bites, the demo streams tokens but **no citations** — half the wow, silently gone. Prove a worker `data-citation` reaches the Convex action on day one; do not assume it does. Prefer agents-as-tools with `fullStream` over `agent.network()`. Affects only the internal worker→`fullStream` hop, not the browser (the browser reads Convex rows). If it can't be made to work in time, fall back: have the synthesizer (not the workers) emit citations, since the synthesizer is the top-level agent whose `fullStream` is read directly.
+- The Convex action consumes `fullStream`, maps each chunk to a row type, and writes it.
+
+UI: assistant-ui's `ExternalStoreRuntime` driven by a Convex reactive query. Do **not** use assistant-ui's default HTTP runtime — it points the browser at the Mastra server, bypassing Convex auth, scoping, and the Quote-Rule gate.
+
+```text
+useQuery(qa.events, { threadId })   reactive Convex rows
+  -> convertMessage                 map progress | token | citation rows to assistant-ui parts
+  -> useExternalStoreRuntime        render; onNew calls qa.start
+```
+
+`QaEvent` is the single contract the action (writer) and `convertMessage` (reader) both depend on,
+so the two cannot disagree. Because `QaEvent` is a closed union, `convertMessage` is a total
+function over it — table-test every variant with no Mastra server and no browser. The remaining
+unproven piece is narrow: that the `citation` and `progress` variants render correctly as
+assistant-ui parts. Treat that mapping as unproven until a worker citation renders end to end.
+
+### Q&A open questions
+
+- **Cost / two-tier budget.** No per-question agent/worker budget specified. The pack budget is two
+  tiers, neither designed: a per-worker budget the orchestrator hands each worker at dispatch (so it
+  self-limits before fetching), and an aggregate `maxRefs` clamp `assembleFromWorkers` applies by
+  relevance rank. Required before ship.
+- **Multi-turn grounding.** Chat history is not an evidence source. How a follow-up ("and the week before?") re-grounds against the facade rather than prior answers is undesigned.
+- **Streaming defeats fail-closed.** Tokens render live but the Quote Rule runs only on the final
+  answer, so a hallucinated number can appear on screen before its `error` row retracts it — "fails
+  closed" does not cover the already-rendered token. Accepted gap for now. The structural fix
+  (synthesizer emits numerics only via citation events tied to pack quotes, never as free tokens, so
+  a token stream cannot carry an ungrounded number) is deferred, not designed.
+- **Computation: deterministic tool vs. code sandbox.** Questions like "what's the p99 delta?" need a
+  number that is *computed*, not quoted. A computed number has no verbatim source, so it cannot pass
+  the Quote Rule as-is. Two forks:
+  - **Deterministic facade tool (preferred).** Add typed tools (`computeStat`, etc.) whose output is
+    auditable and is wrapped as an `EvidenceRef` with the result as its `quote`. The Quote Rule holds
+    unchanged; the LLM does no math. Add these as concrete questions surface, not speculatively.
+  - **Code sandbox (e.g. E2B microVMs) — only if open-ended, user-described analysis is a real
+    requirement.** This forces a new `derived` evidence kind carrying script + inputs + output, plus a
+    separate validation path (the output is trusted because the *inputs* are quoted evidence and the
+    transform is re-runnable — not because it is a verbatim substring). That is a subsystem, not a
+    tool, and it widens the hallucination surface the Quote Rule exists to close. Do not add it to
+    clear the numbers bar — it lowers that bar unless the new validation path is built first.
+
+## Data flow
+
+```text
+artifact
+-> IngestOutput
+-> Convex runs, metrics, series, extracts
+-> AnalysisRequest -> AnalysisOutput -> AnalysisResult
+-> report, findings, steps
+-> Evidence Pack
+-> agent narration (over the pack only)
+```
+
+Ownership:
+
+- Rust owns `IngestOutput`, `AnalysisRequest`, `AnalysisOutput`.
+- Convex owns persistence, authz, evidence refs, report snapshots, fallback state, and the in-process narration workflow.
+- The narration step narrates over the assembled pack only; it runs in-process after Convex assembles the pack.
+- Narration never writes `runs`, `metrics`, `series`, `extracts`, `findings`, `steps`, or deterministic report fields.
+
+## Storage
+
+De-prioritized for the hackathon: the demo runs without chat persistence. A single Q&A thread held
+in the Convex rows for the live session is enough to show streaming + citations; persisting threads
+across sessions is post-demo. Skipping persistence also removes the privacy-boundary doc from the
+critical path (it gates *persisting* chat, not demoing one).
+
+When persistence is added: enable Mastra storage for chat threads and messages only. Do not enable workflow snapshots, scorers, cache, vectors, or fallback documents. The report path stays stateless.
+
+Required when enabling chat storage:
+
+- **The privacy boundary doc must exist first.** Hard precondition before any conversation is persisted. Authoring it is out of scope here.
+- Add chat tables (threads, messages) to the Convex schema explicitly; keep them separate from product tables.
+- Use `CONVEX_URL` and `CONVEX_ADMIN_KEY` only inside the Mastra service.
+- Chat history is never an evidence source.
+
+## Prompts
+
+- The report narration prompt lives with the Convex narrate step that consumes it; Q&A prompts live in `apps/web`.
+- Structured-output schemas live near the workflow that consumes them.
+- Deterministic report/assistant copy stays in Convex when no model is involved.
+- No shared prompt package unless a second runtime proves the seam.
+
+## Verification
+
+Done when:
+
+- `reports.generate` starts the durable `reportWorkflow` and the narrate step runs in-process.
+- The narrate step calls the AI SDK `generateText` with `Output.object` over the assembled Evidence Pack.
+- A missing `OPENAI_API_KEY` or a model error keeps deterministic reports working.
+- Narration output cannot change deterministic report fields.
+- The report narration prompt lives with the Convex narrate step.
+- Tool wrappers call the evidence facade, not internal model helpers.
+- Tool wrappers cannot read another user's project data.
+- `queryPrometheus` is read-only, project-scoped, output-bounded, label-redacted.
+- Every `EvidenceRef` in a pack carries a materialized `quote`; the Quote-Rule validator matches against it without re-fetching the source.
+- Both `assembleFromAnalysis` and `assembleFromWorkers` produce the same `EvidencePack` type. Report path bounds in the single assembler; Q&A bounds per-worker plus an aggregate rank-clamp (two tiers, see Cost).
+- Label redaction is an allowlist projection; an unlisted label cannot reach the prompt or persisted narration. The `BLOCKED_TERMS` denylist is gone.
+- `QaEvent` is a closed union; `convertMessage` is tested exhaustively over its variants offline.
+- Q&A decompose/route is tested by inspecting the orchestrator's plan; synthesizer merge is tested against canned `EvidenceRef[]`. No `Worker` interface.
+- Narration citations validated server-side against the pack; unmatched quotes rejected, deterministic report served without narration.
+- Q&A orchestrator has no data tools; only workers query, each narrow and project-scoped.
+- Q&A answers validated by the same Quote-Rule check; ungroundable answers fail closed.
+- A per-question agent/worker budget bounds Q&A fan-out.
+
+Deferred past the demo (not done-when criteria for the hackathon):
+
+- The privacy boundary doc exists before any chat thread is persisted — only blocking once chat is persisted; the demo runs without persistence.
+- Chat history is never used as evidence; follow-ups re-ground against the facade — multi-turn is deferred.
+- The optional skeptic challenge is wired.
+
+```bash
+pnpm typecheck
+pnpm check
+```
