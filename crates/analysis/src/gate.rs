@@ -9,7 +9,6 @@ use maple_ingest::{
 use crate::{
     change, correlation,
     error::AnalysisError,
-    math::{MathError, welch_t_test},
     schema::{
         AnalysisFinding, AnalysisOutput, AnalysisRequest, Confidence, Evidence, FindingKind, Guard,
         NormalizedRun, ReportedValue, Severity, Verdict,
@@ -41,9 +40,7 @@ struct MetricComparison<'a> {
     kind: FindingKind,
     candidate_value: f64,
     baseline_value: f64,
-    baseline_values: Vec<f64>,
     effect_size: f64,
-    p_value: Option<f64>,
     p95: Option<(f64, f64)>,
     /// At least one compared latency percentile came from a large-run sketch.
     approximate: bool,
@@ -203,7 +200,6 @@ fn compare_metric<'a>(
 
     let baseline_value = mean(&baseline_values)?;
     let effect_size = effect_size(candidate.value, baseline_value, candidate.metric.kind);
-    let p_value = p_value_for(candidate.value, candidate.count, &baseline_values);
     let p95 = candidate
         .p95
         .zip(mean(&baseline_p95_values).ok())
@@ -214,9 +210,7 @@ fn compare_metric<'a>(
         kind: finding_kind(candidate.metric.kind),
         candidate_value: candidate.value,
         baseline_value,
-        baseline_values,
         effect_size,
-        p_value,
         p95,
         approximate,
     }))
@@ -267,12 +261,7 @@ fn matching_metric<'a>(candidate: &Metric, run: &'a NormalizedRun) -> Option<&'a
 }
 
 fn is_regression(comparison: &MetricComparison<'_>) -> bool {
-    let significant = comparison
-        .p_value
-        .is_some_and(|p_value| p_value < P_VALUE_THRESHOLD);
-
     has_practical_effect(comparison)
-        && (significant || comparison.baseline_values.len() >= MIN_SAMPLES as usize)
 }
 
 fn has_practical_effect(comparison: &MetricComparison<'_>) -> bool {
@@ -321,7 +310,7 @@ fn finding_for_comparison(
         candidate_value: comparison.candidate_value,
         baseline_value: comparison.baseline_value,
         effect_size: comparison.effect_size,
-        p_value: comparison.p_value,
+        p_value: None,
         reported: comparison
             .p95
             .map(|(candidate_value, baseline_value)| ReportedValue {
@@ -405,25 +394,6 @@ fn inconclusive_output(
         change_points: Vec::new(),
         correlations: Vec::new(),
         guard,
-    }
-}
-
-fn p_value_for(candidate_value: f64, count: u64, baseline_values: &[f64]) -> Option<f64> {
-    let candidate_values = vec![candidate_value; count as usize];
-
-    match welch_t_test(&candidate_values, baseline_values) {
-        Ok(result) => Some(result.p_value),
-        Err(MathError::ZeroVariance) => {
-            if baseline_values
-                .iter()
-                .all(|baseline| (*baseline - candidate_value).abs() < f64::EPSILON)
-            {
-                Some(1.0)
-            } else {
-                Some(0.0)
-            }
-        }
-        Err(_) => None,
     }
 }
 
@@ -596,7 +566,7 @@ mod tests {
         assert_eq!(output.findings[0].kind, FindingKind::Latency);
         assert_eq!(output.findings[0].severity, Severity::High);
         assert!(output.findings[0].effect_size > 0.4);
-        assert!(output.findings[0].p_value.is_some_and(|value| value < 0.05));
+        assert_eq!(output.findings[0].p_value, None);
         assert_eq!(
             output.findings[0]
                 .reported
@@ -606,6 +576,26 @@ mod tests {
         );
         assert!(!output.change_points.is_empty());
         assert!(!output.correlations.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn practical_effect_regression_fails_without_significance()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let request = request_with_candidate(candidate_run(
+            "candidate",
+            BASE_TIME + 60_000,
+            &[134.0, 135.0, 136.0, 137.0, 138.0, 139.0],
+            10.0,
+            0.0,
+            None,
+        ));
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Failed);
+        assert!(output.findings[0].effect_size >= 0.10);
+        assert_eq!(output.findings[0].p_value, None);
         Ok(())
     }
 
