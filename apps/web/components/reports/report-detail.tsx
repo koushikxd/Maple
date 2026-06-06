@@ -61,7 +61,7 @@ type FindingRow = {
 
 const Header = ({ report }: { report: ReportDoc }) => (
   <div className="space-y-2">
-    <p className="font-medium font-mono text-[10px] text-muted-foreground/40 uppercase tracking-widest">
+    <p className="font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
       Report · updated {relativeTime(report.updatedAt)}
     </p>
     <div className="flex flex-wrap items-center gap-3">
@@ -175,7 +175,7 @@ const Ready = ({
           className="overflow-hidden rounded-xl border-none bg-card ring-1 ring-foreground/10"
           value="trace"
         >
-          <AccordionTrigger className="px-5 font-medium font-mono text-[10px] text-muted-foreground/40 uppercase tracking-widest hover:no-underline">
+          <AccordionTrigger className="px-5 font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest hover:no-underline">
             Analysis trace · {steps.length} steps
           </AccordionTrigger>
           <AccordionContent className="px-5 pb-1">

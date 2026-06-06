@@ -155,7 +155,7 @@ export const UploadProgress = ({
         </div>
 
         {fileSize != null && (
-          <span className="shrink-0 font-mono text-[10px] text-muted-foreground/40 tabular-nums">
+          <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
             {fmt(fileSize)}
           </span>
         )}

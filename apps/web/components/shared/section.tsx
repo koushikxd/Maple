@@ -32,7 +32,7 @@ export const Section = ({
     )}
   >
     <header className="flex h-11 items-center justify-between gap-3 border-foreground/[0.06] border-b px-5">
-      <p className="font-medium font-mono text-[10px] text-muted-foreground/40 uppercase tracking-widest">
+      <p className="font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
         {title}
       </p>
       {actions ? (

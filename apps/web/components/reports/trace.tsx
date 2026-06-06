@@ -73,7 +73,7 @@ const StepRow = ({ step, last }: { step: TraceStep; last: boolean }) => {
       >
         <div className="flex items-center gap-2">
           {step.agent ? (
-            <span className="font-medium font-mono text-[10px] text-muted-foreground/40 uppercase tracking-widest">
+            <span className="font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
               {agentLabel[step.agent]}
             </span>
           ) : null}

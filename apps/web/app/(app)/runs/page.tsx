@@ -33,7 +33,7 @@ const Page = () => {
     <div className="mx-auto w-full max-w-5xl space-y-6">
       <div className="flex items-end justify-between gap-4">
         <div className="space-y-1">
-          <p className="font-medium font-mono text-[10px] text-muted-foreground/40 uppercase tracking-widest">
+          <p className="font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
             Workspace
           </p>
           <h1 className="font-semibold text-2xl tracking-tight">Runs</h1>

@@ -62,7 +62,7 @@ const Chip = ({ item }: { item: Evidence }) => {
     <>
       <Icon aria-hidden className="size-3 shrink-0 text-muted-foreground/50" />
       <span className="truncate text-foreground/80">{item.label}</span>
-      <span className="shrink-0 font-mono text-[9px] text-muted-foreground/40 uppercase tracking-wider">
+      <span className="shrink-0 font-mono text-[9px] text-muted-foreground uppercase tracking-wider">
         {tag}
       </span>
     </>

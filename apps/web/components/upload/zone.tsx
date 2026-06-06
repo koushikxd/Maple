@@ -120,7 +120,7 @@ export const UploadZone = ({ disabled = false, onFile }: Props) => {
         </p>
       </div>
 
-      <div className="flex items-center gap-2 text-muted-foreground/40">
+      <div className="flex items-center gap-2 text-muted-foreground">
         <span className="font-mono text-[10px]">.json</span>
         <span className="text-[8px]">·</span>
         <span className="font-mono text-[10px]">.jtl</span>

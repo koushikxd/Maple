@@ -44,7 +44,7 @@ type Metric = {
 
 const Stat = ({ label, value }: { label: string; value: string }) => (
   <div className="space-y-1">
-    <p className="font-medium font-mono text-[10px] text-muted-foreground/40 uppercase tracking-widest">
+    <p className="font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
       {label}
     </p>
     <p className="font-semibold text-lg tabular-nums">{value}</p>
@@ -127,7 +127,7 @@ const RunDetailView = ({
     <div className="mx-auto w-full max-w-5xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0 space-y-1">
-          <p className="font-medium font-mono text-[10px] text-muted-foreground/40 uppercase tracking-widest">
+          <p className="font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
             Run · {run.source}
           </p>
           <div className="flex items-center gap-3">
