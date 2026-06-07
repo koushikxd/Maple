@@ -1,6 +1,12 @@
 import type { Doc, Id } from "@/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/_generated/server";
 
+// Prometheus emits one infra metric per series, so a run can hold many. Match
+// the ingest metric cap (MAX_METRICS) so analysis sees every stored metric, not
+// an arbitrary alphabetical prefix. Distribution kinds stay small.
+const MAX_INFRA_METRICS = 256;
+const MAX_DISTRIBUTION_METRICS = 20;
+
 type CreateRun = {
   projectId: Id<"projects">;
   connectionId?: Id<"connections">;
@@ -41,23 +47,23 @@ export const listRunMetrics = async (ctx: QueryCtx, runId: Id<"runs">) => {
     .withIndex("by_runId_kind", (q) =>
       q.eq("runId", runId).eq("kind", "latency")
     )
-    .take(20);
+    .take(MAX_DISTRIBUTION_METRICS);
   const throughput = await ctx.db
     .query("metrics")
     .withIndex("by_runId_kind", (q) =>
       q.eq("runId", runId).eq("kind", "throughput")
     )
-    .take(20);
+    .take(MAX_DISTRIBUTION_METRICS);
   const errorRate = await ctx.db
     .query("metrics")
     .withIndex("by_runId_kind", (q) =>
       q.eq("runId", runId).eq("kind", "errorRate")
     )
-    .take(20);
+    .take(MAX_DISTRIBUTION_METRICS);
   const infra = await ctx.db
     .query("metrics")
     .withIndex("by_runId_kind", (q) => q.eq("runId", runId).eq("kind", "infra"))
-    .take(20);
+    .take(MAX_INFRA_METRICS);
 
   return [...latency, ...throughput, ...errorRate, ...infra];
 };

@@ -46,6 +46,7 @@ export type LoadAnalysisArgs = {
 const REGRESSION_FINDINGS = {
   baseline: "baseline",
   errorRate: "regression",
+  infra: "regression",
   latency: "regression",
   throughput: "regression",
 } as const satisfies Record<WorkerFinding["kind"], AnalysisFinding["type"]>;

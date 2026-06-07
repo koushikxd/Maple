@@ -137,6 +137,7 @@ export const workerFinding = v.object({
     v.literal("latency"),
     v.literal("throughput"),
     v.literal("errorRate"),
+    v.literal("infra"),
     v.literal("baseline")
   ),
   title: v.string(),
@@ -409,7 +410,7 @@ const assertFinding = (value: unknown) => {
 
   assertStringValue(
     value.kind,
-    ["latency", "throughput", "errorRate", "baseline"],
+    ["latency", "throughput", "errorRate", "infra", "baseline"],
     "finding kind"
   );
   assertStringValue(
