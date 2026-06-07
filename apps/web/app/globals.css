@@ -7,6 +7,9 @@
 @custom-variant dark (&:is(.dark *));
 @source "../**/*.{ts,tsx}";
 @source "../components/**/*.{ts,tsx}";
+/* Streamdown renders the assistant's markdown with Tailwind utility classes; let
+   the JIT scan its dist so those classes are generated against our theme. */
+@source "../node_modules/streamdown/dist/**/*.js";
 
 :root {
   --background: oklch(0.98 0 0);

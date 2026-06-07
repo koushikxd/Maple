@@ -2,6 +2,7 @@
 
 import { ArrowUpIcon, FileTextIcon, PaperclipIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Streamdown } from "streamdown";
 
 import {
   type Evidence,
@@ -79,6 +80,31 @@ export const useAssistantThread = () => {
   return { turns, busy, submit };
 };
 
+const TurnAnswer = ({ turn }: { turn: Turn }) => {
+  if (turn.status === "pending" && !turn.answer) {
+    return (
+      <span className="flex items-center gap-2 text-muted-foreground text-sm">
+        <Spinner className="size-3.5" />
+        Thinking…
+      </span>
+    );
+  }
+
+  if (turn.status === "error") {
+    return (
+      <p className="whitespace-pre-wrap text-destructive text-sm leading-relaxed">
+        {turn.answer}
+      </p>
+    );
+  }
+
+  return (
+    <Streamdown className="text-foreground/90 text-sm leading-relaxed [&>:first-child]:mt-0 [&>:last-child]:mb-0">
+      {turn.answer ?? ""}
+    </Streamdown>
+  );
+};
+
 const TurnView = ({ turn }: { turn: Turn }) => (
   <div className="space-y-2.5">
     <div className="flex justify-end">
@@ -87,21 +113,7 @@ const TurnView = ({ turn }: { turn: Turn }) => (
       </p>
     </div>
     <div className="space-y-2">
-      {turn.status === "pending" ? (
-        <span className="flex items-center gap-2 text-muted-foreground text-sm">
-          <Spinner className="size-3.5" />
-          Thinking…
-        </span>
-      ) : (
-        <p
-          className={cn(
-            "whitespace-pre-wrap text-sm leading-relaxed",
-            turn.status === "error" ? "text-destructive" : "text-foreground/90"
-          )}
-        >
-          {turn.answer}
-        </p>
-      )}
+      <TurnAnswer turn={turn} />
       {turn.citations && turn.citations.length > 0 ? (
         <EvidenceList evidence={turn.citations} />
       ) : null}

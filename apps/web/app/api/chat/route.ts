@@ -9,6 +9,66 @@ import { z } from "zod";
 import { createQaAgent } from "@/lib/agent/qa";
 import { isAuthenticated } from "@/lib/auth-server";
 
+/** Citation chip, matching the backend `evidence` validator and `<EvidenceList>`. */
+type Evidence = {
+  kind: string;
+  id: string;
+  label: string;
+};
+
+const EVIDENCE_KINDS = new Set([
+  "connection",
+  "metric",
+  "artifact",
+  "extract",
+  "step",
+  "run",
+  "report",
+]);
+
+const isEvidence = (value: unknown): value is Evidence =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as Evidence).kind === "string" &&
+  EVIDENCE_KINDS.has((value as Evidence).kind) &&
+  typeof (value as Evidence).id === "string" &&
+  typeof (value as Evidence).label === "string";
+
+/**
+ * Walk an arbitrary tool result and pull out every `evidence` object. The QA
+ * tools return rows shaped `{ <entity>, evidence }` (or `{ ..., evidence: [] }`),
+ * so the citations live nested in the output rather than at a fixed path. This
+ * recursion is bounded by the (small) tool-result payloads.
+ */
+const collectEvidence = (value: unknown, into: Evidence[]) => {
+  if (isEvidence(value)) {
+    into.push({ kind: value.kind, id: value.id, label: value.label });
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectEvidence(item, into);
+    }
+    return;
+  }
+  if (typeof value === "object" && value !== null) {
+    for (const item of Object.values(value)) {
+      collectEvidence(item, into);
+    }
+  }
+};
+
+/** A streamed part carrying a tool's output, as emitted by `toAISdkStream` v6. */
+const toolOutput = (part: unknown): unknown => {
+  if (typeof part !== "object" || part === null) {
+    return;
+  }
+  const { type, output } = part as { type?: unknown; output?: unknown };
+  return typeof type === "string" && type.startsWith("tool-")
+    ? output
+    : undefined;
+};
+
 const bodySchema = z.object({
   messages: z.unknown(),
   projectId: z.string().optional(),
@@ -91,11 +151,41 @@ export const POST = async (request: Request) => {
   const uiMessageStream = createUIMessageStream({
     originalMessages: messages,
     execute: async ({ writer }) => {
+      const citations: Evidence[] = [];
+      const seen = new Set<string>();
+
       for await (const part of toAISdkStream(stream, {
         from: "agent",
         version: "v6",
       })) {
         await writer.write(part);
+
+        // As tools resolve, harvest their cited evidence and stream it as a
+        // single growing `data-citations` part the client renders as chips.
+        const output = toolOutput(part);
+        if (output === undefined) {
+          continue;
+        }
+
+        const found: Evidence[] = [];
+        collectEvidence(output, found);
+        let added = false;
+        for (const item of found) {
+          const key = `${item.kind}:${item.id}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            citations.push(item);
+            added = true;
+          }
+        }
+
+        if (added) {
+          writer.write({
+            type: "data-citations",
+            id: "citations",
+            data: citations.slice(0, 12),
+          });
+        }
       }
     },
   });
