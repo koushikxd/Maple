@@ -10,11 +10,20 @@ import { type RunStatus, runStatusTone } from "@/components/shared/tone";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { UploadDialog } from "@/components/upload/dialog";
 import { useRecentRuns, useRun, useRunSeries } from "@/lib/api";
 import {
   formatCount,
   formatDuration,
+  formatInfra,
   formatLatency,
   formatPct,
   formatRate,
@@ -41,6 +50,16 @@ type Metric = {
   name: string;
   kind: "latency" | "throughput" | "errorRate" | "infra";
 };
+
+type InfraMetric = Metric & {
+  kind: "infra";
+  unit: "percent" | "bytes" | "count";
+  labels: { service?: string; host?: string };
+  stats: { mean: number; max?: number };
+};
+
+const isInfra = (metric: Metric): metric is InfraMetric =>
+  metric.kind === "infra";
 
 const Stat = ({ label, value }: { label: string; value: string }) => (
   <div className="space-y-1">
@@ -81,6 +100,40 @@ const MetricTrend = ({ metric }: { metric: Metric }) => {
   );
 };
 
+const InfraMetrics = ({ metrics }: { metrics: readonly InfraMetric[] }) => (
+  <Section title={`Prometheus metrics (${metrics.length})`}>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Metric</TableHead>
+          <TableHead className="text-right">Mean</TableHead>
+          <TableHead className="text-right">Max</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {metrics.map((metric) => (
+          <TableRow key={metric._id}>
+            <TableCell className="font-mono text-xs">
+              {metric.name}
+              {metric.labels.service ? (
+                <span className="ml-2 text-muted-foreground">
+                  {metric.labels.service}
+                </span>
+              ) : null}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {formatInfra(metric.stats.mean, metric.unit)}
+            </TableCell>
+            <TableCell className="text-right text-muted-foreground tabular-nums">
+              {formatInfra(metric.stats.max, metric.unit)}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  </Section>
+);
+
 const BaselineBanner = () => (
   <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/20 bg-primary/[0.04] px-5 py-4">
     <div className="min-w-0 space-y-1">
@@ -110,6 +163,7 @@ const RunDetailView = ({
 }) => {
   const runs = useRecentRuns(run.projectId);
   const latencyMetrics = metrics.filter((metric) => metric.kind === "latency");
+  const infraMetrics = metrics.filter(isInfra);
   const { durationMs, requestCount, errorRate, p95 } = run.summary;
   const rps = durationMs > 0 ? (requestCount / durationMs) * 1000 : undefined;
 
@@ -170,6 +224,8 @@ const RunDetailView = ({
           ))}
         </div>
       ) : null}
+
+      {infraMetrics.length > 0 ? <InfraMetrics metrics={infraMetrics} /> : null}
     </div>
   );
 };

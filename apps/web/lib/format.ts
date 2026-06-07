@@ -51,6 +51,35 @@ export const formatPct = (ratio: number | undefined): string => {
 export const formatCount = (count: number | undefined): string =>
   count === undefined ? "—" : count.toLocaleString("en-US");
 
+const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
+
+const formatBytes = (bytes: number): string => {
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value < 10 && unit > 0 ? value.toFixed(1) : Math.round(value)} ${BYTE_UNITS[unit]}`;
+};
+
+/** An infra metric value formatted for its unit. */
+export const formatInfra = (
+  value: number | undefined,
+  unit: "percent" | "bytes" | "count"
+): string => {
+  if (value === undefined) {
+    return "—";
+  }
+  if (unit === "bytes") {
+    return formatBytes(value);
+  }
+  if (unit === "percent") {
+    return `${value < 10 ? value.toFixed(2) : value.toFixed(1)}%`;
+  }
+  return value.toLocaleString("en-US", { maximumFractionDigits: 2 });
+};
+
 /** Relative time from now, e.g. `3 minutes ago`. */
 export const relativeTime = (timestamp: number): string =>
   formatDistanceToNow(timestamp, { addSuffix: true });
