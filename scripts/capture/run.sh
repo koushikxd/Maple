@@ -47,11 +47,13 @@ run_k6() {
 
   log_step "running k6 ${target}"
   rm -f "$out"
+  local rel_out="${out#"$ROOT/"}"
   compose run --rm \
     -e MODE="$target" \
     -e PETCLINIC_URL="http://app:8080" \
+    ${K6_ITERATIONS:+-e K6_ITERATIONS="$K6_ITERATIONS"} \
     k6 \
-    run --out "json=/workspace/crates/ingest/fixtures/captured/$(basename "$out")" \
+    run --out "json=/workspace/${rel_out}" \
     /workspace/scripts/capture/load.js \
     >/tmp/k6-"$target".log 2>&1
 
@@ -105,7 +107,9 @@ case "$mode" in
     ;;
 esac
 
-log_step "validating captured fixture budget"
-cargo test --manifest-path "$ROOT/crates/Cargo.toml" -p maple-ingest captured_budget_should_stay_bounded -- --nocapture
+if [[ "$CAPTURE_DIR" == "$ROOT/crates/ingest/fixtures/captured" ]]; then
+  log_step "validating captured fixture budget"
+  cargo test --manifest-path "$ROOT/crates/Cargo.toml" -p maple-ingest captured_budget_should_stay_bounded -- --nocapture
+fi
 
 log_step "capture complete"

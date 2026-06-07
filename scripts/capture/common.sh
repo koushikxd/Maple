@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PETCLINIC_DIR="${PETCLINIC_DIR:-/tmp/spring-petclinic}"
-CAPTURE_DIR="$ROOT/crates/ingest/fixtures/captured"
+CAPTURE_DIR="${CAPTURE_DIR:-$ROOT/crates/ingest/fixtures/captured}"
 PETCLINIC_APP_PORT="${PETCLINIC_APP_PORT:-8080}"
 PETCLINIC_PROMETHEUS_PORT="${PETCLINIC_PROMETHEUS_PORT:-9090}"
 PETCLINIC_POSTGRES_PORT="${PETCLINIC_POSTGRES_PORT:-5432}"

@@ -11,6 +11,7 @@ coverage/
 .turbo/
 .next
 target/
+crates/ingest/fixtures/large/
 
 # Env / secrets
 .env
