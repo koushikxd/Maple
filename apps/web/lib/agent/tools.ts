@@ -78,7 +78,7 @@ Prefer metric-search instead when you want metrics across several runs or filter
     description: `Search metric summaries in this project.
 Call this for latency percentiles, throughput, error rates, or infra metrics, either within one run (pass runId) or across the most recent runs (omit runId).
 Returns: array of { metric: { _id, runId, name, kind, unit, stats }, evidence }, where stats depend on kind:
-  latency (unit ms) has { p50, p95, p99, mean }, throughput (req/s) has { rate }, errorRate (ratio 0 to 1) has { ratio }, infra (percent/bytes/count) has { value }.
+  latency (unit ms) has { p50, p95, p99, mean }, throughput (req/s) has { rate }, errorRate (ratio 0 to 1) has { rate }, infra (percent/bytes/count) has { mean, max? }.
 Use metric._id with series-read to see how that metric moved over time.
 Use metric-search for summary values. For raw log lines use extract-search instead.`,
     inputSchema: z.object({
