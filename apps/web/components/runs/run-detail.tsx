@@ -134,20 +134,17 @@ const InfraMetrics = ({ metrics }: { metrics: readonly InfraMetric[] }) => (
   </Section>
 );
 
-const BaselineBanner = () => (
-  <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/20 bg-primary/[0.04] px-5 py-4">
-    <div className="min-w-0 space-y-1">
-      <p className="font-medium text-sm">◇ Baseline established</p>
-      <p className="text-muted-foreground text-sm">
-        This run is now a baseline. Upload a second run to detect regressions
-        against it.
-      </p>
-    </div>
+const NoComparisonHint = () => (
+  <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-dashed px-5 py-4">
+    <p className="min-w-0 text-muted-foreground text-sm">
+      This is the only run so far. Add another to compare against it and
+      generate a report.
+    </p>
     <UploadDialog
       trigger={
-        <Button size="sm">
+        <Button size="sm" variant="outline">
           <UploadIcon aria-hidden />
-          Upload a second run
+          Add run
         </Button>
       }
     />
@@ -168,8 +165,9 @@ const RunDetailView = ({
   const rps = durationMs > 0 ? (requestCount / durationMs) * 1000 : undefined;
 
   // Ready runs older than this one are valid baseline candidates. With none,
-  // this run can only *be* a baseline — show the banner instead of a disabled
-  // button (the worker + Convex both reject an empty baseline set).
+  // there's nothing to compare against yet: the button self-disables and we
+  // show an inline hint explaining why (the worker + Convex both reject an
+  // empty baseline set).
   const hasCandidates = (runs ?? []).some(
     (candidate) =>
       candidate._id !== run._id &&
@@ -191,16 +189,14 @@ const RunDetailView = ({
             <Badge variant={runStatusTone[run.status]}>{run.status}</Badge>
           </div>
         </div>
-        {hasCandidates ? (
-          <GenerateReportButton
-            projectId={run.projectId}
-            run={run}
-            runs={runs ?? []}
-          />
-        ) : null}
+        <GenerateReportButton
+          projectId={run.projectId}
+          run={run}
+          runs={runs ?? []}
+        />
       </div>
 
-      {hasCandidates ? null : <BaselineBanner />}
+      {hasCandidates ? null : <NoComparisonHint />}
 
       <Section title="Summary">
         <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">

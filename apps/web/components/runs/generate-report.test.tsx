@@ -70,7 +70,7 @@ describe("GenerateReportButton", () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
-  it("sends the most recent valid baseline by default", async () => {
+  it("sends the most recent valid baselines by default", async () => {
     renderButton([
       baseline(1),
       baseline(2),
@@ -86,7 +86,7 @@ describe("GenerateReportButton", () => {
       expect(generate).toHaveBeenCalledWith({
         projectId,
         runId: run._id,
-        baselineIds: ["runs:baseline-1"],
+        baselineIds: ["runs:baseline-1", "runs:baseline-2"],
       })
     );
   });
@@ -115,7 +115,7 @@ describe("GenerateReportButton", () => {
       expect(generate).toHaveBeenCalledWith({
         projectId,
         runId: run._id,
-        baselineIds: ["runs:baseline-4"],
+        baselineIds: ["runs:baseline-2", "runs:baseline-3", "runs:baseline-4"],
       })
     );
   });

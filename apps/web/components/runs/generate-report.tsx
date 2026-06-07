@@ -40,9 +40,13 @@ type GenerateReportButtonProps = {
 
 const MIN_BASELINES = 1;
 const MAX_BASELINES = 8;
+// Auto-select the most recent few earlier runs so the one-click path produces a
+// higher-confidence verdict (the worker is more decisive with several baselines)
+// without the user opening the override dropdown.
+const DEFAULT_BASELINES = 3;
 
 const getDefaultBaselines = (candidates: readonly RunRef[]): Id<"runs">[] =>
-  candidates.slice(0, MIN_BASELINES).map((candidate) => candidate._id);
+  candidates.slice(0, DEFAULT_BASELINES).map((candidate) => candidate._id);
 
 export const GenerateReportButton = ({
   projectId,
@@ -163,7 +167,7 @@ export const GenerateReportButton = ({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
           <DropdownMenuLabel>
-            Baseline runs {baselineIds.length}/{MAX_BASELINES}
+            Compare against · {baselineIds.length}/{MAX_BASELINES}
           </DropdownMenuLabel>
           {candidates.map((candidate) => (
             <DropdownMenuCheckboxItem
