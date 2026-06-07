@@ -19,6 +19,10 @@ const P_VALUE_THRESHOLD: f64 = 0.05;
 const PRACTICAL_EFFECT_THRESHOLD: f64 = 0.10;
 const ERROR_RATE_ZERO_BASELINE_FLOOR: f64 = 0.02;
 const MIN_SAMPLES: u64 = 3;
+// Per-metric sample floor (MIN_SAMPLES) stays at 3 for statistical quality.
+// Baseline-run floor is separate: 1 baseline yields a low-confidence verdict
+// but lets reports generate. More runs -> higher confidence, not bigger files.
+const MIN_BASELINE_RUNS: usize = 1;
 const MAX_BASELINE_AGE_MS: u64 = 14 * 24 * 60 * 60 * 1_000;
 // Half-width of the indecision band around PRACTICAL_EFFECT_THRESHOLD for
 // sketch-derived percentiles. The candidate and baseline each can carry up to
@@ -192,7 +196,7 @@ fn compare_metric<'a>(
         }
     }
 
-    if baseline_values.len() < MIN_SAMPLES as usize {
+    if baseline_values.len() < MIN_BASELINE_RUNS {
         return Err(AnalysisError::InsufficientSamples(
             candidate.metric.name.clone(),
         ));
