@@ -1,0 +1,170 @@
+---
+title: Data Sources
+description: How each source connects, which can alert on a new run, and what is built versus stubbed.
+icon: Plug
+---
+
+This page is a design proposal for connecting external load-test and metrics sources, plus
+the current state of each adapter. It started from one question: can we connect k6 over
+OAuth and pull every new run to send an alert? The short answer is that k6 has no OAuth, a
+webhook fits better, and the same shape does not apply to the other four sources.
+
+<Callout title="Scope conflict to resolve first" type="warn">
+  `/docs/architecture` states alert routing and email delivery are deferred until the
+  uploaded k6 report path is complete. The email-on-new-run feature below crosses that line.
+  Treat this page as a proposal pending that decision, not as approved scope.
+</Callout>
+
+Status terms match the rest of the docs: **Implemented**, **Partially implemented**,
+**Planned**, **Deferred**.
+
+## Three connection shapes
+
+Sources do not share one integration model. There are three, and only the first reacts to a
+new run.
+
+| Shape | How data arrives | Alerts on a new run | Stored secret |
+| --- | --- | --- | --- |
+| Push | Vendor posts to us when a run ends | Yes, natively | None |
+| Pull | We query a live endpoint on demand | No run event; uses the source's own alerting | Endpoint credentials |
+| Upload | User uploads a result file | No connection to react to | None |
+
+## Current state
+
+Verified against code on 2026-05-31. `runSource` (`convex/tables/validators.table.ts`) and
+the Rust `RunSource` enum (`crates/ingest/src/schema.rs`) both list five sources; two have
+working adapters.
+
+| Source | Adapter | Shape | Status |
+| --- | --- | --- | --- |
+| k6 | `crates/ingest/src/k6.rs` | Upload today, push planned | Implemented (parser) |
+| Prometheus | `crates/ingest/src/prometheus.rs`, `convex/provider/prometheus.provider.ts` | Pull | Implemented |
+| JMeter | `crates/ingest/src/jmeter.rs` | Upload | Deferred (`NotImplemented`) |
+| Gatling | `crates/ingest/src/gatling.rs` | Upload | Deferred (`NotImplemented`) |
+| OTLP | `crates/ingest/src/otlp.rs` | Pull | Deferred (`NotImplemented`) |
+
+JMeter, Gatling, and OTLP return `IngestError::NotImplemented`; their fixtures are marked
+`Unsupported` in `crates/ingest/tests/adapters.rs`. The enum advertising them is a UI trap:
+selecting one yields a parse error.
+
+## k6
+
+Grafana Cloud k6 authenticates with a Personal or Stack API token (`Authorization: Bearer`
+plus `X-Stack-Id`). There is no OAuth flow to attach a connect button to, and the tokens do
+not expire, so storing one is a standing liability. Pulling runs on a schedule also means
+polling and rate limits.
+
+k6 Cloud sends a custom webhook when a run ends. The user configures it once under
+Notifications, selects the events they care about, and points it at a Cruize endpoint. This
+removes the stored token and the poll loop, and delivers on completion rather than on an
+interval.
+
+```text
+k6 run ends
+-> POST to Convex httpAction at /webhooks/k6
+-> validate payload and resolve the owning project
+-> persistIngest: runs + metrics + series
+-> send email via Resend to project owner
+```
+
+Token-based pull stays available as a later enrichment for historical backfill or fuller
+metrics. Webhook to trigger, pull to enrich; they compose.
+
+### What this requires
+
+| Concern | Location | Status |
+| --- | --- | --- |
+| Public webhook route | `convex/http.ts` (auth routes only today) | Planned |
+| Ingest model | `convex/tables/runs.table.ts`, `convex/ingest.ts` | Implemented |
+| Owner email | `projects.userId` to `user.email` | Implemented |
+| Resend sending | none yet | Planned |
+| Alert concept | `convex/jobs.ts` covers background jobs only | Planned |
+| `RESEND_API_KEY` | Convex env | Planned |
+
+### Open questions
+
+<Accordions type="single">
+  <Accordion title="How does a k6 payload map to a Cruize project?">
+    The webhook identifies the k6 test, not a `projectId`. Either register the k6 test
+    against a project up front, or embed a per-project secret in the webhook URL path and
+    resolve the project from it.
+  </Accordion>
+  <Accordion title="How is the webhook authenticated?">
+    k6 custom webhooks carry no signing secret. Without a hard-to-guess per-project URL or a
+    shared header check, anyone who learns the URL can post forged runs.
+  </Accordion>
+  <Accordion title="Which events send email?">
+    Proposal: failures, aborts, and breached thresholds by default; every completed run is
+    opt-in.
+  </Accordion>
+  <Accordion title="What sender domain does Resend use?">
+    Production sends need a verified domain.
+  </Accordion>
+</Accordions>
+
+## Prometheus
+
+Prometheus is a continuously scraped time-series store. It has no notion of a run ending, so
+the push model does not apply. The working connection is a live query: a `connections` row
+of `kind: "prometheus"` with an endpoint, credentials sealed in `secrets` (bearer, basic, or
+custom header), and a bounded PromQL query against `/api/v1/query_range` (ten series, 256 KB,
+a one-hour window, fifteen-second step).
+
+Alerting on Prometheus data belongs to Alertmanager, which can post a webhook to a Cruize
+endpoint. That is a separate piece of work from the query connection above and is not yet
+designed.
+
+## JMeter
+
+JMeter runs locally and has no cloud, API, or webhook. Its output is a JTL file in CSV or
+XML. The only path is upload.
+
+```text
+JMeter non-GUI run -> JTL file -> upload -> jmeter.rs parses -> runs + metrics
+```
+
+`jmeter.rs` is a stub. Supporting JMeter means writing the JTL parser behind the existing
+upload path; no connection or webhook is involved, and there is no run event to alert on.
+JMeter's default CSV omits URL and hostname columns, so the parser must account for runs that
+did not set `jmeter.save.saveservice.*` (and `hostname=true` for distributed runs).
+
+## Gatling
+
+Two products with different answers.
+
+Open-source Gatling has no cloud. A run produces a `simulation.log` the user uploads, the
+same shape as JMeter. `gatling.rs` is a stub.
+
+Gatling Enterprise Cloud notifies on run completion, but only to Slack and Microsoft Teams,
+not to an arbitrary endpoint, so it cannot point at Cruize the way k6 can. Its public REST
+API (token auth) can trigger runs and fetch results, which is a pull model carrying the same
+non-expiring-token cost as k6. The near-term path is open-source file upload; the Enterprise
+API is deferred unless a user needs it.
+
+## OTLP
+
+A `connections` kind and enum value exist with an endpoint, intended as a pull source like
+Prometheus, but `otlp.rs` returns `NotImplemented`. Not designed in detail here.
+
+## Summary
+
+| Source | Alerts on a new run | Shape | Status |
+| --- | --- | --- | --- |
+| k6 | Yes, via custom webhook | Push | Parser implemented; webhook and email planned |
+| Prometheus | No; via Alertmanager separately | Pull | Implemented |
+| Gatling Enterprise | Slack/Teams only, or API pull | Pull | Deferred |
+| Gatling OSS | No | Upload | Deferred |
+| JMeter | No | Upload | Deferred |
+| OTLP | No | Pull | Deferred |
+
+Connect, pull on each new run, and alert is cleanly achievable for k6 alone. The rest are
+either upload-driven, with no event to react to, or need their own alerting primitive.
+
+## References
+
+- [k6 Cloud REST API](https://grafana.com/docs/grafana-cloud/testing/k6/reference/cloud-rest-api/)
+- [k6 tokens and CLI authentication](https://grafana.com/docs/grafana-cloud/testing/k6/author-run/tokens-and-cli-authentication/)
+- [k6 notifications and custom webhooks](https://k6.io/docs/cloud/manage/notifications/)
+- [Gatling Enterprise notifications](https://docs.gatling.io/reference/execute/cloud/admin/notifications/)
+- [Gatling Enterprise public APIs](https://docs.gatling.io/reference/api/)
+- [JMeter JTL output and integrations](https://jtlreporter.site/docs/integrations/jmeter)
