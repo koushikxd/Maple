@@ -62,22 +62,20 @@ describe("GenerateReportButton", () => {
     push.mockReset();
   });
 
-  it("is disabled with fewer than three earlier ready baselines", () => {
-    renderButton([baseline(1), baseline(2)]);
+  it("is disabled without any earlier ready baselines", () => {
+    renderButton([{ ...baseline(1), status: "processing" }]);
 
     fireEvent.click(screen.getByRole("button", { name: generateReportName }));
 
     expect(generate).not.toHaveBeenCalled();
   });
 
-  it("sends the three most recent valid baselines by default", async () => {
+  it("sends the most recent valid baseline by default", async () => {
     renderButton([
       baseline(1),
       baseline(2),
-      baseline(3),
-      baseline(4),
       {
-        ...baseline(5),
+        ...baseline(3),
         status: "processing",
       },
     ]);
@@ -88,7 +86,7 @@ describe("GenerateReportButton", () => {
       expect(generate).toHaveBeenCalledWith({
         projectId,
         runId: run._id,
-        baselineIds: ["runs:baseline-1", "runs:baseline-2", "runs:baseline-3"],
+        baselineIds: ["runs:baseline-1"],
       })
     );
   });
@@ -117,7 +115,7 @@ describe("GenerateReportButton", () => {
       expect(generate).toHaveBeenCalledWith({
         projectId,
         runId: run._id,
-        baselineIds: ["runs:baseline-2", "runs:baseline-3", "runs:baseline-4"],
+        baselineIds: ["runs:baseline-4"],
       })
     );
   });

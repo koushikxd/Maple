@@ -38,7 +38,7 @@ type GenerateReportButtonProps = {
   runs: readonly RunRef[];
 };
 
-const MIN_BASELINES = 3;
+const MIN_BASELINES = 1;
 const MAX_BASELINES = 8;
 
 const getDefaultBaselines = (candidates: readonly RunRef[]): Id<"runs">[] =>
@@ -196,7 +196,8 @@ export const GenerateReportButton = ({
           <span>{button}</span>
         </TooltipTrigger>
         <TooltipContent>
-          At least {MIN_BASELINES} earlier ready runs are required.
+          At least {MIN_BASELINES} earlier ready{" "}
+          {MIN_BASELINES === 1 ? "run is" : "runs are"} required.
         </TooltipContent>
       </Tooltip>
     );

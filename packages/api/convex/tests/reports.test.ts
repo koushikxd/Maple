@@ -386,9 +386,9 @@ describe("report lifecycle", () => {
       ready.owner.client.mutation(api.reports.start, {
         projectId: ready.projectId,
         runId: ready.candidateId,
-        baselineIds: ready.baselineIds.slice(0, 2),
+        baselineIds: [],
       })
-    ).rejects.toThrow("At least 3 baseline runs are required");
+    ).rejects.toThrow("At least 1 baseline runs are required");
     await expect(
       ready.owner.client.mutation(api.reports.start, {
         projectId: ready.projectId,

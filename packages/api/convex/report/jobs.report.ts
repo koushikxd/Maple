@@ -15,7 +15,7 @@ import type {
 } from "@/report/validators.report";
 import type { ReportStartArgs, ReportStartResult } from "@/reports";
 
-export const MIN_BASELINES = 3;
+export const MIN_BASELINES = 1;
 export const MAX_BASELINES = 8;
 
 export const MAX_REPORT_STEPS = 16;
