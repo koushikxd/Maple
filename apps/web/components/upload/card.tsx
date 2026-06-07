@@ -138,7 +138,7 @@ export const UploadCard = ({ onSuccess }: UploadCardProps) => {
         }
 
         dispatch({ type: "done" });
-        toast.success("Run ready", {
+        toast.success("Analysis ready", {
           id: pending,
           description: "Opening run…",
         });
@@ -148,7 +148,7 @@ export const UploadCard = ({ onSuccess }: UploadCardProps) => {
       }
 
       dispatch({ type: "fail", error: outcome.error });
-      toast.error("Upload paused", {
+      toast.error("Upload failed", {
         id: pending,
         description: outcome.error.message,
       });
