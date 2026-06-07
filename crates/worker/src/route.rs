@@ -281,6 +281,12 @@ fn validate_artifact_size(size: u64) -> Result<(), WorkerError> {
 }
 
 pub(crate) fn is_allowed_artifact_addr(ip: IpAddr) -> bool {
+    // Local-only deployment: Convex storage serves artifacts from loopback,
+    // so allow it. The rest of the SSRF guard below still applies.
+    if ip.is_loopback() {
+        return true;
+    }
+
     match ip {
         IpAddr::V4(ip) => {
             let octets = ip.octets();

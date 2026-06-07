@@ -115,13 +115,10 @@ async fn ingest_url_payload_rejects_non_http_urls() -> Result<(), Box<dyn std::e
 }
 
 #[tokio::test]
-async fn ingest_url_payload_rejects_loopback_hosts() -> Result<(), Box<dyn std::error::Error>> {
+async fn ingest_url_payload_rejects_private_hosts() -> Result<(), Box<dyn std::error::Error>> {
     let cases = [
-        "http://127.0.0.1/artifact",
         "http://10.0.0.1/artifact",
         "http://169.254.169.254/latest",
-        "http://[::1]/artifact",
-        "http://[::ffff:127.0.0.1]/artifact",
     ];
 
     for url in cases {
@@ -143,6 +140,18 @@ async fn ingest_url_payload_rejects_loopback_hosts() -> Result<(), Box<dyn std::
         assert_eq!(body["error"]["code"], "invalid_artifact");
         assert_eq!(body["error"]["message"], "artifact is invalid");
         assert_eq!(body["error"]["detail"], "artifact URL host is not allowed");
+    }
+
+    Ok(())
+}
+
+#[test]
+fn artifact_host_filter_allows_loopback() -> Result<(), Box<dyn std::error::Error>> {
+    // Local-only deployment: Convex storage serves artifacts from loopback.
+    let cases = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];
+
+    for case in cases {
+        assert!(is_allowed_artifact_addr(case.parse()?));
     }
 
     Ok(())
