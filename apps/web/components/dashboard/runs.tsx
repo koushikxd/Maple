@@ -1,4 +1,5 @@
 import Link from "next/link";
+
 import { type RunStatus, runStatusTone } from "@/components/shared/tone";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -47,7 +48,9 @@ export const RunsTable = ({ runs }: RunsTableProps) => (
             </Link>
           </TableCell>
           <TableCell>
-            <Badge variant={runStatusTone[run.status]}>{run.status}</Badge>
+            <Badge className="capitalize" variant={runStatusTone[run.status]}>
+              {run.status}
+            </Badge>
           </TableCell>
           <TableCell className="text-muted-foreground">{run.source}</TableCell>
           <TableCell className="text-muted-foreground tabular-nums">

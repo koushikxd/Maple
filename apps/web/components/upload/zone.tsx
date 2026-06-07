@@ -51,7 +51,7 @@ export const UploadZone = ({ disabled = false, onFile }: Props) => {
       className={cn(
         "group relative flex w-full flex-col items-center justify-center gap-7 rounded-2xl border px-12 py-20 text-center",
         "bg-card transition-all duration-300",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        "focus-visible:outline-none",
         over ? "border-primary/40" : "border-border/70 hover:border-border",
         disabled && "pointer-events-none opacity-40"
       )}

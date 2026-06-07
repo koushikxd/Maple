@@ -16,7 +16,18 @@ import { useProjects } from "@/lib/api";
 
 const SECTION_LABELS: Record<string, string> = {
   "/": "Dashboard",
+  "/runs": "Runs",
+  "/reports": "Reports",
+  "/findings": "Findings",
   "/chat": "Chat",
+};
+
+const sectionLabel = (pathname: string): string => {
+  if (SECTION_LABELS[pathname]) return SECTION_LABELS[pathname];
+  const prefix = Object.keys(SECTION_LABELS).find(
+    (k) => k !== "/" && pathname.startsWith(`${k}/`)
+  );
+  return prefix ? (SECTION_LABELS[prefix] ?? "Dashboard") : "Dashboard";
 };
 
 export const Breadcrumbs = () => {
@@ -27,7 +38,7 @@ export const Breadcrumbs = () => {
   const projectName =
     projects?.find((project) => project._id === activeProjectId)?.name ??
     activeProjectName;
-  const section = SECTION_LABELS[pathname] ?? "Dashboard";
+  const section = sectionLabel(pathname);
 
   return (
     <Breadcrumb>

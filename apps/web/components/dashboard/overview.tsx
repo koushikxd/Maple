@@ -52,16 +52,16 @@ type OverviewData = {
 
 const ViewAll = ({ href }: { href: string }) => (
   <Link
-    className="flex items-center gap-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
+    className="flex items-center gap-1.5 font-medium text-muted-foreground text-sm transition-colors hover:text-foreground"
     href={href}
   >
     View all
-    <ArrowRightIcon aria-hidden className="size-3" />
+    <ArrowRightIcon aria-hidden className="size-3.5" />
   </Link>
 );
 
 export const Overview = ({ overview }: { overview: OverviewData }) => {
-  const { project, runs, findings } = overview;
+  const { runs, findings } = overview;
   // `reports.list` is unordered — sort desc by `updatedAt` for "recent" first.
   const reports = [...overview.reports].sort(
     (a, b) => b.updatedAt - a.updatedAt
@@ -70,14 +70,9 @@ export const Overview = ({ overview }: { overview: OverviewData }) => {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
       <div className="flex items-end justify-between gap-4">
-        <div className="space-y-1">
-          <p className="font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
-            Dashboard
-          </p>
-          <h1 className="font-semibold text-2xl tracking-tight">
-            {project.name}
-          </h1>
-        </div>
+        <h1 className="font-semibold text-2xl tracking-tight">
+          {overview.project.name}
+        </h1>
       </div>
 
       <StatCards
@@ -91,6 +86,7 @@ export const Overview = ({ overview }: { overview: OverviewData }) => {
           actions={<ViewAll href="/runs" />}
           bodyClassName="p-0"
           className="lg:col-span-3"
+          placement="outside"
           title="Recent runs"
         >
           {runs.length > 0 ? (
@@ -106,7 +102,9 @@ export const Overview = ({ overview }: { overview: OverviewData }) => {
 
         <Section
           actions={findings.length > 0 ? <ViewAll href="/findings" /> : null}
+          bodyClassName="p-5"
           className="lg:col-span-2"
+          placement="outside"
           title="Open findings"
         >
           {findings.length > 0 ? (
@@ -119,6 +117,8 @@ export const Overview = ({ overview }: { overview: OverviewData }) => {
 
       <Section
         actions={reports.length > 0 ? <ViewAll href="/reports" /> : null}
+        bodyClassName="p-5"
+        placement="outside"
         title="Recent reports"
       >
         {reports.length > 0 ? (

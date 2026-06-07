@@ -91,7 +91,7 @@ export const ExamplePrompts = ({
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {EXAMPLES.map((example) => (
         <button
-          className="rounded-xl border border-foreground/8 px-3.5 py-2.5 text-left text-muted-foreground text-sm transition-all duration-150 hover:border-foreground/15 hover:bg-muted/60 hover:text-foreground dark:border-white/8 dark:hover:border-white/15 dark:hover:bg-white/[0.04]"
+          className="rounded-xl border border-foreground/8 px-3.5 py-2.5 text-left text-muted-foreground text-sm transition-all duration-150 hover:border-foreground/15 hover:bg-muted/60 hover:text-foreground focus-visible:outline-none dark:border-white/8 dark:hover:border-white/15 dark:hover:bg-white/[0.04]"
           key={example}
           onClick={() => onPick(example)}
           type="button"

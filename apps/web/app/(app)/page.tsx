@@ -28,9 +28,6 @@ const FirstRun = () => (
     <div className="flex w-full max-w-4xl items-center gap-20 py-12">
       <div className="flex min-w-0 flex-1 flex-col gap-10">
         <div className="space-y-3">
-          <p className="font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
-            Dashboard
-          </p>
           <h1 className="font-semibold text-3xl tracking-tight">
             Start your first
             <br />

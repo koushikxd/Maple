@@ -16,6 +16,8 @@ import { UploadCard } from "@/components/upload/card";
 type UploadDialogProps = {
   /** Custom trigger; defaults to a primary "Upload" button. */
   trigger?: ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 };
 
 /**
@@ -23,11 +25,17 @@ type UploadDialogProps = {
  * once the workspace already has data (dashboard + header). The card itself is
  * unchanged — it owns its own state machine and toasts.
  */
-export const UploadDialog = ({ trigger }: UploadDialogProps) => {
-  const [open, setOpen] = useState(false);
+export const UploadDialog = ({
+  trigger,
+  open,
+  onOpenChange,
+}: UploadDialogProps) => {
+  const [localOpen, setLocalOpen] = useState(false);
+  const resolvedOpen = open ?? localOpen;
+  const setResolvedOpen = onOpenChange ?? setLocalOpen;
 
   return (
-    <Dialog onOpenChange={setOpen} open={open}>
+    <Dialog onOpenChange={setResolvedOpen} open={resolvedOpen}>
       <DialogTrigger asChild>
         {trigger ?? (
           <Button size="sm">
@@ -43,7 +51,7 @@ export const UploadDialog = ({ trigger }: UploadDialogProps) => {
             Drop a k6 result file. Cruize parses it into a run.
           </DialogDescription>
         </DialogHeader>
-        <UploadCard onSuccess={() => setOpen(false)} />
+        <UploadCard onSuccess={() => setResolvedOpen(false)} />
       </DialogContent>
     </Dialog>
   );

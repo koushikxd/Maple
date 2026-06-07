@@ -52,7 +52,7 @@ const Row = ({
         {relativeTime(finding.updatedAt)}
       </span>
     </div>
-    <p className="font-medium text-sm leading-snug">{finding.title}</p>
+    <p className="truncate font-medium text-sm leading-snug">{finding.title}</p>
     <p className="line-clamp-2 text-muted-foreground text-xs leading-relaxed">
       {finding.summary}
     </p>

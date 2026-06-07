@@ -1,6 +1,7 @@
 "use client";
 
 import type { Id } from "@workspace/api/model";
+import { BookmarkCheckIcon, CheckCircle2Icon, ScanEyeIcon } from "lucide-react";
 import { useState } from "react";
 
 import { FindingsList } from "@/components/dashboard/findings";
@@ -9,6 +10,13 @@ import { FindingDetail } from "@/components/findings/finding-detail";
 import { ListSkeleton } from "@/components/shared/list-skeleton";
 import { Section } from "@/components/shared/section";
 import type { FindingStatus } from "@/components/shared/tone";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import {
   Sheet,
   SheetContent,
@@ -40,13 +48,34 @@ const Inbox = ({
     return <ListSkeleton rows={6} />;
   }
   if (findings.length === 0) {
-    if (status === "open") {
-      return <FindingsEmpty />;
+    if (status === "open") return <FindingsEmpty />;
+    if (status === "acknowledged") {
+      return (
+        <Empty role="status">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <BookmarkCheckIcon aria-hidden />
+            </EmptyMedia>
+            <EmptyTitle>Nothing acknowledged yet</EmptyTitle>
+            <EmptyDescription>
+              Findings you mark as acknowledged will appear here.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      );
     }
     return (
-      <p className="py-8 text-center text-muted-foreground text-sm">
-        No {status} findings.
-      </p>
+      <Empty role="status">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <CheckCircle2Icon aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>No resolved findings</EmptyTitle>
+          <EmptyDescription>
+            Findings you resolve will be archived here for reference.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
   return (
@@ -73,12 +102,7 @@ const Page = () => {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
-      <div className="space-y-1">
-        <p className="font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
-          Workspace
-        </p>
-        <h1 className="font-semibold text-2xl tracking-tight">Findings</h1>
-      </div>
+      <h1 className="font-semibold text-2xl tracking-tight">Findings</h1>
 
       <Tabs onValueChange={onTab} value={status}>
         <TabsList>
@@ -90,7 +114,10 @@ const Page = () => {
         </TabsList>
 
         <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,22rem)_1fr]">
-          <Section title="Inbox">
+          <Section
+            bodyClassName="no-scrollbar max-h-[32rem] overflow-y-auto"
+            title="Inbox"
+          >
             <Inbox
               findings={findings}
               onSelect={setSelectedId}
@@ -104,9 +131,18 @@ const Page = () => {
               {selectedId ? (
                 <FindingDetail findingId={selectedId} />
               ) : (
-                <p className="py-16 text-center text-muted-foreground text-sm">
-                  Select a finding to inspect it.
-                </p>
+                <Empty role="status">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <ScanEyeIcon aria-hidden />
+                    </EmptyMedia>
+                    <EmptyTitle>Nothing selected</EmptyTitle>
+                    <EmptyDescription>
+                      Pick a finding from the inbox to see its full detail and
+                      timeline.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
               )}
             </Section>
           )}
