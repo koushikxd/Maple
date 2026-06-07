@@ -10,8 +10,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IngestRequest {
-    /// Source adapter to use for this artifact.
-    pub source: RunSource,
+    /// Source adapter to use, or `None` to auto-detect from the artifact bytes.
+    #[serde(default)]
+    pub source: Option<RunSource>,
     /// Stable artifact name.
     pub name: String,
     /// Artifact payload.

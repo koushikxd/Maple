@@ -22,6 +22,7 @@ use super::{
 const BASE_TIME: u64 = 1_779_876_000_000;
 const K6_FIXTURE: &str = include_str!("../../ingest/fixtures/k6/quickpizza.jsonl");
 const K6_MALFORMED: &str = include_str!("../../ingest/fixtures/k6/malformed.jsonl");
+const PROMETHEUS_FIXTURE: &str = include_str!("../../ingest/fixtures/prometheus/query-range.json");
 
 #[tokio::test]
 async fn health_returns_ready_status() -> Result<(), Box<dyn std::error::Error>> {
@@ -58,6 +59,47 @@ async fn ingest_k6_fixture_returns_typed_output() -> Result<(), Box<dyn std::err
     assert_eq!(body["data"]["run"]["summary"]["requestCount"], 5);
     assert_eq!(body["data"]["metrics"][0]["name"], "http_req_duration");
     assert_eq!(body["data"]["extracts"][1]["kind"], "log");
+    Ok(())
+}
+
+#[tokio::test]
+async fn ingest_without_source_detects_prometheus() -> Result<(), Box<dyn std::error::Error>> {
+    let body = json!({
+        "name": "query-range.json",
+        "payload": {
+            "kind": "inline",
+            "content": PROMETHEUS_FIXTURE
+        }
+    });
+    let response = post_json("/ingest", body).await?;
+
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let body = json_body(response).await?;
+
+    assert_eq!(body["ok"], true);
+    assert_eq!(body["data"]["run"]["source"], "prometheus");
+    Ok(())
+}
+
+#[tokio::test]
+async fn ingest_without_source_rejects_undetectable_content()
+-> Result<(), Box<dyn std::error::Error>> {
+    let body = json!({
+        "name": "mystery.bin",
+        "payload": {
+            "kind": "inline",
+            "content": "not a known artifact"
+        }
+    });
+    let response = post_json("/ingest", body).await?;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let body = json_body(response).await?;
+
+    assert_eq!(body["ok"], false);
+    assert_eq!(body["error"]["code"], "invalid_artifact");
     Ok(())
 }
 
@@ -116,10 +158,7 @@ async fn ingest_url_payload_rejects_non_http_urls() -> Result<(), Box<dyn std::e
 
 #[tokio::test]
 async fn ingest_url_payload_rejects_private_hosts() -> Result<(), Box<dyn std::error::Error>> {
-    let cases = [
-        "http://10.0.0.1/artifact",
-        "http://169.254.169.254/latest",
-    ];
+    let cases = ["http://10.0.0.1/artifact", "http://169.254.169.254/latest"];
 
     for url in cases {
         let body = json!({

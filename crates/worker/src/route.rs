@@ -6,7 +6,9 @@ use axum::{
 use bytes::{Bytes, BytesMut};
 use flate2::bufread::MultiGzDecoder;
 use maple_analysis::{AnalysisOutput, AnalysisRequest, analyze as analyze_run};
-use maple_ingest::{IngestOutput, RunSource, SourceInput, parse_source, parse_source_streaming};
+use maple_ingest::{
+    IngestOutput, RunSource, SourceInput, detect_source, parse_source, parse_source_streaming,
+};
 
 use crate::{
     error::WorkerError,
@@ -30,6 +32,8 @@ pub(crate) const MAX_ARTIFACT_BYTES: u64 = 250 * 1024 * 1024;
 pub(crate) const MAX_DECOMPRESSED_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_REQUEST_BYTES: usize = 2 * MAX_ARTIFACT_BYTES as usize + 4096;
 const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
+// Decoded prefix sniffed to pick a source adapter when none is declared.
+const DETECT_HEAD_BYTES: usize = 8 * 1024;
 const DEFAULT_HTTP_PORT: u16 = 80;
 const DEFAULT_HTTPS_PORT: u16 = 443;
 
@@ -118,37 +122,52 @@ async fn ingest(Json(request): Json<IngestRequest>) -> WorkerResult<IngestOutput
 }
 
 async fn ingest_inline(
-    source: RunSource,
+    source: Option<RunSource>,
     content: String,
     name: String,
 ) -> Result<IngestOutput, WorkerError> {
     tokio::task::spawn_blocking(move || {
         validate_artifact_size(content.len() as u64)?;
-        parse_source(
-            source,
-            SourceInput {
-                bytes: content.as_bytes(),
-                name: &name,
-            },
-        )
-        .map_err(WorkerError::from)
+        let bytes = content.as_bytes();
+        let source = resolve_source(source, &bytes[..bytes.len().min(DETECT_HEAD_BYTES)])?;
+
+        parse_source(source, SourceInput { bytes, name: &name }).map_err(WorkerError::from)
     })
     .await
     .map_err(|_| WorkerError::internal("artifact parsing task failed"))?
 }
 
 async fn ingest_decoded(
-    source: RunSource,
+    source: Option<RunSource>,
     bytes: Bytes,
     name: String,
 ) -> Result<IngestOutput, WorkerError> {
     tokio::task::spawn_blocking(move || {
-        let reader = decoded_reader(bytes);
+        // Sniff a decoded head; the fetched bytes may be gzipped. Bytes clones are cheap.
+        let source = resolve_source(source, &decoded_head(bytes.clone())?)?;
 
-        parse_source_streaming(source, reader, &name).map_err(WorkerError::from)
+        parse_source_streaming(source, decoded_reader(bytes), &name).map_err(WorkerError::from)
     })
     .await
     .map_err(|_| WorkerError::internal("artifact parsing task failed"))?
+}
+
+/// Declared source, else sniffed from `head`, else a precise client error.
+fn resolve_source(source: Option<RunSource>, head: &[u8]) -> Result<RunSource, WorkerError> {
+    source.or_else(|| detect_source(head)).ok_or_else(|| {
+        WorkerError::invalid_artifact("could not detect artifact source from its contents")
+    })
+}
+
+/// Bounded decoded prefix for source sniffing.
+fn decoded_head(bytes: Bytes) -> Result<Vec<u8>, WorkerError> {
+    let mut head = Vec::new();
+    decoded_reader(bytes)
+        .take(DETECT_HEAD_BYTES as u64)
+        .read_to_end(&mut head)
+        .map_err(|_| WorkerError::invalid_artifact("artifact could not be decoded"))?;
+
+    Ok(head)
 }
 
 async fn analyze(Json(request): Json<AnalysisRequest>) -> WorkerResult<AnalysisOutput> {
