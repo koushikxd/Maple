@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use maple_ingest::{
     ExtractKind, GatlingAdapter, IngestError, JmeterAdapter, K6Adapter, LATENCY_EXACT_LIMIT,
     LATENCY_RELATIVE_ERROR, MetricKind, MetricStats, OtlpAdapter, PrometheusAdapter, RunSource,
-    SourceAdapter, SourceInput, parse_source_streaming,
+    SourceAdapter, SourceInput, detect_source, parse_source_streaming,
 };
 
 const K6_FIXTURE: &[u8] = include_bytes!("../fixtures/k6/quickpizza.jsonl");
@@ -612,6 +612,31 @@ fn streaming_scaffold_adapters_fail_before_reading() {
         parse_source_streaming(RunSource::Jmeter, bytes, "future.csv"),
         Err(IngestError::NotImplemented(RunSource::Jmeter))
     );
+}
+
+#[test]
+fn detect_source_classifies_supported_fixtures() {
+    assert_eq!(detect_source(K6_FIXTURE), Some(RunSource::K6));
+    assert_eq!(
+        detect_source(PROMETHEUS_FIXTURE),
+        Some(RunSource::Prometheus)
+    );
+}
+
+#[test]
+fn detect_source_works_on_a_truncated_head() {
+    let head = &PROMETHEUS_FIXTURE[..PROMETHEUS_FIXTURE.len().min(256)];
+    assert_eq!(detect_source(head), Some(RunSource::Prometheus));
+
+    let line_end = K6_FIXTURE.iter().position(|&b| b == b'\n').unwrap_or(0) + 1;
+    assert_eq!(detect_source(&K6_FIXTURE[..line_end]), Some(RunSource::K6));
+}
+
+#[test]
+fn detect_source_rejects_unknown_and_invalid_bytes() {
+    assert_eq!(detect_source(JMETER_FUTURE), None);
+    assert_eq!(detect_source(b"not json at all"), None);
+    assert_eq!(detect_source(&[0xff, 0xfe]), None);
 }
 
 fn collect_files(root: &Path) -> Result<Vec<PathBuf>, std::io::Error> {

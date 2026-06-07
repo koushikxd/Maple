@@ -23,7 +23,7 @@ pub use schema::{
     Extract, ExtractKind, IngestOutput, Labels, Metric, MetricKind, MetricStats, Point, Run,
     RunSource, RunSummary, Series,
 };
-pub use source::{IngestError, SourceAdapter, SourceInput};
+pub use source::{IngestError, SourceAdapter, SourceInput, detect_source};
 
 /// Parses one decoded source artifact from borrowed bytes.
 ///

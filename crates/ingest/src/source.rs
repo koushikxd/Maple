@@ -63,6 +63,33 @@ pub enum IngestError {
     NotImplemented(RunSource),
 }
 
+/// Sniffs an artifact prefix to pick a streaming adapter, or `None` if it matches
+/// neither k6 nor Prometheus. Tolerates a truncated head.
+pub fn detect_source(bytes: &[u8]) -> Option<RunSource> {
+    let text = std::str::from_utf8(bytes).ok()?;
+
+    // `"resultType":` is a Prometheus key, never a k6 one.
+    if text.contains("\"resultType\":") {
+        return Some(RunSource::Prometheus);
+    }
+
+    match first_json_line(text) {
+        Some(serde_json::Value::Object(head))
+            if head.contains_key("type") && head.contains_key("metric") =>
+        {
+            Some(RunSource::K6)
+        }
+        _ => None,
+    }
+}
+
+fn first_json_line(text: &str) -> Option<serde_json::Value> {
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .and_then(|line| serde_json::from_str(line).ok())
+}
+
 pub(crate) fn read_error_detail(error: &io::Error) -> String {
     // The decompressed-size guard reports InvalidData with this exact phrase. A
     // streaming JSON parser surfaces the same guard wrapped by serde, which keeps
