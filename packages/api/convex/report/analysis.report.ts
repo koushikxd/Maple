@@ -16,6 +16,9 @@ import type {
 } from "./validators.report";
 
 export const MAX_ANALYSIS_SERIES_PER_METRIC = 20;
+// Mirror of MAX_REPORT_FINDINGS in jobs.report. Prometheus runs can yield dozens
+// of infra findings; the report keeps the strongest few so it stays readable.
+const MAX_REPORT_FINDINGS = 12;
 
 type MetricDoc = Doc<"metrics">;
 type RunDoc = Doc<"runs">;
@@ -356,10 +359,18 @@ export const mapAnalysisOutput = (
   refs: AnalysisRefs
 ): AnalysisResult => {
   const metricName = output.primaryMetric ?? output.findings[0]?.metricName;
+  // Keep the strongest regressions by effect magnitude, then fill remaining
+  // slots with correlations, so the report stays within MAX_REPORT_FINDINGS.
+  const ranked = [...output.findings].sort(
+    (a, b) => Math.abs(b.effectSize) - Math.abs(a.effectSize)
+  );
+  const regressionFindings = ranked
+    .slice(0, MAX_REPORT_FINDINGS)
+    .map((finding) => toFinding(finding, refs));
   const findings = [
-    ...output.findings.map((finding) => toFinding(finding, refs)),
+    ...regressionFindings,
     ...getCorrelationFindings(output, refs),
-  ];
+  ].slice(0, MAX_REPORT_FINDINGS);
 
   return {
     verdict: output.verdict,
