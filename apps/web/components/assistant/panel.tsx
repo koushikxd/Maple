@@ -1,14 +1,13 @@
 "use client";
 
 import { SparklesIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import { useAssistant } from "@/components/assistant/context";
 import {
   Composer,
   ExamplePrompts,
   Transcript,
-  useAssistantThread,
 } from "@/components/assistant/thread";
 import {
   Sheet,
@@ -20,11 +19,9 @@ import {
 import { useScrollToBottom } from "@/hooks/use-scroll-to-bottom";
 
 export const AssistantPanel = () => {
-  const { open, setOpen, prefill, clearPrefill, openAssistant } =
+  const { open, setOpen, openAssistant, turns, busy, draft, setDraft, send } =
     useAssistant();
-  const { turns, busy, submit } = useAssistantThread();
 
-  const [draft, setDraft] = useState("");
   const scrollRef = useScrollToBottom<HTMLDivElement>(turns.length);
 
   // ⌘K / Ctrl+K toggles the panel globally — a window subscription, the
@@ -39,19 +36,6 @@ export const AssistantPanel = () => {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [openAssistant]);
-
-  // Consume a one-shot prefill request from elsewhere in the app.
-  useEffect(() => {
-    if (prefill !== null) {
-      setDraft(prefill);
-      clearPrefill();
-    }
-  }, [prefill, clearPrefill]);
-
-  const onSend = () => {
-    submit(draft);
-    setDraft("");
-  };
 
   return (
     <Sheet onOpenChange={setOpen} open={open}>
@@ -84,7 +68,7 @@ export const AssistantPanel = () => {
           <Composer
             busy={busy}
             onChange={setDraft}
-            onSubmit={onSend}
+            onSubmit={send}
             value={draft}
           />
         </div>
