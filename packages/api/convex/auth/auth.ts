@@ -29,8 +29,11 @@ export const createAuthOptions = (
     emailAndPassword: {
       enabled: true,
     },
+    // Disabled: the Convex runtime has no trusted client IP header, so Better
+    // Auth can't rate-limit and logs a warning on every request. Local-only
+    // deployment, so brute-force protection here is unnecessary.
     rateLimit: {
-      storage: "database",
+      enabled: false,
     },
     plugins: [convex({ authConfig })],
   }) satisfies BetterAuthOptions;
