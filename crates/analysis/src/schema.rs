@@ -140,6 +140,8 @@ pub enum FindingKind {
     Throughput,
     /// Error-rate regression.
     ErrorRate,
+    /// Infrastructure metric regression.
+    Infra,
     /// Missing or insufficient baseline data.
     Baseline,
 }

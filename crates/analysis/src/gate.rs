@@ -166,7 +166,7 @@ fn compare_metric<'a>(
         return Ok(None);
     };
 
-    if candidate.count < MIN_SAMPLES {
+    if candidate.count < min_samples(candidate.metric.kind) {
         return Err(AnalysisError::InsufficientSamples(metric.name.clone()));
     }
 
@@ -182,7 +182,7 @@ fn compare_metric<'a>(
             continue;
         };
 
-        if baseline_metric.count < MIN_SAMPLES {
+        if baseline_metric.count < min_samples(baseline_metric.metric.kind) {
             return Err(AnalysisError::InsufficientSamples(
                 candidate.metric.name.clone(),
             ));
@@ -220,7 +220,47 @@ fn compare_metric<'a>(
     }))
 }
 
+fn min_samples(kind: MetricKind) -> u64 {
+    match kind {
+        MetricKind::Infra => 1,
+        _ => MIN_SAMPLES,
+    }
+}
+
+fn metric_count(stats: &MetricStats) -> u64 {
+    match *stats {
+        MetricStats::Latency { count, .. }
+        | MetricStats::Throughput { count, .. }
+        | MetricStats::ErrorRate { count, .. }
+        | MetricStats::Infra { count, .. } => count,
+    }
+}
+
 fn metric_candidate(metric: &Metric) -> Result<Option<MetricCandidate<'_>>, AnalysisError> {
+    // `MetricStats` is serde-untagged and the `Latency` variant has all-optional
+    // fields, so an infra `{count, mean, max}` payload deserializes into `Latency`
+    // (with `p50: None`) rather than `Infra`. Trust the explicit `kind` field and
+    // pull the mean from whichever variant serde chose.
+    if metric.kind == MetricKind::Infra {
+        let value = match metric.stats {
+            MetricStats::Infra { mean, .. } => Some(mean),
+            MetricStats::Latency { mean, .. } => mean,
+            _ => None,
+        };
+        let (Some(value), count) = (value, metric_count(&metric.stats)) else {
+            return Ok(None);
+        };
+        if !value.is_finite() {
+            return Err(AnalysisError::NonFiniteMetric(metric.name.clone()));
+        }
+        return Ok(Some(MetricCandidate {
+            metric,
+            value,
+            count,
+            p95: None,
+        }));
+    }
+
     let candidate = match metric.stats {
         MetricStats::Latency {
             count,
@@ -246,7 +286,12 @@ fn metric_candidate(metric: &Metric) -> Result<Option<MetricCandidate<'_>>, Anal
             count,
             p95: None,
         },
-        MetricStats::Infra { .. } => return Ok(None),
+        MetricStats::Infra { count, mean, .. } => MetricCandidate {
+            metric,
+            value: mean,
+            count,
+            p95: None,
+        },
     };
 
     if !candidate.value.is_finite() || candidate.p95.is_some_and(|value| !value.is_finite()) {
@@ -276,6 +321,12 @@ fn has_practical_effect(comparison: &MetricComparison<'_>) -> bool {
             >= ERROR_RATE_ZERO_BASELINE_FLOOR;
     }
 
+    // Infra direction varies per metric (GC up is bad, free memory up is good),
+    // so any large move is worth surfacing for the narrator to judge.
+    if comparison.metric.kind == MetricKind::Infra {
+        return comparison.effect_size.abs() >= PRACTICAL_EFFECT_THRESHOLD;
+    }
+
     comparison.effect_size >= PRACTICAL_EFFECT_THRESHOLD
 }
 
@@ -303,13 +354,21 @@ fn finding_for_comparison(
         FindingKind::Latency => format!("{metric_name} p50 regressed"),
         FindingKind::Throughput => format!("{metric_name} throughput regressed"),
         FindingKind::ErrorRate => format!("{metric_name} error rate regressed"),
+        FindingKind::Infra => {
+            let direction = if comparison.candidate_value >= comparison.baseline_value {
+                "rose"
+            } else {
+                "dropped"
+            };
+            format!("{metric_name} {direction}")
+        }
         FindingKind::Baseline => "baseline is incomplete".to_owned(),
     };
 
     AnalysisFinding {
         kind: comparison.kind,
         title,
-        severity: severity_for(comparison.effect_size),
+        severity: severity_for(comparison.effect_size.abs()),
         metric_name: metric_name.clone(),
         candidate_value: comparison.candidate_value,
         baseline_value: comparison.baseline_value,
@@ -524,7 +583,7 @@ fn finding_kind(kind: MetricKind) -> FindingKind {
         MetricKind::Latency => FindingKind::Latency,
         MetricKind::Throughput => FindingKind::Throughput,
         MetricKind::ErrorRate => FindingKind::ErrorRate,
-        MetricKind::Infra => FindingKind::Baseline,
+        MetricKind::Infra => FindingKind::Infra,
     }
 }
 
@@ -803,6 +862,152 @@ mod tests {
         assert_eq!(finding.evidence[0].metric_name, "http_req_failed");
         assert_eq!(finding.evidence[0].window_start, BASE_TIME + 60_000);
         assert!(finding.evidence[0].label.contains("candidate 0.08"));
+        Ok(())
+    }
+
+    #[test]
+    fn infra_metric_regression_fails() -> Result<(), Box<dyn std::error::Error>> {
+        // A flat-latency run whose only movement is a memory metric rising 50%.
+        // Baselines carry the same infra metric so the gate can compare means.
+        let flat = &[120.0, 120.0, 120.0, 120.0, 120.0, 120.0];
+        let request = AnalysisRequest {
+            baselines: (0..3)
+                .map(|index| {
+                    candidate_run_with_infra_metric(
+                        &format!("baseline_{index}"),
+                        BASE_TIME + index as u64 * 1_000,
+                        flat,
+                        10.0,
+                        0.0,
+                        "jvm_memory_used_bytes",
+                        &[100.0; 6],
+                    )
+                })
+                .collect(),
+            candidate: candidate_run_with_infra_metric(
+                "candidate",
+                BASE_TIME + 60_000,
+                flat,
+                10.0,
+                0.0,
+                "jvm_memory_used_bytes",
+                &[150.0; 6],
+            ),
+        };
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Failed);
+        let finding = output
+            .findings
+            .iter()
+            .find(|finding| finding.kind == FindingKind::Infra)
+            .ok_or("expected an infra finding")?;
+        assert_eq!(finding.metric_name, "jvm_memory_used_bytes");
+        assert!((finding.effect_size - 0.5).abs() < 1e-9);
+        assert_eq!(
+            output.primary_metric.as_deref(),
+            Some("jvm_memory_used_bytes")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn infra_metric_survives_untagged_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
+        // An infra `{count, mean, max}` payload also fits the all-optional Latency
+        // variant under serde-untagged. After a JSON round-trip the gate must still
+        // treat it as infra (via `kind`), not silently skip it as p50-less latency.
+        let metric = named_infra_metric("jvm_memory_used_bytes", &[150.0; 6]);
+        let json = serde_json::to_string(&metric)?;
+        let restored: Metric = serde_json::from_str(&json)?;
+
+        let candidate = super::metric_candidate(&restored)?;
+        assert!(
+            candidate.is_some(),
+            "infra metric was skipped after round-trip"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn infra_metric_drop_is_flagged() -> Result<(), Box<dyn std::error::Error>> {
+        // A 50% drop is a large change too; direction is left to the narrator.
+        let flat = &[120.0, 120.0, 120.0, 120.0, 120.0, 120.0];
+        let request = AnalysisRequest {
+            baselines: (0..3)
+                .map(|index| {
+                    candidate_run_with_infra_metric(
+                        &format!("baseline_{index}"),
+                        BASE_TIME + index as u64 * 1_000,
+                        flat,
+                        10.0,
+                        0.0,
+                        "jvm_memory_used_bytes",
+                        &[100.0; 6],
+                    )
+                })
+                .collect(),
+            candidate: candidate_run_with_infra_metric(
+                "candidate",
+                BASE_TIME + 60_000,
+                flat,
+                10.0,
+                0.0,
+                "jvm_memory_used_bytes",
+                &[50.0; 6],
+            ),
+        };
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Failed);
+        let finding = output
+            .findings
+            .iter()
+            .find(|finding| finding.kind == FindingKind::Infra)
+            .ok_or("expected an infra finding")?;
+        assert!(finding.title.contains("dropped"));
+        Ok(())
+    }
+
+    #[test]
+    fn infra_metric_within_threshold_passes() -> Result<(), Box<dyn std::error::Error>> {
+        // A 5% move stays under the practical-effect threshold.
+        let flat = &[120.0, 120.0, 120.0, 120.0, 120.0, 120.0];
+        let request = AnalysisRequest {
+            baselines: (0..3)
+                .map(|index| {
+                    candidate_run_with_infra_metric(
+                        &format!("baseline_{index}"),
+                        BASE_TIME + index as u64 * 1_000,
+                        flat,
+                        10.0,
+                        0.0,
+                        "jvm_memory_used_bytes",
+                        &[100.0; 6],
+                    )
+                })
+                .collect(),
+            candidate: candidate_run_with_infra_metric(
+                "candidate",
+                BASE_TIME + 60_000,
+                flat,
+                10.0,
+                0.0,
+                "jvm_memory_used_bytes",
+                &[105.0; 6],
+            ),
+        };
+
+        let output = analyze(&request)?;
+
+        assert_eq!(output.verdict, Verdict::Passed);
+        assert!(
+            output
+                .findings
+                .iter()
+                .all(|finding| finding.kind != FindingKind::Infra)
+        );
         Ok(())
     }
 
