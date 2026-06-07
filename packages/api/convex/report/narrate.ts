@@ -13,7 +13,7 @@ import {
   evidencePack,
 } from "./validators.report";
 
-const MODEL_ENV = "MAPLE_MASTRA_MODEL";
+const MODEL_ENV = "CRUIZE_MASTRA_MODEL";
 const DEFAULT_MODEL = "gpt-5.4-mini";
 const KEY_ENV = "OPENAI_API_KEY";
 
@@ -57,25 +57,29 @@ Return only the structured fields: summary, recommendation, challenge, citations
 Do not include prose outside the schema fields.
 </output_format>`;
 
+// OpenAI strict structured outputs require every property in `required`, so
+// "optional" fields must be nullable (required-but-null), not absent. The model
+// returns null when it omits one; `generateNarration` maps null -> undefined so
+// downstream `=== undefined` checks keep working.
 const narrationSchema = z.object({
   summary: z
     .object({
       headline: z.string().min(1),
       body: z.string().min(1),
     })
-    .optional(),
+    .nullable(),
   recommendation: z
     .object({
       title: z.string().min(1),
       body: z.string().min(1),
     })
-    .optional(),
+    .nullable(),
   challenge: z
     .object({
       title: z.string().min(1),
       summary: z.string().min(1),
     })
-    .optional(),
+    .nullable(),
   citations: z.array(z.string().min(1)).min(1),
 });
 
@@ -123,6 +127,7 @@ const generateNarration = async (
   pack: EvidencePack
 ): Promise<Narration | null> => {
   if (!process.env[KEY_ENV]?.trim()) {
+    console.error(`narration skipped: ${KEY_ENV} is not set`);
     return null;
   }
 
@@ -136,11 +141,8 @@ const generateNarration = async (
           promptCacheKey: "maple-narrate-v2",
         },
       },
+      system: SYSTEM_PROMPT,
       messages: [
-        {
-          role: "system",
-          content: SYSTEM_PROMPT,
-        },
         {
           role: "user",
           content: `${formatEvidencePack(pack)}\n\nNarrate this report. Copy each citation verbatim from the text between a <ref> tag and its </ref>. Return only the structured fields.`,
@@ -148,8 +150,16 @@ const generateNarration = async (
       ],
     });
 
-    return output;
-  } catch {
+    return {
+      ...(output.summary === null ? {} : { summary: output.summary }),
+      ...(output.recommendation === null
+        ? {}
+        : { recommendation: output.recommendation }),
+      ...(output.challenge === null ? {} : { challenge: output.challenge }),
+      citations: output.citations,
+    };
+  } catch (cause) {
+    console.error("narration generateText failed", cause);
     return null;
   }
 };
@@ -169,8 +179,11 @@ export const narrate = internalAction({
 
     const validated = validateQuotes(args.pack, narration);
 
-    return validated.accepted
-      ? applyAgentData(args.result, validated.data)
-      : withFallbackStep(args.result);
+    if (!validated.accepted) {
+      console.error("narration rejected: quote validation failed");
+      return withFallbackStep(args.result);
+    }
+
+    return applyAgentData(args.result, validated.data);
   },
 });
