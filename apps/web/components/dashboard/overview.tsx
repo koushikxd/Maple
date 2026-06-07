@@ -86,7 +86,6 @@ export const Overview = ({ overview }: { overview: OverviewData }) => {
           actions={<ViewAll href="/runs" />}
           bodyClassName="p-0"
           className="lg:col-span-3"
-          placement="outside"
           title="Recent runs"
         >
           {runs.length > 0 ? (
@@ -104,7 +103,6 @@ export const Overview = ({ overview }: { overview: OverviewData }) => {
           actions={findings.length > 0 ? <ViewAll href="/findings" /> : null}
           bodyClassName="p-5"
           className="lg:col-span-2"
-          placement="outside"
           title="Open findings"
         >
           {findings.length > 0 ? (
@@ -118,7 +116,6 @@ export const Overview = ({ overview }: { overview: OverviewData }) => {
       <Section
         actions={reports.length > 0 ? <ViewAll href="/reports" /> : null}
         bodyClassName="p-5"
-        placement="outside"
         title="Recent reports"
       >
         {reports.length > 0 ? (

@@ -31,7 +31,10 @@ const Page = () => {
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6">
-      <Section bodyClassName="p-2" placement="outside" title="All Runs">
+      <div className="flex items-end justify-between gap-4">
+        <h1 className="font-semibold text-2xl tracking-tight">Runs</h1>
+      </div>
+      <Section bodyClassName="p-2" title="All Runs">
         <Body runs={runs} />
       </Section>
     </div>
