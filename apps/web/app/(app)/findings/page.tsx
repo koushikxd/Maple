@@ -2,6 +2,7 @@
 
 import type { Id } from "@workspace/api/model";
 import { BookmarkCheckIcon, CheckCircle2Icon, ScanEyeIcon } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 
 import { FindingsList } from "@/components/dashboard/findings";
@@ -115,35 +116,65 @@ const Page = () => {
 
         <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,22rem)_1fr]">
           <Section
-            bodyClassName="no-scrollbar max-h-[32rem] overflow-y-auto"
+            bodyClassName="no-scrollbar max-h-[32rem] overflow-y-auto overflow-x-hidden"
             title="Inbox"
           >
-            <Inbox
-              findings={findings}
-              onSelect={setSelectedId}
-              selectedId={selectedId}
-              status={status}
-            />
+            <AnimatePresence mode="wait">
+              <motion.div
+                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                exit={{
+                  opacity: 0,
+                  y: -4,
+                  filter: "blur(2px)",
+                  pointerEvents: "none",
+                }}
+                initial={{ opacity: 0, y: 4, filter: "blur(2px)" }}
+                key={status}
+                transition={{ duration: 0.2 }}
+              >
+                <Inbox
+                  findings={findings}
+                  onSelect={setSelectedId}
+                  selectedId={selectedId}
+                  status={status}
+                />
+              </motion.div>
+            </AnimatePresence>
           </Section>
 
           {isMobile ? null : (
-            <Section title="Detail">
-              {selectedId ? (
-                <FindingDetail findingId={selectedId} />
-              ) : (
-                <Empty role="status">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <ScanEyeIcon aria-hidden />
-                    </EmptyMedia>
-                    <EmptyTitle>Nothing selected</EmptyTitle>
-                    <EmptyDescription>
-                      Pick a finding from the inbox to see its full detail and
-                      timeline.
-                    </EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              )}
+            <Section bodyClassName="overflow-x-hidden" title="Detail">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                  exit={{
+                    opacity: 0,
+                    y: -4,
+                    filter: "blur(2px)",
+                    pointerEvents: "none",
+                  }}
+                  initial={{ opacity: 0, y: 4, filter: "blur(2px)" }}
+                  key={selectedId ?? "empty"}
+                  transition={{ duration: 0.2 }}
+                >
+                  {selectedId ? (
+                    <FindingDetail findingId={selectedId} />
+                  ) : (
+                    <Empty role="status">
+                      <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                          <ScanEyeIcon aria-hidden />
+                        </EmptyMedia>
+                        <EmptyTitle>Nothing selected</EmptyTitle>
+                        <EmptyDescription>
+                          Pick a finding from the inbox to see its full detail
+                          and timeline.
+                        </EmptyDescription>
+                      </EmptyHeader>
+                    </Empty>
+                  )}
+                </motion.div>
+              </AnimatePresence>
             </Section>
           )}
         </div>
