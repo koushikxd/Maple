@@ -1,5 +1,11 @@
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
-import { Database, Gauge, GitBranch, TriangleAlert } from "lucide-react";
+import {
+  Database,
+  Gauge,
+  GitBranch,
+  Terminal,
+  TriangleAlert,
+} from "lucide-react";
 
 export function baseOptions(): BaseLayoutProps {
   return {
@@ -22,6 +28,12 @@ export function baseOptions(): BaseLayoutProps {
         icon: <Database />,
         text: "Database",
         url: "/docs/database",
+      },
+      {
+        active: "nested-url",
+        icon: <Terminal />,
+        text: "CLI",
+        url: "/docs/cli",
       },
       {
         active: "nested-url",

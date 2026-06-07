@@ -1,0 +1,114 @@
+---
+title: CLI
+description: Terminal client reference for humans and coding agents.
+icon: Terminal
+---
+
+The Maple CLI lives in `apps/cli` and wraps the public Convex API boundary from a terminal.
+It excludes the chat assistant action by design. Interactive terminals print formatted text views,
+while pipes and `--json` emit stable JSON.
+
+## Install and Run
+
+```bash
+pnpm install
+pnpm --filter cli dev -- help
+pnpm --filter cli build
+./apps/cli/dist/maple help --json
+```
+
+The binary name is `maple`.
+
+## Agent Skill
+
+The canonical coding-agent skill ships with the project at `skills/maple-cli/SKILL.md`.
+After this repository is published, install it into another project with:
+
+```bash
+npx skills add <org-or-user>/cruize --skill maple-cli --agent '*' --copy -y
+```
+
+The Maple CLI also includes a direct installer for users who already have the binary:
+
+```bash
+maple skills install
+maple skills install --path ./custom/skills/maple-cli/SKILL.md --json
+```
+
+By default, the command writes `.agents/skills/maple-cli/SKILL.md` in the current working directory.
+
+## Output Modes
+
+- TTY: formatted text view with aligned tables, labelled detail output, and semantic color.
+- Pipe or non-TTY: JSON.
+- `--json`: JSON even in a TTY.
+
+JSON output is the contract for coding agents.
+The text view honors `NO_COLOR` and disables styling automatically when stdout is not a terminal.
+
+## Auth Status
+
+`maple login` opens `/cli/auth` on the web app and waits for a localhost callback. The page calls
+`/api/auth/one-time-token/generate`, redirects the one-time token to the CLI callback, and the CLI
+verifies it through `/api/auth/one-time-token/verify` before storing a session token under the user
+config directory. If that Better Auth route is missing, login returns a safe error and no token is
+stored.
+
+## Commands
+
+```bash
+maple projects list --json
+maple projects get <projectId> --json
+maple projects overview <projectId> --json
+maple projects create --name "Checkout API" --slug checkout-api --json
+maple projects archive <projectId> --json
+
+maple skills install --json
+
+maple connections list --project <projectId> --json
+maple connections get <connectionId> --json
+maple connections create --project <projectId> --kind prometheus --name prod --config-json '{"kind":"prometheus","endpoint":"https://prom.example.com"}' --json
+maple connections update <connectionId> --kind prometheus --name prod --config-json '{"kind":"prometheus","endpoint":"https://prom.example.com"}' --json
+maple connections disable <connectionId> --json
+
+maple secrets get <connectionId> --json
+maple secrets set <connectionId> --credential-json '{"method":"bearer","token":"..."}' --json
+
+maple artifacts list --project <projectId> --json
+maple artifacts get <artifactId> --json
+
+maple runs list --project <projectId> --json
+maple runs get <runId> --json
+maple runs series --metric <metricId> --kind latency --limit 10 --json
+
+maple upload ./result.json --project <projectId> --json
+
+maple reports list --project <projectId> --json
+maple reports generate --project <projectId> --run <runId> --baselines <baselineId> --json
+maple reports get <reportId> --json
+maple reports status <reportId> --json
+
+maple findings open --project <projectId> --json
+maple findings list --project <projectId> --status open --limit 20 --json
+maple findings get <findingId> --json
+maple findings status <findingId> --project <projectId> --status resolved --json
+
+maple jobs trace <jobId> --limit 20 --json
+```
+
+## Agent Evidence Reads
+
+Use the `search` commands when an agent needs cited evidence.
+
+```bash
+maple search reports --project <projectId> --json
+maple search report <reportId> --project <projectId> --json
+maple search findings --project <projectId> --status open --json
+maple search metrics --project <projectId> --run <runId> --kind latency --json
+maple search extracts --project <projectId> --text checkout --json
+maple search artifact <artifactId> --project <projectId> --limit 20 --json
+maple search steps <jobId> --project <projectId> --json
+maple search prometheus --project <projectId> --query 'rate(http_requests_total[5m])' --json
+```
+
+Secrets are write-only from the terminal perspective. The API returns fingerprints only.
