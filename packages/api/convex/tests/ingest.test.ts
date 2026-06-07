@@ -356,8 +356,8 @@ describe("ingest behavior", () => {
       expect(body).toMatchObject({
         name: "quickpizza.jsonl",
         payload: { kind: "url" },
-        source: "k6",
       });
+      expect(body.source).toBeUndefined();
       expect(typeof body.payload.url).toBe("string");
 
       return new Response(JSON.stringify({ ok: true, data: k6 }), {

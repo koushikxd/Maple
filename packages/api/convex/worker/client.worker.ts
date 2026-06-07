@@ -56,7 +56,8 @@ export const workerInlinePayload = v.object({
 export type WorkerInlinePayload = Infer<typeof workerInlinePayload>;
 
 export const workerIngestRequest = v.object({
-  source: runSource,
+  // Omit to let the worker detect the source from the artifact bytes.
+  source: v.optional(runSource),
   name: v.string(),
   payload: v.union(workerFilePayload, workerInlinePayload),
 });

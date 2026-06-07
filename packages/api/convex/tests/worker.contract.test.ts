@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type IngestOutput, persist } from "@/ingest";
-import { assertIngestOutput } from "@/report/ingest.report";
+import { assertIngestOutput, MAX_METRICS } from "@/report/ingest.report";
 import {
   analyze,
   health,
@@ -91,6 +91,24 @@ describe("Rust worker response contract", () => {
     expect(
       prometheus.data.metrics.some((metric) => metric.unit === "bytes")
     ).toBe(true);
+  });
+
+  it("accepts many-series Prometheus output up to the metric cap", () => {
+    const prometheus = readFixture<WorkerSuccess<IngestOutput>>(
+      "worker/ingest-prometheus-captured-response.json"
+    );
+    const [metric] = prometheus.data.metrics;
+    const withMetrics = (count: number): IngestOutput => ({
+      ...prometheus.data,
+      // Prometheus emits one metric per series; real exports have many.
+      metrics: Array.from({ length: count }, () => structuredClone(metric)),
+    });
+
+    expect(() => assertIngestOutput(withMetrics(149))).not.toThrow();
+    expect(() => assertIngestOutput(withMetrics(MAX_METRICS))).not.toThrow();
+    expect(() => assertIngestOutput(withMetrics(MAX_METRICS + 1))).toThrow(
+      `1-${MAX_METRICS}`
+    );
   });
 
   it("keeps worker request and analysis response fixtures behavior-shaped", () => {

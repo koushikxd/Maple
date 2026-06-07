@@ -212,15 +212,23 @@ const getContentType = (metadata: StorageMetadata) =>
 
 const getChecksum = (metadata: StorageMetadata) => `sha256:${metadata.sha256}`;
 
+// The worker detects the source from the bytes; mirror it onto the artifact so
+// it matches the persisted run. Falls back to k6 when parsing produced no run.
+const resolveSource = (
+  result: Infer<typeof ingestResult>
+): Infer<typeof runSource> =>
+  result.ok ? result.output.run.source : (result.run?.source ?? "k6");
+
 const toArtifactInput = (
   args: UploadIngestArgs,
-  metadata: StorageMetadata
+  metadata: StorageMetadata,
+  result: Infer<typeof ingestResult>
 ): Infer<typeof artifactInput> => ({
   ...(args.connectionId === undefined
     ? {}
     : { connectionId: args.connectionId }),
   storageId: args.storageId,
-  source: "k6",
+  source: resolveSource(result),
   kind: "upload",
   name: args.name,
   contentType: getContentType(metadata),
@@ -324,19 +332,21 @@ export const upload = action({
       throw new Error("Storage file not found");
     }
 
-    const result = await ingestWorker(getWorkerConfig(), {
-      source: "k6",
-      name: args.name,
-      payload: {
-        url,
-        kind: "url",
-      },
-    });
+    // Source omitted: the worker detects k6 vs Prometheus from the bytes.
+    const result = toIngestResult(
+      await ingestWorker(getWorkerConfig(), {
+        name: args.name,
+        payload: {
+          url,
+          kind: "url",
+        },
+      })
+    );
     return await ctx.runMutation(persistMutation, {
       authId: access.authId,
       projectId: args.projectId,
-      artifact: toArtifactInput(args, access.metadata),
-      result: toIngestResult(result),
+      artifact: toArtifactInput(args, access.metadata, result),
+      result,
     });
   },
 });
