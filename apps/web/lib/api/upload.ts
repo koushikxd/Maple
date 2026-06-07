@@ -15,6 +15,12 @@ export type UploadError = {
 export type UploadResult = {
   artifactId: string;
   runId: string | null;
+  /**
+   * Present when the worker rejected the file. Carries only the worker's safe,
+   * fixed `message` (e.g. "artifact could not be parsed") — never the untrusted
+   * `detail`, which the worker client strips because it can contain secrets.
+   */
+  parseError?: { message: string };
 };
 
 export type UploadOutcome =
@@ -82,7 +88,13 @@ export const useUploadArtifact = () => {
 
         return {
           ok: true,
-          value: { artifactId: result.artifactId, runId: result.runId },
+          value: {
+            artifactId: result.artifactId,
+            runId: result.runId,
+            ...(result.error === undefined
+              ? {}
+              : { parseError: { message: result.error.message } }),
+          },
         };
       } catch (error) {
         return { ok: false, error: toUploadError(error) };

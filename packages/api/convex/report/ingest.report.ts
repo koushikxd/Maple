@@ -436,6 +436,10 @@ const persistFailed = async (
   return {
     artifactId,
     runId,
+    // Surface the worker's safe error message to the uploading client so it can
+    // show why parsing failed. Only `code`/`message` reach here — the worker
+    // client already strips the untrusted `detail`.
+    error,
     counts: {
       artifacts: 1,
       runs: runId === null ? 0 : 1,

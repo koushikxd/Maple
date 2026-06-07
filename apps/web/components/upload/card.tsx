@@ -127,9 +127,11 @@ export const UploadCard = ({ onSuccess }: UploadCardProps) => {
       );
 
       if (outcome.ok) {
-        const { runId } = outcome.value;
+        const { runId, parseError } = outcome.value;
         if (runId === null) {
-          const message = "Couldn't parse that file into a run.";
+          const message = parseError
+            ? `Couldn't parse that file: ${parseError.message}`
+            : "Couldn't parse that file into a run.";
           dispatch({ type: "fail", error: { code: "validation", message } });
           toast.error("Upload failed", { id: pending, description: message });
           return;

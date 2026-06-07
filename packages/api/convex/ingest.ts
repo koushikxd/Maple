@@ -121,6 +121,7 @@ const ingestResult = v.union(
 const persistResult = v.object({
   artifactId: v.id("artifacts"),
   runId: v.union(v.id("runs"), v.null()),
+  error: v.optional(error),
   counts: v.object({
     artifacts: v.number(),
     runs: v.number(),
