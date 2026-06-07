@@ -5,7 +5,6 @@ import type { ElementType } from "react";
 
 import { ChartLineIcon } from "@/components/ui/chart-line";
 import { MessageCircleCheckIcon } from "@/components/ui/message-circle-check";
-import { SettingsIcon } from "@/components/ui/settings";
 
 type NavIcon = ElementType<{
   "aria-hidden"?: boolean;
@@ -26,8 +25,8 @@ export type NavGroup = {
 
 /**
  * Project-scoped nav. The active project lives in a cookie (not the URL), so
- * routes are flat and stable — `/`, `/chat`, `/settings`. Switching projects in
- * the sidebar keeps you on the same section.
+ * routes are flat and stable — `/`, `/runs`, `/reports`, `/findings`, `/chat`.
+ * Switching projects in the sidebar keeps you on the same section.
  */
 const NAV: readonly NavGroup[] = [
   {
@@ -37,7 +36,6 @@ const NAV: readonly NavGroup[] = [
       { label: "Reports", href: "/reports", icon: FileTextIcon },
       { label: "Findings", href: "/findings", icon: InboxIcon },
       { label: "Chat", href: "/chat", icon: MessageCircleCheckIcon },
-      { label: "Settings", href: "/settings", icon: SettingsIcon },
     ],
   },
 ];

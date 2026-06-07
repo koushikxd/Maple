@@ -17,7 +17,6 @@ import { useProjects } from "@/lib/api";
 const SECTION_LABELS: Record<string, string> = {
   "/": "Dashboard",
   "/chat": "Chat",
-  "/settings": "Settings",
 };
 
 export const Breadcrumbs = () => {

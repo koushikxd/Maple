@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  ChevronsUpDown,
-  LogOutIcon,
-  MoonIcon,
-  SettingsIcon,
-  SunIcon,
-} from "lucide-react";
-import Link from "next/link";
+import { ChevronsUpDown, LogOutIcon, MoonIcon, SunIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { useTheme } from "@/components/providers/theme";
@@ -83,13 +76,6 @@ export const UserMenu = () => {
             </div>
           </div>
         </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/">
-            <SettingsIcon aria-hidden />
-            <span>Settings</span>
-          </Link>
-        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           disabled={!mounted}
