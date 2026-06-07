@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -46,11 +46,15 @@ const copy = {
 
 export const AuthForm = () => {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [mode, setMode] = useState<Mode>("signin");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const text = copy[mode];
+  const callback = searchParams.get("callbackUrl");
+  const target =
+    callback?.startsWith("/") && !callback.startsWith("//") ? callback : "/";
 
   const toggle = () => {
     setMode((prev) => (prev === "signin" ? "signup" : "signin"));
@@ -83,7 +87,7 @@ export const AuthForm = () => {
     }
 
     toast.success(mode === "signin" ? "Welcome back" : "Account created");
-    router.push("/");
+    router.push(target);
     router.refresh();
   };
 

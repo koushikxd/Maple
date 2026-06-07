@@ -5,6 +5,8 @@ import {
 } from "@convex-dev/better-auth";
 import { convex } from "@convex-dev/better-auth/plugins";
 import { type BetterAuthOptions, betterAuth } from "better-auth/minimal";
+import { bearer } from "better-auth/plugins/bearer";
+import { oneTimeToken } from "better-auth/plugins/one-time-token";
 import { components } from "@/_generated/api";
 import type { DataModel } from "@/_generated/dataModel";
 import authConfig from "@/auth.config";
@@ -35,7 +37,7 @@ export const createAuthOptions = (
     rateLimit: {
       enabled: false,
     },
-    plugins: [convex({ authConfig })],
+    plugins: [bearer(), oneTimeToken(), convex({ authConfig })],
   }) satisfies BetterAuthOptions;
 
 export const options: BetterAuthOptions = createAuthOptions(
