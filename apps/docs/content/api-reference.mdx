@@ -22,7 +22,7 @@ This page documents every public Convex function the web client may call, plus t
 | `mutation` | Transactional write. One-shot via `useMutation`. |
 | `action` | Side-effects: crypto, external HTTP, or the Rust worker. One-shot via `useAction`. |
 
-Verified against code on 2026-05-29. Inventory: **22 queries, 8 mutations, 5 actions**.
+Verified against code on 2026-05-31. Inventory: **22 queries, 8 mutations, 5 actions**.
 
 ## projects
 
@@ -166,7 +166,8 @@ See [Upload flow](#upload-flow) for how artifacts are created.
 
 ```json
 {
-  "_id": "...", "_creationTime": 0, "projectId": "...", "connectionId": null, "artifactId": "...",
+  "_id": "...", "_creationTime": 0, "projectId": "...", "connectionId": "...",
+  "artifactId": "...",
   "source": "k6", "name": "load-test.json", "status": "ready",
   "startedAt": 0, "endedAt": 0,
   "summary": { "durationMs": 60000, "requestCount": 120000, "errorRate": 0.002, "p95": 412 },
@@ -174,14 +175,18 @@ See [Upload flow](#upload-flow) for how artifacts are created.
 }
 ```
 
+`connectionId` and `artifactId` are optional — absent on runs without a connection or upload artifact.
+
 `metricView` is a union keyed by `kind`:
 
 ```json
 { "kind": "latency", "unit": "ms", "name": "http_req_duration", "labels": { "endpoint": "/checkout", "method": "POST" }, "stats": { "count": 120000, "p50": 180, "p95": 412, "p99": 905, "mean": 210 } }
 { "kind": "throughput", "unit": "req/s", "stats": { "count": 120000, "rate": 2000 } }
 { "kind": "errorRate", "unit": "ratio", "stats": { "count": 120000, "rate": 0.002 } }
-{ "kind": "infra", "unit": "percent", "stats": { "count": 600, "mean": 47.2, "max": 88.1 } }
+{ "kind": "infra", "unit": "percent|bytes|count", "stats": { "count": 600, "mean": 47.2, "max": 88.1 } }
 ```
+
+`latencyStats` fields `p50`, `p95`, `p99`, `mean` are all optional — only `count` is always present. `infraStats.max` is optional.
 
 `labels`: `{ endpoint?, method?, service?, host?, extra?: Record<string,string> }`.
 
@@ -243,6 +248,8 @@ See [Upload flow](#upload-flow) for how artifacts are created.
 }
 ```
 
+`jobId`, `verdict`, `summary`, `recommendation`, and `error` are all optional — absent on a freshly queued or deterministic-only report.
+
 ## findings
 
 | Path | Kind | Auth | Wrapper |
@@ -264,13 +271,16 @@ See [Upload flow](#upload-flow) for how artifacts are created.
 
 ```json
 {
-  "_id": "...", "_creationTime": 0, "projectId": "...", "reportId": "...", "runId": "...", "metricId": "...",
+  "_id": "...", "_creationTime": 0, "projectId": "...", "reportId": "...", "runId": "...",
+  "metricId": "...",
   "type": "regression", "severity": "high", "status": "open",
   "title": "Checkout p95 regression", "summary": "p95 up 38% vs baseline",
   "evidence": [ /* evidence[] */ ],
   "recommendation": { "title": "...", "body": "..." }, "updatedAt": 0
 }
 ```
+
+`metricId` and `recommendation` are optional.
 
 ## jobs
 
@@ -283,14 +293,18 @@ See [Upload flow](#upload-flow) for how artifacts are created.
 `jobView`:
 
 ```json
-{ "_id": "...", "_creationTime": 0, "projectId": "...", "runId": "...", "kind": "report", "status": "running", "step": "detect", "error": null, "startedAt": 0, "endedAt": null, "updatedAt": 0 }
+{ "_id": "...", "_creationTime": 0, "projectId": "...", "runId": "...", "kind": "report", "status": "running", "step": "detect", "startedAt": 0, "updatedAt": 0 }
 ```
+
+`step`, `error`, `startedAt`, and `endedAt` are all optional — absent until the job enters the relevant lifecycle stage.
 
 `stepView`:
 
 ```json
-{ "_id": "...", "_creationTime": 0, "projectId": "...", "jobId": "...", "agent": "detector", "kind": "detect", "status": "done", "title": "Detected latency regression", "summary": "...", "evidence": [ /* evidence[] */ ], "order": 0 }
+{ "_id": "...", "_creationTime": 0, "projectId": "...", "jobId": "...", "agent": "detector", "kind": "stage", "status": "succeeded", "title": "Detected latency regression", "summary": "...", "evidence": [ /* evidence[] */ ], "order": 0 }
 ```
+
+`agent` and `summary` are optional. `kind` is a `stepKind` value (`stage | tool | claim | challenge | note`), not a `jobStep` value. `status` is `started | succeeded | failed`.
 
 ## search
 
@@ -316,11 +330,11 @@ Args:
 | --- | --- |
 | `api.search.listRuns` | `{ projectId, limit? }` |
 | `api.search.getRun` | `{ projectId, runId }` |
-| `api.search.searchMetrics` | `{ projectId, runId?, name?, kind? }` |
+| `api.search.searchMetrics` | `{ projectId, runId?, text?, kind?, limit? }` |
 | `api.search.readSeries` | `{ projectId, metricId, startIndex?, limit? }` |
 | `api.search.listReports` | `{ projectId, limit? }` |
 | `api.search.getReport` | `{ projectId, reportId }` |
-| `api.search.listFindings` | `{ projectId, status?, type?, severity?, limit? }` |
+| `api.search.listFindings` | `{ projectId, status?, limit? }` |
 | `api.search.searchExtracts` | `{ projectId, text, limit? }` |
 | `api.search.readArtifact` | `{ projectId, artifactId, startIndex?, limit? }` |
 | `api.search.readSteps` | `{ projectId, jobId, startOrder?, limit? }` |
@@ -333,11 +347,28 @@ Args:
   dual wiring.
 </Callout>
 
-`extractView` (returned within `searchExtracts` / `readArtifact`):
+Every `search.*` query wraps its payload with a top-level `evidence` ref so the agent can cite it directly. The actual return shapes:
+
+| Path | Return shape |
+| --- | --- |
+| `api.search.listRuns` | `Array<{ run: runView, evidence }>` |
+| `api.search.getRun` | `{ run: runView, metrics: metricView[], evidence }` |
+| `api.search.searchMetrics` | `Array<{ metric: metricView, evidence }>` |
+| `api.search.readSeries` | `{ metric: metricView, chunks: seriesView[], evidence }` |
+| `api.search.listReports` | `Array<{ report: reportView, evidence }>` |
+| `api.search.getReport` | `{ report: reportView, findings: findingView[], evidence }` |
+| `api.search.listFindings` | `Array<{ finding: findingView, evidence: evidence[] }>` |
+| `api.search.searchExtracts` | `Array<{ extract: extractView, evidence }>` |
+| `api.search.readArtifact` | `{ artifact: artifactView, extracts: Array<{ extract, evidence }>, evidence }` |
+| `api.search.readSteps` | `{ job: jobView, steps: Array<{ step: stepView, evidence }> }` |
+
+`extractView`:
 
 ```json
 { "_id": "...", "_creationTime": 0, "projectId": "...", "artifactId": "...", "kind": "log", "text": "...", "lineStart": 12, "lineEnd": 14, "path": null, "index": 0 }
 ```
+
+`lineStart`, `lineEnd`, and `path` are optional.
 
 `api.search.queryPrometheus` returns a `prometheusResultView`:
 
@@ -365,7 +396,7 @@ Artifact upload is a 3-step orchestration (wrapped by `useUploadArtifact()` in `
 
 1. **`api.ingest.generateUploadUrl`** — mutation, no args → returns a one-time upload URL.
 2. **`fetch(url, { method: "POST", body: file })`** → returns `{ storageId }` from Convex storage.
-3. **`api.ingest.upload`** — action `{ projectId, storageId, name }` → parses, persists runs + metrics + series + extracts → returns `{ artifactId, runId, counts }`.
+3. **`api.ingest.upload`** — action `{ projectId, storageId, name }` → parses, persists runs + metrics + series + extracts → returns `{ artifactId, runId, counts }`. `runId` is `null` when the worker returns a parse error (artifact is persisted as `failed`; no run is created).
 
 <Callout title="k6 results only, manual uploads omit connectionId" type="info">
   `connectionId` is omitted for manual uploads (it is optional and only validated when
@@ -406,7 +437,9 @@ Artifact upload is a 3-step orchestration (wrapped by `useUploadArtifact()` in `
 | `findingStatus` | `open`, `acknowledged`, `resolved` |
 | `severity` | `low`, `medium`, `high`, `critical` |
 | `jobStatus` | `queued`, `running`, `done`, `failed` |
-| `jobStep` | `detect`, `correlate`, `review`, `write` |
+| `jobStep` | `detect`, `correlate`, `review`, `write` — current phase on the **job** |
+| `stepKind` | `stage`, `tool`, `claim`, `challenge`, `note` — the kind field on a **step** |
+| `stepStatus` | `started`, `succeeded`, `failed` — status field on a **step** |
 | `stepAgent` | `lead`, `detector`, `correlator`, `skeptic` |
 
 ## Internal — do not call
@@ -417,9 +450,13 @@ These 9 functions are `internalQuery` / `internalMutation` and are **not callabl
 | --- | --- |
 | `projects.require` | Ownership assertion helper used by other functions. |
 | `search.preparePrometheus` | Resolves a connection + decrypted secret for the Prometheus action. |
-| `reports.complete` | Worker writes the finished report; called only by `generate`. |
-| `reports.loadAnalysis` | Loads run/metric analysis for the worker; called only by `generate`. |
-| `reports.fail` | Marks a report failed; called only by the worker on error. |
+| `reports.analyze` | Calls the Rust worker `/analyze`; called only by `reportWorkflow`. |
+| `reports.complete` | Writes the finished report + findings; called only by `reportWorkflow`. |
+| `reports.fail` | Marks a report failed; called only by the workflow on error. |
+| `reports.failFromWorkflow` | `@convex-dev/workflow` `onComplete` hook — marks report failed when the durable workflow itself fails or is canceled. |
+| `reports.loadAnalysis` | Loads analysis refs for the workflow; called only by `generate`. |
+| `reports.loadRequest` | Loads the full analysis request payload for the Rust worker; called only by `analyze`. |
+| `reports.loadPack` | Assembles the Evidence Pack from an `AnalysisResult`; called only by `reportWorkflow`. |
 | `jobs.appendStep` | Appends an agent step to a running job's trace. |
 | `ingest.prepareUpload` | Validates size/type + reserves the artifact before parse. |
 | `ingest.persist` | Persists parsed runs/metrics/series/extracts after parse. |
