@@ -101,11 +101,23 @@ const Page = () => {
     setSelectedId(null);
   };
 
+  // Auto-open the most-recent finding on desktop so the detail pane is never
+  // empty on arrival. An explicit click (`selectedId`) always wins; switching
+  // tabs resets it to null, falling back to the first row of the new list.
+  const autoSelectId = isMobile
+    ? null
+    : ((findings?.[0]?._id ?? null) as Id<"findings"> | null);
+  const detailId = selectedId ?? autoSelectId;
+
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
+    <div className="mx-auto flex h-full w-full max-w-6xl flex-col gap-6">
       <h1 className="font-semibold text-2xl tracking-tight">Findings</h1>
 
-      <Tabs onValueChange={onTab} value={status}>
+      <Tabs
+        className="flex min-h-0 flex-1 flex-col"
+        onValueChange={onTab}
+        value={status}
+      >
         <TabsList>
           {STATUSES.map((s) => (
             <TabsTrigger key={s.value} value={s.value}>
@@ -114,14 +126,16 @@ const Page = () => {
           ))}
         </TabsList>
 
-        <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,22rem)_1fr]">
+        <div className="mt-4 grid min-h-0 flex-1 gap-4 md:grid-cols-[minmax(0,22rem)_1fr]">
           <Section
-            bodyClassName="no-scrollbar max-h-[32rem] overflow-y-auto overflow-x-hidden"
+            bodyClassName="no-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+            className="flex min-h-0 flex-col"
             title="Inbox"
           >
             <AnimatePresence mode="wait">
               <motion.div
                 animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                className="flex h-full flex-col"
                 exit={{
                   opacity: 0,
                   y: -4,
@@ -135,7 +149,7 @@ const Page = () => {
                 <Inbox
                   findings={findings}
                   onSelect={setSelectedId}
-                  selectedId={selectedId}
+                  selectedId={detailId}
                   status={status}
                 />
               </motion.div>
@@ -143,10 +157,15 @@ const Page = () => {
           </Section>
 
           {isMobile ? null : (
-            <Section bodyClassName="overflow-x-hidden" title="Detail">
+            <Section
+              bodyClassName="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+              className="flex min-h-0 flex-col"
+              title="Detail"
+            >
               <AnimatePresence mode="wait">
                 <motion.div
                   animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                  className="flex h-full flex-col"
                   exit={{
                     opacity: 0,
                     y: -4,
@@ -154,11 +173,11 @@ const Page = () => {
                     pointerEvents: "none",
                   }}
                   initial={{ opacity: 0, y: 4, filter: "blur(2px)" }}
-                  key={selectedId ?? "empty"}
+                  key={detailId ?? "empty"}
                   transition={{ duration: 0.2 }}
                 >
-                  {selectedId ? (
-                    <FindingDetail findingId={selectedId} />
+                  {detailId ? (
+                    <FindingDetail findingId={detailId} />
                   ) : (
                     <Empty role="status">
                       <EmptyHeader>

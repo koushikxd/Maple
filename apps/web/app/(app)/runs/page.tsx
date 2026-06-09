@@ -17,7 +17,7 @@ const Body = ({ runs }: { runs: ReturnType<typeof useRecentRuns> }) => {
   }
   if (runs.length === 0) {
     return (
-      <div className="p-3">
+      <div className="flex flex-1 p-3">
         <RunsEmpty action={<UploadDialog />} />
       </div>
     );
@@ -34,7 +34,11 @@ const Page = () => {
       <div className="flex items-end justify-between gap-4">
         <h1 className="font-semibold text-2xl tracking-tight">Runs</h1>
       </div>
-      <Section bodyClassName="p-2" title="All Runs">
+      <Section
+        bodyClassName="flex min-h-0 flex-1 flex-col p-2"
+        className="flex min-h-[26rem] flex-col"
+        title="All Runs"
+      >
         <Body runs={runs} />
       </Section>
     </div>

@@ -46,7 +46,11 @@ const Page = () => {
       <div className="flex items-end justify-between gap-4">
         <h1 className="font-semibold text-2xl tracking-tight">Reports</h1>
       </div>
-      <Section title="All Reports">
+      <Section
+        bodyClassName="flex min-h-0 flex-1 flex-col"
+        className="flex min-h-[26rem] flex-col"
+        title="All Reports"
+      >
         <Body reports={sorted} />
       </Section>
     </div>

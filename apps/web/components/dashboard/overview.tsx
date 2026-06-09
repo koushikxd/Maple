@@ -84,8 +84,8 @@ export const Overview = ({ overview }: { overview: OverviewData }) => {
       <div className="grid gap-4 lg:grid-cols-5">
         <Section
           actions={<ViewAll href="/runs" />}
-          bodyClassName="p-0"
-          className="lg:col-span-3"
+          bodyClassName="flex min-h-0 flex-1 flex-col p-0"
+          className="flex min-h-[20rem] flex-col lg:col-span-3"
           title="Recent runs"
         >
           {runs.length > 0 ? (
@@ -93,7 +93,7 @@ export const Overview = ({ overview }: { overview: OverviewData }) => {
               <RunsTable runs={runs.slice(0, 6)} />
             </div>
           ) : (
-            <div className="p-3">
+            <div className="flex flex-1 p-3">
               <RunsEmpty />
             </div>
           )}
@@ -101,8 +101,8 @@ export const Overview = ({ overview }: { overview: OverviewData }) => {
 
         <Section
           actions={findings.length > 0 ? <ViewAll href="/findings" /> : null}
-          bodyClassName="p-5"
-          className="lg:col-span-2"
+          bodyClassName="flex min-h-0 flex-1 flex-col p-5"
+          className="flex min-h-[20rem] flex-col lg:col-span-2"
           title="Open findings"
         >
           {findings.length > 0 ? (
@@ -115,7 +115,8 @@ export const Overview = ({ overview }: { overview: OverviewData }) => {
 
       <Section
         actions={reports.length > 0 ? <ViewAll href="/reports" /> : null}
-        bodyClassName="p-5"
+        bodyClassName="flex min-h-0 flex-1 flex-col p-5"
+        className="flex min-h-[14rem] flex-col"
         title="Recent reports"
       >
         {reports.length > 0 ? (
