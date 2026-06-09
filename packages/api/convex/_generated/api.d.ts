@@ -30,6 +30,7 @@ import type * as reports from "../reports.js";
 import type * as runs from "../runs.js";
 import type * as search from "../search.js";
 import type * as secrets from "../secrets.js";
+import type * as seed from "../seed.js";
 
 import type {
   ApiFromModules,
@@ -60,6 +61,7 @@ declare const fullApi: ApiFromModules<{
   runs: typeof runs;
   search: typeof search;
   secrets: typeof secrets;
+  seed: typeof seed;
 }>;
 
 /**

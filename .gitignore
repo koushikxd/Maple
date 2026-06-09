@@ -41,3 +41,6 @@ goals
 !goals/**/*.md
 !goals/run-overnight.zsh
 goals/logs/
+
+# Dockerized dev stack env (contains secrets)
+.env.docker

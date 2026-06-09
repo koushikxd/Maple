@@ -234,6 +234,37 @@ pnpm dev:docs     # Fumadocs site
 
 Use `setup:convex` (without `:local`) only when you intentionally want a cloud dev deployment.
 
+### One-command dev with Docker
+
+Brings up the web app, the Rust worker, and a self-hosted Convex backend, then
+pushes functions, sets env, and seeds a demo project — in one go. Only Docker is
+required; no local Node, Rust, or `convex login`.
+
+```bash
+pnpm dev:docker          # creates .env.docker from the example, then brings the stack up
+```
+
+Add `OPENAI_API_KEY` to `.env.docker` for AI narration. Other commands:
+`pnpm dev:docker:build` (rebuild images), `pnpm dev:docker:down` (stop).
+
+| URL                     | What                          |
+| ----------------------- | ----------------------------- |
+| http://localhost:3000   | Web app                       |
+| http://localhost:6791   | Convex dashboard              |
+| http://localhost:3210   | Convex backend (API)          |
+| http://localhost:4001   | Rust worker                   |
+
+Web and Convex source are bind-mounted, so edits hot-reload. The first boot
+compiles the Rust worker (a few minutes, cached after).
+
+The seed creates a **demo project owned by a synthetic seed user**, visible by id
+to the chat page but not in a signed-in user's project list — sign up in the app
+to create your own project and run the full ingest flow.
+
+The Convex secret and admin key in `.env.docker.example` are a fixed local-dev
+pair (the key is derived from the secret). They are local-only; never reuse them
+in production.
+
 ### Adding UI components
 
 ```bash

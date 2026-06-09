@@ -1,0 +1,113 @@
+# One-command dev environment for the whole app.
+#
+#   cp .env.docker.example .env.docker
+#   docker compose -f docker-compose.dev.yml --env-file .env.docker up
+#
+# Services:
+#   convex-backend  self-hosted Convex (api :3210, http actions :3211)
+#   convex-init     one-shot: push functions, set env, seed demo (then exits)
+#   worker          Rust maple-worker (:4001)
+#   web             Next.js dev server with hot reload (:3000)
+#
+# Convex dashboard is available at http://localhost:6791.
+
+name: maple-dev
+
+services:
+  convex-backend:
+    image: ghcr.io/get-convex/convex-backend:latest
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    ports:
+      - "3210:3210"
+      - "3211:3211"
+    environment:
+      INSTANCE_NAME: maple-dev
+      INSTANCE_SECRET: ${CONVEX_INSTANCE_SECRET}
+      CONVEX_CLOUD_ORIGIN: http://127.0.0.1:3210
+      CONVEX_SITE_ORIGIN: http://127.0.0.1:3211
+      DISABLE_BEACON: "true"
+      RUST_LOG: info
+    volumes:
+      - convex-data:/convex/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3210/version"]
+      interval: 5s
+      start_period: 10s
+      retries: 20
+
+  convex-dashboard:
+    image: ghcr.io/get-convex/convex-dashboard:latest
+    ports:
+      - "6791:6791"
+    environment:
+      NEXT_PUBLIC_DEPLOYMENT_URL: http://127.0.0.1:3210
+    depends_on:
+      convex-backend:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: crates/worker/Dockerfile
+    ports:
+      - "4001:4001"
+    environment:
+      MAPLE_WORKER_ADDR: 0.0.0.0:4001
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:4001/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  convex-init:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    entrypoint: ["sh", "/repo/docker/convex-init.sh"]
+    environment:
+      CI: "true"
+      CONVEX_SELF_HOSTED_URL: http://convex-backend:3210
+      CONVEX_SELF_HOSTED_ADMIN_KEY: ${CONVEX_ADMIN_KEY}
+      SITE_URL: http://localhost:3000
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      MAPLE_WORKER_URL: http://worker:4001
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    volumes:
+      - .:/repo
+      - /repo/node_modules
+      - /repo/apps/web/node_modules
+      - /repo/packages/api/node_modules
+      # Shadow the host .env.local so its CONVEX_DEPLOYMENT does not collide with
+      # the self-hosted CONVEX_SELF_HOSTED_* vars used to target the container.
+      - ./docker/empty.env:/repo/packages/api/.env.local:ro
+    depends_on:
+      convex-backend:
+        condition: service_healthy
+      worker:
+        condition: service_healthy
+    restart: "no"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_CONVEX_URL: http://localhost:3210
+      NEXT_PUBLIC_CONVEX_SITE_URL: http://localhost:3211
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      CRUIZE_MASTRA_MODEL: ${CRUIZE_MASTRA_MODEL:-openai/gpt-5.4-mini}
+      WATCHPACK_POLLING: "true"
+    volumes:
+      - .:/repo
+      - /repo/node_modules
+      - /repo/apps/web/node_modules
+      - /repo/packages/api/node_modules
+    depends_on:
+      convex-init:
+        condition: service_completed_successfully
+
+volumes:
+  convex-data:

@@ -1,0 +1,11 @@
+**/node_modules
+**/.turbo
+**/.next
+**/dist
+crates/target
+target
+.git
+**/.env
+**/.env.local
+*.tsbuildinfo
+.DS_Store
