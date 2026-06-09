@@ -1,5 +1,4 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import { Check, HelpCircle, X } from "lucide-react";
 import { Slot } from "radix-ui";
 import type * as React from "react";
 
@@ -64,9 +63,6 @@ function Badge({
       data-variant={variant}
       {...props}
     >
-      {variant === "success" && <Check className="mr-0.5 h-3 w-3" />}
-      {variant === "destructive" && <X className="mr-0.5 h-3 w-3" />}
-      {variant === "warning" && <HelpCircle className="mr-0.5 h-3 w-3" />}
       {children}
     </Comp>
   );

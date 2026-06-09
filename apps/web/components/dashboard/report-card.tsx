@@ -5,6 +5,7 @@ import {
   type ReportStatus,
   reportStatusTone,
   type Verdict,
+  verdictLabel,
   verdictTone,
 } from "@/components/shared/tone";
 import { Badge } from "@/components/ui/badge";
@@ -32,7 +33,7 @@ export const ReportCard = ({ report }: { report: ReportCardModel }) => {
         <div className="flex items-center gap-2">
           {report.verdict ? (
             <Badge variant={verdictTone[report.verdict]}>
-              {report.verdict}
+              {verdictLabel[report.verdict]}
             </Badge>
           ) : (
             <Badge variant={reportStatusTone[report.status]}>

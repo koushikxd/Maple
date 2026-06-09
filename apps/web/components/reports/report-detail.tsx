@@ -19,6 +19,7 @@ import {
   reportStatusTone,
   type Severity,
   type Verdict,
+  verdictLabel,
   verdictTone,
 } from "@/components/shared/tone";
 import {
@@ -67,7 +68,9 @@ const Header = ({ report }: { report: ReportDoc }) => (
     <div className="flex flex-wrap items-center gap-3">
       <h1 className="font-semibold text-2xl tracking-tight">{report.title}</h1>
       {report.verdict ? (
-        <Badge variant={verdictTone[report.verdict]}>{report.verdict}</Badge>
+        <Badge variant={verdictTone[report.verdict]}>
+          {verdictLabel[report.verdict]}
+        </Badge>
       ) : (
         <Badge variant={reportStatusTone[report.status]}>
           {report.status === "generating" ? (

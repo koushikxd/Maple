@@ -42,6 +42,18 @@ export const verdictTone: Record<Verdict, BadgeVariant> = {
   inconclusive: "warning",
 };
 
+/**
+ * Human label for a verdict. A verdict is the analysis *finding*, not the health
+ * of the run — `failed` means a regression was detected, not that the report or
+ * run errored (those use {@link reportStatusTone}/{@link runStatusTone}). Keep the
+ * copy free of the word "failed" so the result never reads as a system error.
+ */
+export const verdictLabel: Record<Verdict, string> = {
+  passed: "Passed",
+  failed: "Regression detected",
+  inconclusive: "Inconclusive",
+};
+
 export const severityTone: Record<Severity, BadgeVariant> = {
   low: "outline",
   medium: "info",

@@ -1,4 +1,8 @@
-import { type Verdict, verdictTone } from "@/components/shared/tone";
+import {
+  type Verdict,
+  verdictLabel,
+  verdictTone,
+} from "@/components/shared/tone";
 import { Badge } from "@/components/ui/badge";
 import { formatCount, formatLatency } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -44,7 +48,7 @@ export const StatCards = ({
     if (latestVerdict) {
       return (
         <Badge className="text-sm" variant={verdictTone[latestVerdict]}>
-          {latestVerdict}
+          {verdictLabel[latestVerdict]}
         </Badge>
       );
     }
