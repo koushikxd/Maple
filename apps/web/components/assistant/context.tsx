@@ -15,11 +15,16 @@ import type { Turn } from "@/components/assistant/thread";
 import type { Evidence } from "@/components/evidence/evidence-list";
 import { type AgentMode, agentModeSchema } from "@/lib/agent/mode";
 import { useActiveProjectId } from "@/lib/api";
+import { type ChatVisual, chatVisualSchema } from "@/lib/assistant/visual";
 
 /** Chat messages carry a `citations` data part the route streams from tool results. */
 type ChatMessage = UIMessage<
   never,
-  { citations: Evidence[]; agentMode: AgentMode | null }
+  {
+    citations: Evidence[];
+    agentMode: AgentMode | null;
+    visualizations: ChatVisual[];
+  }
 >;
 
 /** Flatten a streamed message's text parts into the answer string. */
@@ -44,6 +49,15 @@ const agentModeOf = (message: ChatMessage): AgentMode | undefined => {
     return;
   }
   const parsed = agentModeSchema.safeParse(part.data);
+  return parsed.success ? parsed.data : undefined;
+};
+
+const visualizationsOf = (message: ChatMessage): ChatVisual[] | undefined => {
+  const part = message.parts.findLast((p) => p.type === "data-visualizations");
+  if (part?.type !== "data-visualizations") {
+    return;
+  }
+  const parsed = chatVisualSchema.array().safeParse(part.data);
   return parsed.success ? parsed.data : undefined;
 };
 
@@ -94,6 +108,7 @@ const toTurns = (
       question: textOf(message),
       answer: reply ? textOf(reply) : undefined,
       citations: reply ? citationsOf(reply) : undefined,
+      visualizations: reply ? visualizationsOf(reply) : undefined,
       agentMode: reply
         ? (agentModeOf(reply) ?? (streamingNow ? pendingMode : undefined))
         : pendingMode,

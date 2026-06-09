@@ -335,6 +335,94 @@ describe("POST /api/chat", () => {
     expect(await response.text()).not.toContain("data-citations");
   });
 
+  it("harvests valid visualization requests into a deduped data part", async () => {
+    streamedParts = [
+      { type: "text-delta", delta: "Here is the trend." },
+      {
+        type: "tool-visualization-show",
+        toolCallId: "v1",
+        output: { visual: { kind: "performanceTrend", range: "30d" } },
+      },
+      {
+        type: "tool-visualization-show",
+        toolCallId: "v2",
+        output: { visual: { kind: "performanceTrend", range: "30d" } },
+      },
+      {
+        type: "tool-visualization-show",
+        toolCallId: "v3",
+        output: { visual: { kind: "recentRuns", range: "7d", limit: 3 } },
+      },
+    ];
+
+    const response = await POST(
+      request({
+        projectId: "project_123",
+        messages: [userMessage("show the trend")],
+      })
+    );
+
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    const visualizations = body
+      .split("\n")
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice("data:".length).trim())
+      .filter((payload) => payload.startsWith("{"))
+      .map((payload) => JSON.parse(payload))
+      .filter((chunk) => chunk.type === "data-visualizations")
+      .at(-1)?.data;
+
+    expect(visualizations).toEqual([
+      { kind: "performanceTrend", range: "30d" },
+      { kind: "recentRuns", range: "7d", limit: 3 },
+    ]);
+  });
+
+  it("streams report verdict visuals for explicit verdict chart requests", async () => {
+    streamedParts = [{ type: "text-delta", delta: "Report verdicts I found." }];
+
+    const response = await POST(
+      request({
+        projectId: "project_123",
+        messages: [userMessage("show me the Report verdicts")],
+      })
+    );
+
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    const visualizations = body
+      .split("\n")
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice("data:".length).trim())
+      .filter((payload) => payload.startsWith("{"))
+      .map((payload) => JSON.parse(payload))
+      .filter((chunk) => chunk.type === "data-visualizations")
+      .at(-1)?.data;
+
+    expect(visualizations).toEqual([{ kind: "verdictMix", range: "30d" }]);
+  });
+
+  it("ignores invalid visualization payloads", async () => {
+    streamedParts = [
+      {
+        type: "tool-visualization-show",
+        toolCallId: "v1",
+        output: { visual: { kind: "unknown", range: "30d" } },
+      },
+    ];
+
+    const response = await POST(
+      request({
+        projectId: "project_123",
+        messages: [userMessage("show something")],
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).not.toContain("data-visualizations");
+  });
+
   it("streams the selected agent mode as a data part", async () => {
     const response = await POST(
       request({

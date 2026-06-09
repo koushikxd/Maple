@@ -16,8 +16,10 @@ import {
   AGENT_MODES,
   type AgentMode,
 } from "@/lib/agent/mode";
+import type { ChatVisual } from "@/lib/assistant/visual";
 import { cn } from "@/lib/utils";
 import { PixelDiscoBall } from "./ball";
+import { ChatVisualList } from "./visual";
 
 /** A single question→answer exchange in an assistant transcript. */
 export type Turn = {
@@ -25,6 +27,7 @@ export type Turn = {
   question: string;
   answer?: string;
   citations?: readonly Evidence[];
+  visualizations?: readonly ChatVisual[];
   agentMode?: AgentMode;
   toolNames?: string[];
   status: "pending" | "done" | "error";
@@ -159,6 +162,8 @@ const TurnAnswer = ({ turn }: { turn: Turn }) => {
 const TurnView = ({ turn }: { turn: Turn }) => {
   const hasCitations = turn.citations && turn.citations.length > 0;
   const showResources = turn.status === "done" && hasCitations;
+  const hasVisualizations =
+    turn.visualizations && turn.visualizations.length > 0;
   const mode = turn.agentMode ? AGENT_MODE_BY_ID[turn.agentMode] : undefined;
 
   return (
@@ -183,6 +188,9 @@ const TurnView = ({ turn }: { turn: Turn }) => {
       </div>
       <div className="space-y-2">
         <TurnAnswer turn={turn} />
+        {hasVisualizations ? (
+          <ChatVisualList visuals={turn.visualizations!} />
+        ) : null}
         {showResources ? <EvidenceList evidence={turn.citations!} /> : null}
       </div>
     </div>

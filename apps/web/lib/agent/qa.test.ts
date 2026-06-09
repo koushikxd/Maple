@@ -17,6 +17,8 @@ describe("getQaInstructions", () => {
     expect(instructions).toContain("This transcript is not persisted");
     expect(instructions).toContain("not evidence");
     expect(instructions).toContain("read-only");
+    expect(instructions).toContain("visualization-show");
+    expect(instructions).toContain("never create chart data yourself");
   });
 
   it("injects one distinct mode section for each agent mode", () => {

@@ -142,6 +142,20 @@ describe("createQaTools", () => {
     });
   });
 
+  it("returns a validated visualization request without fetching data", async () => {
+    const tools = createQaTools(PROJECT);
+
+    const result = await run(tools.showVisualization, {
+      visual: { kind: "performanceTrend", range: "30d" },
+    });
+
+    expect(result).toEqual({
+      visual: { kind: "performanceTrend", range: "30d" },
+    });
+    expect(fetchAuthQuery).not.toHaveBeenCalled();
+    expect(fetchAuthAction).not.toHaveBeenCalled();
+  });
+
   it("returns the query result from execute", async () => {
     fetchAuthQuery.mockResolvedValue([{ run: "x" }]);
     const tools = createQaTools(PROJECT);

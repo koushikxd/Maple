@@ -1,6 +1,7 @@
 import { createTool } from "@mastra/core/tools";
 import { makeFunctionReference } from "convex/server";
 import { z } from "zod";
+import { chatVisualSchema } from "@/lib/assistant/visual";
 import { fetchAuthAction, fetchAuthQuery } from "@/lib/auth-server";
 
 const metricKind = z.enum(["latency", "throughput", "errorRate", "infra"]);
@@ -28,6 +29,7 @@ const actions = {
  *   run-list → run-get / metric-search → series-read
  *   report-list → report-get → report-steps
  *   extract-search → artifact-read
+ *   visualization-show (UI-only, opt-in)
  *   prometheus-query (live, opt-in)
  *
  * Every result is project-scoped: `projectId` is captured here via closure, so
@@ -301,6 +303,22 @@ Keyed by the job, not the report: pass the jobId from report-get's report.jobId 
         startOrder,
         limit,
       }),
+  }),
+
+  showVisualization: createTool({
+    id: "visualization-show",
+    description: `Request a trusted in-chat dashboard visualization for this project.
+Call this only when the user explicitly asks to show, plot, chart, visualize, graph, or render a dashboard-style view in chat. Use it after or alongside the evidence read that explains what the visual means.
+Input visual kinds: performanceTrend shows p95/throughput/error trend, verdictMix shows report verdict counts, throughput shows request volume, recentRuns shows a compact recent-run table. range is "7d", "30d", or "all". recentRuns limit is 1 to 10.
+Returns: { visual: { kind, range, limit? } }. This is a UI request only and contains no metric values, chart points, verdicts, or evidence.
+Do not call this for ordinary textual explanations. Do not invent chart data. The client renders the visual from project-scoped dashboard data after the tool returns.`,
+    inputSchema: z.object({
+      visual: chatVisualSchema.describe(
+        'The visualization to render: performanceTrend, verdictMix, throughput, or recentRuns. Use range "30d" unless the user asks otherwise.'
+      ),
+    }),
+    outputSchema: z.object({ visual: chatVisualSchema }),
+    execute: async ({ visual }) => ({ visual }),
   }),
 
   queryPrometheus: createTool({

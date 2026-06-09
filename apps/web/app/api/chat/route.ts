@@ -8,6 +8,10 @@ import {
 import { z } from "zod";
 import { agentModeSchema } from "@/lib/agent/mode";
 import { createQaAgent } from "@/lib/agent/qa";
+import {
+  type ChatVisual,
+  chatVisualResultSchema,
+} from "@/lib/assistant/visual";
 import { isAuthenticated } from "@/lib/auth-server";
 
 /** Citation chip, matching the backend `evidence` validator and `<EvidenceList>`. */
@@ -59,6 +63,25 @@ const collectEvidence = (value: unknown, into: Evidence[]) => {
   }
 };
 
+const collectVisuals = (value: unknown, into: ChatVisual[]) => {
+  const parsed = chatVisualResultSchema.safeParse(value);
+  if (parsed.success) {
+    into.push(parsed.data.visual);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectVisuals(item, into);
+    }
+    return;
+  }
+  if (typeof value === "object" && value !== null) {
+    for (const item of Object.values(value)) {
+      collectVisuals(item, into);
+    }
+  }
+};
+
 /** A streamed part carrying a tool's output, as emitted by `toAISdkStream` v6. */
 const toolOutput = (part: unknown): unknown => {
   if (typeof part !== "object" || part === null) {
@@ -68,6 +91,58 @@ const toolOutput = (part: unknown): unknown => {
   return typeof type === "string" && type.startsWith("tool-")
     ? output
     : undefined;
+};
+
+const visualKeyOf = (visual: ChatVisual): string => JSON.stringify(visual);
+
+const VISUAL_REQUEST_PATTERN =
+  /\b(show|chart|plot|graph|visuali[sz]e|render|display)\b/;
+
+const requestedVisualOf = (text: string): ChatVisual | null => {
+  const normalized = text.toLowerCase();
+  const asksForVisual = VISUAL_REQUEST_PATTERN.test(normalized);
+
+  if (!asksForVisual) {
+    return null;
+  }
+
+  let range: ChatVisual["range"] = "30d";
+  if (normalized.includes("7 day") || normalized.includes("7d")) {
+    range = "7d";
+  } else if (normalized.includes("all")) {
+    range = "all";
+  }
+
+  if (
+    normalized.includes("verdict") ||
+    normalized.includes("pass fail") ||
+    normalized.includes("passed failed")
+  ) {
+    return { kind: "verdictMix", range };
+  }
+
+  if (
+    normalized.includes("throughput") ||
+    normalized.includes("request volume") ||
+    normalized.includes("requests")
+  ) {
+    return { kind: "throughput", range };
+  }
+
+  if (normalized.includes("recent run") || normalized.includes("runs table")) {
+    return { kind: "recentRuns", range, limit: 5 };
+  }
+
+  if (
+    normalized.includes("trend") ||
+    normalized.includes("latency") ||
+    normalized.includes("p95") ||
+    normalized.includes("dashboard")
+  ) {
+    return { kind: "performanceTrend", range };
+  }
+
+  return null;
 };
 
 const bodySchema = z.object({
@@ -193,6 +268,7 @@ export const POST = async (request: Request) => {
   if (!current) {
     return new Response("Invalid messages", { status: 400 });
   }
+  const requestedVisual = requestedVisualOf(textOf(current));
   const messages = [withContextText(current, getContextText(validated.data))];
   const originalMessages = [current];
 
@@ -210,7 +286,7 @@ export const POST = async (request: Request) => {
     messages as Parameters<typeof agent.stream>[0],
     {
       providerOptions: {
-        openai: { serviceTier: "priority", promptCacheKey: "maple-qa-v2" },
+        openai: { serviceTier: "priority", promptCacheKey: "maple-qa-v3" },
       },
     }
   );
@@ -220,12 +296,23 @@ export const POST = async (request: Request) => {
     execute: async ({ writer }) => {
       const citations: Evidence[] = [];
       const seen = new Set<string>();
+      const visuals: ChatVisual[] = requestedVisual ? [requestedVisual] : [];
+      const seenVisuals = new Set<string>();
 
       writer.write({
         type: "data-agentMode",
         id: "agentMode",
         data: agentMode ?? null,
       });
+
+      if (requestedVisual) {
+        seenVisuals.add(visualKeyOf(requestedVisual));
+        writer.write({
+          type: "data-visualizations",
+          id: "visualizations",
+          data: visuals,
+        });
+      }
 
       for await (const part of toAISdkStream(stream, {
         from: "agent",
@@ -257,6 +344,26 @@ export const POST = async (request: Request) => {
             type: "data-citations",
             id: "citations",
             data: citations.slice(0, 12),
+          });
+        }
+
+        const foundVisuals: ChatVisual[] = [];
+        collectVisuals(output, foundVisuals);
+        let addedVisual = false;
+        for (const visual of foundVisuals) {
+          const key = visualKeyOf(visual);
+          if (!seenVisuals.has(key)) {
+            seenVisuals.add(key);
+            visuals.push(visual);
+            addedVisual = true;
+          }
+        }
+
+        if (addedVisual) {
+          writer.write({
+            type: "data-visualizations",
+            id: "visualizations",
+            data: visuals.slice(0, 4),
           });
         }
       }
