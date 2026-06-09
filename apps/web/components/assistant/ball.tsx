@@ -1,16 +1,15 @@
 "use client";
 
+import type { AgentMode } from "@/lib/agent/mode";
 import { cn } from "@/lib/utils";
-
-export type AgentType = "explorer" | "navigator" | "pioneer" | "voyager";
 
 interface PixelDiscoBallProps {
   className?: string;
-  type: AgentType;
+  type: AgentMode;
 }
 
-const PALETTES: Record<AgentType, string[]> = {
-  explorer: [
+const PALETTES: Record<AgentMode, string[]> = {
+  scout: [
     "hsl(340, 100%, 95%)", // 0: Highlight / White
     "hsl(340, 100%, 78%)", // 1: Light pink
     "hsl(340, 100%, 65%)", // 2: Medium pink
@@ -19,32 +18,32 @@ const PALETTES: Record<AgentType, string[]> = {
     "hsl(340, 95%, 25%)", // 5: Very dark pink
     "hsl(340, 90%, 15%)", // 6: Deep shadow
   ],
-  navigator: [
-    "hsl(190, 100%, 95%)", // 0: Highlight
-    "hsl(190, 100%, 78%)", // 1: Light cyan
-    "hsl(195, 100%, 65%)", // 2: Medium cyan
-    "hsl(195, 100%, 50%)", // 3: Bright cyan
-    "hsl(200, 100%, 38%)", // 4: Dark blue
-    "hsl(205, 95%, 25%)", // 5: Very dark blue
-    "hsl(210, 90%, 15%)", // 6: Deep shadow
+  sage: [
+    "hsl(260, 100%, 96%)", // 0: Highlight
+    "hsl(260, 100%, 82%)", // 1: Light violet
+    "hsl(262, 92%, 72%)", // 2: Medium violet
+    "hsl(263, 85%, 58%)", // 3: Bright violet
+    "hsl(265, 75%, 42%)", // 4: Deep violet
+    "hsl(266, 70%, 28%)", // 5: Very dark violet
+    "hsl(268, 65%, 16%)", // 6: Deep shadow
   ],
-  pioneer: [
-    "hsl(140, 100%, 95%)", // 0: Highlight
-    "hsl(140, 100%, 78%)", // 1: Light green
-    "hsl(142, 100%, 65%)", // 2: Medium green
-    "hsl(145, 100%, 50%)", // 3: Bright green
-    "hsl(150, 100%, 38%)", // 4: Dark green
-    "hsl(155, 95%, 25%)", // 5: Very dark green
-    "hsl(160, 90%, 15%)", // 6: Deep shadow
+  pulse: [
+    "hsl(185, 100%, 96%)", // 0: Highlight
+    "hsl(185, 100%, 80%)", // 1: Light cyan
+    "hsl(188, 95%, 68%)", // 2: Medium cyan
+    "hsl(190, 90%, 50%)", // 3: Bright cyan
+    "hsl(193, 88%, 36%)", // 4: Deep cyan
+    "hsl(196, 82%, 24%)", // 5: Very dark cyan
+    "hsl(200, 78%, 14%)", // 6: Deep shadow
   ],
-  voyager: [
-    "hsl(35, 100%, 95%)", // 0: Highlight
-    "hsl(35, 100%, 78%)", // 1: Light orange
-    "hsl(30, 100%, 65%)", // 2: Medium orange
-    "hsl(20, 100%, 50%)", // 3: Bright orange
-    "hsl(15, 100%, 38%)", // 4: Dark orange
-    "hsl(10, 95%, 25%)", // 5: Very dark red-orange
-    "hsl(5, 90%, 15%)", // 6: Deep shadow
+  scribe: [
+    "hsl(50, 100%, 96%)", // 0: Highlight
+    "hsl(48, 100%, 80%)", // 1: Light gold
+    "hsl(45, 96%, 64%)", // 2: Medium gold
+    "hsl(42, 92%, 48%)", // 3: Bright gold
+    "hsl(38, 88%, 34%)", // 4: Deep gold
+    "hsl(34, 82%, 22%)", // 5: Very dark gold
+    "hsl(30, 78%, 12%)", // 6: Deep shadow
   ],
 };
 

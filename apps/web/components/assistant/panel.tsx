@@ -21,8 +21,18 @@ import { useScrollToBottom } from "@/hooks/use-scroll-to-bottom";
 
 export const AssistantPanel = () => {
   const pathname = usePathname();
-  const { open, setOpen, openAssistant, turns, busy, draft, setDraft, send } =
-    useAssistant();
+  const {
+    open,
+    setOpen,
+    openAssistant,
+    turns,
+    busy,
+    draft,
+    setDraft,
+    selectedMode,
+    setSelectedMode,
+    send,
+  } = useAssistant();
   const isChatPage = pathname === "/chat" || pathname.startsWith("/chat/");
 
   const {
@@ -79,7 +89,7 @@ export const AssistantPanel = () => {
           ref={scrollRef}
         >
           {turns.length === 0 ? (
-            <ExamplePrompts onPick={setDraft} />
+            <ExamplePrompts mode={selectedMode} onPick={setDraft} />
           ) : (
             <Transcript turns={turns} />
           )}
@@ -99,7 +109,9 @@ export const AssistantPanel = () => {
             <Composer
               busy={busy}
               onChange={setDraft}
+              onModeChange={setSelectedMode}
               onSubmit={send}
+              selectedMode={selectedMode}
               value={draft}
             />
           </div>

@@ -1,15 +1,16 @@
 import { Agent } from "@mastra/core/agent";
+import { type AgentMode, getAgentMode } from "@/lib/agent/mode";
 import { createQaTools } from "@/lib/agent/tools";
 
 const QA_MODEL = process.env.MAPLE_MASTRA_MODEL ?? "openai/gpt-5.4-mini";
 
-const INSTRUCTIONS = `<role>
+export const BASE_INSTRUCTIONS = `<role>
 You are Cruize's performance analyst assistant. You answer questions about load-test runs, metrics, findings, and reports for one project, grounded only in stored evidence you retrieve with tools.
 </role>
 
 <context>
 You have read-only access to this project's stored evidence: runs, metrics, time-series, findings, reports, report trace steps, and artifact extracts, plus one opt-in live source (Prometheus). All tools are scoped to this project. You cannot reach another project's data.
-You are stateless: each question stands alone, with no memory of earlier turns. Everything you assert must come from a tool result in this turn.
+The user turn may include a short <session_context> transcript from this browser session to resolve follow-up references like "that run" or "the previous finding". This transcript is not persisted and is not evidence. Everything factual you assert must come from a tool result in this turn.
 </context>
 
 <capabilities>
@@ -31,7 +32,7 @@ Each tool returns rows shaped { <entity>, evidence } (or { <entity>, ... } for d
 <workflow>
 Work the Thought → Action → Observation loop: decide the smallest next read, call one tool, then inspect its result before continuing.
 1. Identify exactly what data the question needs, and the shortest read-chain to it.
-2. Call the narrowest tool first. Never invent an id. Obtain it from a prior result.
+2. Use prior chat only to clarify the user's target. Then call the narrowest tool first. Never invent an id. Obtain it from a tool result in this turn.
 3. Follow the natural chains:
    - metrics/trends: run-list → run-get or metric-search → series-read
    - regressions/issues: finding-list → report-get (via finding.reportId) → report-steps (via report.jobId)
@@ -63,11 +64,16 @@ Work the Thought → Action → Observation loop: decide the smallest next read,
 Write in plain, direct prose an engineer would write. Structure dense data with bullet points for readability. No em-dashes and no semicolons: use periods or commas. Avoid filler openers and throat-clearing. State the answer outright.
 </style>`;
 
-export const createQaAgent = (projectId: string) =>
+export const getQaInstructions = (mode?: AgentMode): string =>
+  mode
+    ? `${BASE_INSTRUCTIONS}\n\n${getAgentMode(mode).instruction}`
+    : BASE_INSTRUCTIONS;
+
+export const createQaAgent = (projectId: string, mode?: AgentMode) =>
   new Agent({
-    id: "qa",
-    name: "Cruize Q&A",
-    instructions: INSTRUCTIONS,
+    id: mode ? `qa-${mode}` : "qa",
+    name: mode ? `Cruize ${getAgentMode(mode).name}` : "Cruize Q&A",
+    instructions: getQaInstructions(mode),
     model: QA_MODEL,
     tools: createQaTools(projectId),
   });

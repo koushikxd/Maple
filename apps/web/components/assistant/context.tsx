@@ -13,10 +13,14 @@ import {
 
 import type { Turn } from "@/components/assistant/thread";
 import type { Evidence } from "@/components/evidence/evidence-list";
+import { type AgentMode, agentModeSchema } from "@/lib/agent/mode";
 import { useActiveProjectId } from "@/lib/api";
 
 /** Chat messages carry a `citations` data part the route streams from tool results. */
-type ChatMessage = UIMessage<never, { citations: Evidence[] }>;
+type ChatMessage = UIMessage<
+  never,
+  { citations: Evidence[]; agentMode: AgentMode | null }
+>;
 
 /** Flatten a streamed message's text parts into the answer string. */
 const textOf = (message: ChatMessage): string =>
@@ -29,6 +33,18 @@ const textOf = (message: ChatMessage): string =>
 const citationsOf = (message: ChatMessage): Evidence[] | undefined => {
   const part = message.parts.find((p) => p.type === "data-citations");
   return part?.type === "data-citations" ? part.data : undefined;
+};
+
+const agentModeOf = (message: ChatMessage): AgentMode | undefined => {
+  const part = message.parts.find((p) => p.type === "data-agentMode");
+  if (part?.type !== "data-agentMode") {
+    return;
+  }
+  if (part.data === null) {
+    return;
+  }
+  const parsed = agentModeSchema.safeParse(part.data);
+  return parsed.success ? parsed.data : undefined;
 };
 
 /** Extract tool names from tool-invocation parts on an assistant message. */
@@ -55,7 +71,11 @@ const toolNamesOf = (message: ChatMessage): string[] => {
  * `Transcript` renders. Each user message pairs with the assistant reply that
  * follows it; a trailing user message with no reply yet is shown as pending.
  */
-const toTurns = (messages: ChatMessage[], streaming: boolean): Turn[] => {
+const toTurns = (
+  messages: ChatMessage[],
+  streaming: boolean,
+  pendingMode: AgentMode | undefined
+): Turn[] => {
   const turns: Turn[] = [];
 
   for (let i = 0; i < messages.length; i++) {
@@ -74,6 +94,9 @@ const toTurns = (messages: ChatMessage[], streaming: boolean): Turn[] => {
       question: textOf(message),
       answer: reply ? textOf(reply) : undefined,
       citations: reply ? citationsOf(reply) : undefined,
+      agentMode: reply
+        ? (agentModeOf(reply) ?? (streamingNow ? pendingMode : undefined))
+        : pendingMode,
       toolNames: reply ? toolNamesOf(reply) : undefined,
       status: streamingNow ? "pending" : "done",
     });
@@ -92,6 +115,8 @@ type AssistantContextValue = {
   busy: boolean;
   draft: string;
   setDraft: (value: string) => void;
+  selectedMode: AgentMode | undefined;
+  setSelectedMode: (mode: AgentMode | undefined) => void;
   /** Submit the current draft as the next turn. */
   send: () => void;
 };
@@ -107,27 +132,30 @@ export const AssistantProvider = ({ children }: PropsWithChildren) => {
   const projectId = useActiveProjectId();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [pendingMode, setPendingMode] = useState<AgentMode | undefined>();
+  const [selectedMode, setSelectedMode] = useState<AgentMode | undefined>();
 
   const { messages, sendMessage, status } = useChat<ChatMessage>({
     transport: new DefaultChatTransport({
       api: "/api/chat",
       prepareSendMessagesRequest: ({ messages: outgoing }) => ({
-        body: { messages: outgoing, projectId },
+        body: { agentMode: selectedMode, messages: outgoing, projectId },
       }),
     }),
   });
 
   const busy = status === "submitted" || status === "streaming";
-  const turns = toTurns(messages as ChatMessage[], busy);
+  const turns = toTurns(messages as ChatMessage[], busy, pendingMode);
 
   const send = useCallback(() => {
     const question = draft.trim();
     if (!question || busy) {
       return;
     }
+    setPendingMode(selectedMode);
     sendMessage({ text: question });
     setDraft("");
-  }, [busy, draft, sendMessage]);
+  }, [busy, draft, selectedMode, sendMessage]);
 
   const openAssistant = useCallback((prefill?: string) => {
     if (prefill !== undefined) {
@@ -145,9 +173,11 @@ export const AssistantProvider = ({ children }: PropsWithChildren) => {
       busy,
       draft,
       setDraft,
+      selectedMode,
+      setSelectedMode,
       send,
     }),
-    [open, openAssistant, turns, busy, draft, send]
+    [open, openAssistant, turns, busy, draft, selectedMode, send]
   );
 
   return (

@@ -1,33 +1,23 @@
 "use client";
 
-import {
-  ActivityIcon,
-  ArrowUpIcon,
-  BookOpenIcon,
-  BoxIcon,
-  FileTextIcon,
-  GaugeIcon,
-  PlugIcon,
-  ScrollTextIcon,
-  WorkflowIcon,
-} from "lucide-react";
+import { ArrowUpIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import Link from "next/link";
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { Streamdown } from "streamdown";
-import type { Evidence } from "@/components/evidence/evidence-list";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  type Evidence,
+  EvidenceList,
+} from "@/components/evidence/evidence-list";
 import { Spinner } from "@/components/ui/spinner";
 import { ThinkingIndicator } from "@/components/ui/thinking-indicator";
 import { useSmoothText } from "@/hooks/use-smooth-text";
+import {
+  AGENT_MODE_BY_ID,
+  AGENT_MODES,
+  type AgentMode,
+} from "@/lib/agent/mode";
 import { cn } from "@/lib/utils";
-import { type AgentType, PixelDiscoBall } from "./ball";
+import { PixelDiscoBall } from "./ball";
 
 /** A single question→answer exchange in an assistant transcript. */
 export type Turn = {
@@ -35,6 +25,7 @@ export type Turn = {
   question: string;
   answer?: string;
   citations?: readonly Evidence[];
+  agentMode?: AgentMode;
   toolNames?: string[];
   status: "pending" | "done" | "error";
 };
@@ -119,10 +110,13 @@ const TurnAnswer = ({ turn }: { turn: Turn }) => {
     const activeLabel = lastTool
       ? (TOOL_LABELS[lastTool] ?? "Searching resources")
       : "Thinking";
+    const color = turn.agentMode
+      ? AGENT_MODE_BY_ID[turn.agentMode].accent
+      : undefined;
 
     return (
       <span className="flex items-center gap-2 text-muted-foreground text-sm">
-        <ThinkingIndicator className="size-5" />
+        <ThinkingIndicator className="size-5" color={color} />
         <span className="relative inline-flex h-5 items-center overflow-hidden">
           <AnimatePresence initial={false} mode="popLayout">
             <motion.span
@@ -162,120 +156,34 @@ const TurnAnswer = ({ turn }: { turn: Turn }) => {
   );
 };
 
-const ResourcesButton = ({ evidence }: { evidence: readonly Evidence[] }) => {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <button
-        className="!cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#4E7D46]/30 bg-background px-2.5 py-1 text-[#4E7D46] text-xs transition-colors hover:border-[#4E7D46] hover:bg-[#4E7D46]/5"
-        onClick={() => setOpen(true)}
-        type="button"
-      >
-        <BookOpenIcon className="size-3" />
-        Resources
-        <span className="rounded-full bg-[#4E7D46]/10 px-1.5 py-0.5 font-mono text-[10px]">
-          {evidence.length}
-        </span>
-      </button>
-
-      <Sheet onOpenChange={setOpen} open={open}>
-        <SheetContent className="sm:max-w-md" side="right">
-          <SheetHeader>
-            <SheetTitle>Resources</SheetTitle>
-            <SheetDescription>
-              {evidence.length} sources referenced in this response
-            </SheetDescription>
-          </SheetHeader>
-          <div className="no-scrollbar flex-1 overflow-y-auto px-4 pb-6">
-            <div className="space-y-4">
-              {Object.entries(
-                evidence.reduce<Record<string, Evidence[]>>((groups, item) => {
-                  const key = item.kind;
-                  if (!groups[key]) groups[key] = [];
-                  groups[key].push(item);
-                  return groups;
-                }, {})
-              ).map(([kind, items]) => (
-                <div className="space-y-2" key={kind}>
-                  <h4 className="font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-wider">
-                    {kind}s
-                  </h4>
-                  <div className="space-y-2">
-                    {items.map((item) => (
-                      <EvidenceChip
-                        item={item}
-                        key={`${item.kind}:${item.id}`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </SheetContent>
-      </Sheet>
-    </>
-  );
-};
-
-const hrefForEvidence = (item: Evidence): string | null => {
-  if (item.kind === "run") {
-    return `/runs/${item.id}`;
-  }
-
-  if (item.kind === "report") {
-    return `/reports/${item.id}`;
-  }
-
-  return null;
-};
-
-const EvidenceChip = ({ item }: { item: Evidence }) => {
-  const href = hrefForEvidence(item);
-  const meta = {
-    connection: { icon: PlugIcon, tag: "connection" },
-    metric: { icon: GaugeIcon, tag: "metric" },
-    artifact: { icon: BoxIcon, tag: "artifact" },
-    extract: { icon: ScrollTextIcon, tag: "extract" },
-    step: { icon: WorkflowIcon, tag: "step" },
-    run: { icon: ActivityIcon, tag: "run" },
-    report: { icon: FileTextIcon, tag: "report" },
-  } as const;
-  const { icon: Icon } = meta[item.kind];
-
-  const content = (
-    <div className="flex items-center gap-2 rounded-lg border border-[#4E7D46]/20 bg-background px-3 py-2 text-sm transition-colors hover:border-[#4E7D46]/50 hover:bg-[#4E7D46]/5">
-      <Icon className="size-3.5 shrink-0 text-[#4E7D46]" />
-      <span className="truncate text-foreground/80">{item.label}</span>
-    </div>
-  );
-
-  if (href) {
-    return (
-      <Link className="block" href={href}>
-        {content}
-      </Link>
-    );
-  }
-
-  return content;
-};
-
 const TurnView = ({ turn }: { turn: Turn }) => {
   const hasCitations = turn.citations && turn.citations.length > 0;
   const showResources = turn.status === "done" && hasCitations;
+  const mode = turn.agentMode ? AGENT_MODE_BY_ID[turn.agentMode] : undefined;
 
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <p className="max-w-[85%] rounded-lg bg-foreground/10 px-3 py-2 text-foreground text-sm">
-          {turn.question}
-        </p>
+        <div className="flex max-w-[85%] flex-col items-end gap-1.5">
+          {mode ? (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-medium text-[11px]",
+                mode.chipClass
+              )}
+            >
+              <PixelDiscoBall className="size-3.5" type={mode.id} />
+              {mode.name}
+            </span>
+          ) : null}
+          <p className="rounded-lg bg-foreground/10 px-3 py-2 text-foreground text-sm">
+            {turn.question}
+          </p>
+        </div>
       </div>
       <div className="space-y-2">
         <TurnAnswer turn={turn} />
-        {showResources && <ResourcesButton evidence={turn.citations!} />}
+        {showResources ? <EvidenceList evidence={turn.citations!} /> : null}
       </div>
     </div>
   );
@@ -292,55 +200,35 @@ export const Transcript = ({ turns }: { turns: readonly Turn[] }) => (
 
 /** Empty-state suggested prompts; clicking one seeds the composer draft. */
 export const ExamplePrompts = ({
+  mode,
   onPick,
 }: {
+  mode?: AgentMode;
   onPick: (text: string) => void;
-}) => (
-  <div className="space-y-3">
-    <p className="text-center text-muted-foreground/60 text-xs">
-      Try these examples
-    </p>
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {EXAMPLES.map((example) => (
-        <button
-          className="rounded-xl border border-foreground/8 px-3.5 py-2.5 text-left text-muted-foreground text-sm transition-all duration-150 hover:border-foreground/15 hover:bg-muted/60 hover:text-foreground focus-visible:outline-none dark:border-white/8 dark:hover:border-white/15 dark:hover:bg-white/[0.04]"
-          key={example}
-          onClick={() => onPick(example)}
-          type="button"
-        >
-          {example}
-        </button>
-      ))}
-    </div>
-  </div>
-);
+}) => {
+  const active = mode ? AGENT_MODE_BY_ID[mode] : undefined;
+  const examples = active?.examples ?? EXAMPLES;
 
-const AGENTS = [
-  {
-    id: "explorer" as const,
-    name: "Explorer",
-    description: "A new adventure",
-    colorClass: "text-[#ff3366]",
-  },
-  {
-    id: "navigator" as const,
-    name: "Navigator",
-    description: "A new adventure",
-    colorClass: "text-[#00a3ff]",
-  },
-  {
-    id: "pioneer" as const,
-    name: "Pioneer",
-    description: "Charting unknown territories",
-    colorClass: "text-[#10b981]",
-  },
-  {
-    id: "voyager" as const,
-    name: "Voyager",
-    description: "Journeying through the cosmos",
-    colorClass: "text-[#ff6600]",
-  },
-];
+  return (
+    <div className="space-y-3">
+      <p className="text-center text-muted-foreground/60 text-xs">
+        {active ? `Try ${active.name}` : "Try these examples"}
+      </p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {examples.map((example) => (
+          <button
+            className="rounded-xl border border-foreground/8 px-3.5 py-2.5 text-left text-muted-foreground text-sm transition-all duration-150 hover:border-foreground/15 hover:bg-muted/60 hover:text-foreground focus-visible:outline-none dark:border-white/8 dark:hover:border-white/15 dark:hover:bg-white/[0.04]"
+            key={example}
+            onClick={() => onPick(example)}
+            type="button"
+          >
+            {example}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
 
 /** Auto-resizing textarea + send button. Enter submits, Shift+Enter newlines. */
 export const Composer = ({
@@ -348,17 +236,20 @@ export const Composer = ({
   onChange,
   onSubmit,
   busy,
+  selectedMode,
+  onModeChange,
 }: {
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
   busy: boolean;
+  selectedMode?: AgentMode;
+  onModeChange: (mode: AgentMode | undefined) => void;
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const hydrated = useHydrated();
 
-  const [selectedAgent, setSelectedAgent] = useState<AgentType | null>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
@@ -371,9 +262,10 @@ export const Composer = ({
 
   const hasContent = value.trim().length > 0;
   const canSubmit = hydrated && hasContent && !busy;
+  const activeMode = selectedMode ? AGENT_MODE_BY_ID[selectedMode] : undefined;
 
-  const handleAgentSelect = (agent: AgentType) => {
-    setSelectedAgent(agent);
+  const handleAgentSelect = (agent: AgentMode) => {
+    onModeChange(agent);
     setDropdownOpen(false);
     if (value === "/") {
       onChange("");
@@ -385,14 +277,6 @@ export const Composer = ({
 
   const handleSendMessage = () => {
     onSubmit();
-  };
-
-  const getPlaceholderText = () => {
-    if (selectedAgent === "explorer") return "Ask Explorer…";
-    if (selectedAgent === "navigator") return "Ask Navigator…";
-    if (selectedAgent === "pioneer") return "Ask Pioneer…";
-    if (selectedAgent === "voyager") return "Ask Voyager…";
-    return "Ask a question…";
   };
 
   return (
@@ -410,7 +294,7 @@ export const Composer = ({
               Choose Agent
             </div>
             <div className="flex flex-col gap-0.5">
-              {AGENTS.map((agent, index) => {
+              {AGENT_MODES.map((agent, index) => {
                 const isHighlighted = index === highlightedIndex;
                 return (
                   <button
@@ -456,32 +340,27 @@ export const Composer = ({
       >
         <div className="flex flex-col gap-2 px-3 pt-3 pb-2">
           <div className="flex min-h-[2.5rem] w-full items-center gap-2 pl-1">
-            {selectedAgent && (
+            {activeMode ? (
               <button
                 className={cn(
                   "flex shrink-0 cursor-pointer select-none items-center justify-center gap-1.5 rounded-lg py-0.5 pr-2 pl-1.5 font-semibold text-xs transition-opacity hover:opacity-85",
-                  selectedAgent === "explorer" &&
-                    "bg-[#ffecf0] text-[#e6005c] dark:bg-[#330014] dark:text-[#ff80aa]",
-                  selectedAgent === "navigator" &&
-                    "bg-[#e5f6ff] text-[#007acc] dark:bg-[#001f33] dark:text-[#80d4ff]",
-                  selectedAgent === "pioneer" &&
-                    "bg-[#ecfdf5] text-[#047857] dark:bg-[#064e3b]/30 dark:text-[#34d399]",
-                  selectedAgent === "voyager" &&
-                    "bg-[#fff0e5] text-[#cc5200] dark:bg-[#331400] dark:text-[#ffb380]"
+                  activeMode.chipClass
                 )}
                 onClick={() => {
-                  setSelectedAgent(null);
-                  onChange("/");
+                  setDropdownOpen(true);
+                  setHighlightedIndex(
+                    AGENT_MODES.findIndex((mode) => mode.id === selectedMode)
+                  );
                   if (textareaRef.current) {
                     textareaRef.current.focus();
                   }
                 }}
                 type="button"
               >
-                <PixelDiscoBall className="size-4" type={selectedAgent} />
-                <span>/{selectedAgent}</span>
+                <PixelDiscoBall className="size-4" type={activeMode.id} />
+                <span>{activeMode.name}</span>
               </button>
-            )}
+            ) : null}
             <textarea
               className="block w-full flex-1 resize-none overflow-hidden border-0 bg-transparent py-1 text-base text-foreground leading-relaxed outline-none placeholder:text-muted-foreground focus:ring-0"
               onBlur={(e) => {
@@ -510,19 +389,22 @@ export const Composer = ({
                 if (dropdownOpen) {
                   if (e.key === "ArrowDown") {
                     e.preventDefault();
-                    setHighlightedIndex((prev) => (prev + 1) % AGENTS.length);
+                    setHighlightedIndex(
+                      (prev) => (prev + 1) % AGENT_MODES.length
+                    );
                     return;
                   }
                   if (e.key === "ArrowUp") {
                     e.preventDefault();
                     setHighlightedIndex(
-                      (prev) => (prev - 1 + AGENTS.length) % AGENTS.length
+                      (prev) =>
+                        (prev - 1 + AGENT_MODES.length) % AGENT_MODES.length
                     );
                     return;
                   }
                   if (e.key === "Enter") {
                     e.preventDefault();
-                    const agent = AGENTS[highlightedIndex];
+                    const agent = AGENT_MODES[highlightedIndex];
                     if (agent) {
                       handleAgentSelect(agent.id);
                     }
@@ -539,13 +421,17 @@ export const Composer = ({
                   e.preventDefault();
                   handleSendMessage();
                 }
-                if (e.key === "Backspace" && value === "" && selectedAgent) {
+                if (
+                  e.key === "Backspace" &&
+                  value === "" &&
+                  selectedMode !== undefined
+                ) {
                   e.preventDefault();
-                  setSelectedAgent(null);
+                  onModeChange(undefined);
                   onChange("/");
                 }
               }}
-              placeholder={getPlaceholderText()}
+              placeholder={activeMode?.placeholder ?? "Ask a question..."}
               ref={setTextarea}
               rows={1}
               style={{ minHeight: "1.5em" }}

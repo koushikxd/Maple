@@ -1,10 +1,15 @@
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
+type ThinkingIndicatorProps = React.SVGProps<SVGSVGElement> & {
+  color?: string;
+};
+
 export function ThinkingIndicator({
   className,
+  color = "#4E7D46",
   ...props
-}: React.SVGProps<SVGSVGElement>) {
+}: ThinkingIndicatorProps) {
   return (
     <svg
       className={cn("h-6 w-6", className)}
@@ -48,7 +53,7 @@ export function ThinkingIndicator({
       </defs>
 
       {/* Off cells */}
-      <g fill="#FEFEFE" opacity="0.15">
+      <g fill={color} opacity="0.15">
         <rect height="20" rx="2" width="20" x="0" y="0" />
         <rect height="20" rx="2" width="20" x="24" y="0" />
         <rect height="20" rx="2" width="20" x="48" y="0" />
@@ -68,7 +73,7 @@ export function ThinkingIndicator({
       </g>
 
       {/* On cells with animation */}
-      <g fill="#FEFEFE" filter="url(#hdr-glow)">
+      <g fill={color} filter="url(#hdr-glow)">
         <rect height="20" rx="2" width="20" x="0" y="0">
           <animate
             attributeName="opacity"

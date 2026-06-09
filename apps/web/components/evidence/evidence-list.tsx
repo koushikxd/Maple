@@ -52,7 +52,7 @@ const hrefFor = (item: Evidence): string | null => {
 };
 
 const CHIP_CLASS =
-  "group inline-flex max-w-full items-center gap-1.5 rounded-lg border border-[#4E7D46]/40 bg-background px-2 py-1 text-xs transition-colors";
+  "group inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1 text-xs transition-colors";
 
 const Chip = ({ item }: { item: Evidence }) => {
   const { icon: Icon, tag } = KIND_META[item.kind];
@@ -60,9 +60,9 @@ const Chip = ({ item }: { item: Evidence }) => {
 
   const body = (
     <>
-      <Icon aria-hidden className="size-3 shrink-0 text-[#4E7D46]" />
+      <Icon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
       <span className="truncate text-foreground/80">{item.label}</span>
-      <span className="shrink-0 font-mono text-[#4E7D46]/70 text-[9px] uppercase tracking-wider">
+      <span className="shrink-0 font-mono text-[9px] text-muted-foreground/70 uppercase tracking-wider">
         {tag}
       </span>
     </>
@@ -71,7 +71,7 @@ const Chip = ({ item }: { item: Evidence }) => {
   if (href) {
     return (
       <Link
-        className={cn(CHIP_CLASS, "hover:border-[#4E7D46] hover:bg-muted")}
+        className={cn(CHIP_CLASS, "hover:border-foreground/20 hover:bg-muted")}
         href={href}
       >
         {body}

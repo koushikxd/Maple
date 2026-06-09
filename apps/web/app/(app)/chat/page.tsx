@@ -10,7 +10,8 @@ import {
 import { useScrollToBottom } from "@/hooks/use-scroll-to-bottom";
 
 const Page = () => {
-  const { turns, busy, draft, setDraft, send } = useAssistant();
+  const { turns, busy, draft, setDraft, selectedMode, setSelectedMode, send } =
+    useAssistant();
   const {
     ref: scrollRef,
     isAtBottom,
@@ -37,10 +38,12 @@ const Page = () => {
             <Composer
               busy={busy}
               onChange={setDraft}
+              onModeChange={setSelectedMode}
               onSubmit={send}
+              selectedMode={selectedMode}
               value={draft}
             />
-            <ExamplePrompts onPick={setDraft} />
+            <ExamplePrompts mode={selectedMode} onPick={setDraft} />
           </div>
         </div>
       ) : (
@@ -65,7 +68,9 @@ const Page = () => {
               <Composer
                 busy={busy}
                 onChange={setDraft}
+                onModeChange={setSelectedMode}
                 onSubmit={send}
+                selectedMode={selectedMode}
                 value={draft}
               />
             </div>
