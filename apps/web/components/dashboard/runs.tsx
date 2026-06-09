@@ -77,7 +77,7 @@ const SegmentedBar = ({
           );
         })}
       </div>
-      <span className="w-8 text-right font-mono text-muted-foreground text-xs tabular-nums">
+      <span className="w-8 text-right font-pixel text-muted-foreground text-xs">
         {status === "processing" ? "—" : `${pct}%`}
       </span>
     </div>

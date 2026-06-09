@@ -48,7 +48,7 @@ export function ThinkingIndicator({
       </defs>
 
       {/* Off cells */}
-      <g fill="#4E7D46" opacity="0.15">
+      <g fill="#FEFEFE" opacity="0.15">
         <rect height="20" rx="2" width="20" x="0" y="0" />
         <rect height="20" rx="2" width="20" x="24" y="0" />
         <rect height="20" rx="2" width="20" x="48" y="0" />
@@ -68,7 +68,7 @@ export function ThinkingIndicator({
       </g>
 
       {/* On cells with animation */}
-      <g fill="#4E7D46" filter="url(#hdr-glow)">
+      <g fill="#FEFEFE" filter="url(#hdr-glow)">
         <rect height="20" rx="2" width="20" x="0" y="0">
           <animate
             attributeName="opacity"

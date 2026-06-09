@@ -185,11 +185,9 @@ export const FindingsByTypePanel = ({
                 />
               </div>
               <div className="flex items-baseline gap-2">
-                <span className="font-bold font-mono text-2xl tabular-nums tracking-tight">
-                  {count}
-                </span>
+                <span className="font-pixel text-2xl">{count}</span>
                 {active && (
-                  <span className="font-mono text-muted-foreground text-xs">
+                  <span className="text-muted-foreground text-xs">
                     ({pct}%)
                   </span>
                 )}
@@ -326,9 +324,9 @@ export const SourceBars = ({
                               Active Runs
                             </span>
                           </div>
-                          <span className="font-bold font-mono text-foreground tabular-nums">
+                          <span className="font-pixel text-foreground">
                             {value}{" "}
-                            <span className="font-normal text-[10px] text-muted-foreground">
+                            <span className="font-normal font-sans text-[10px] text-muted-foreground">
                               ({pct}%)
                             </span>
                           </span>
@@ -349,7 +347,7 @@ export const SourceBars = ({
                   position="insideLeft"
                 />
                 <LabelList
-                  className="fill-foreground font-bold font-mono text-xs"
+                  className="fill-foreground font-pixel text-xs"
                   dataKey="count"
                   offset={12}
                   position="right"

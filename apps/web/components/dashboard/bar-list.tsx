@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/utils";
 
-const SEGMENTS = Array.from({ length: 30 }, (_, i) => `segment-${i}`);
+const SEGMENTS = Array.from({ length: 52 }, (_, i) => `segment-${i}`);
 
 export type BarItem = {
   key: string;
@@ -30,17 +30,15 @@ export const BarList = ({
       {items.map((item) => {
         const pct = denom > 0 ? Math.round((item.value / denom) * 100) : 0;
         return (
-          <li className="space-y-1.5" key={item.key}>
+          <li className="space-y-3.5" key={item.key}>
             <div className="flex items-center justify-between gap-2 text-sm">
               <span className="truncate text-muted-foreground">
                 {item.label}
               </span>
-              <span className="flex shrink-0 items-baseline gap-2">
-                <span className="font-medium font-mono tabular-nums">
-                  {item.value}
-                </span>
-                <span className="w-8 text-right font-mono text-muted-foreground text-xs tabular-nums">
-                  {pct}%
+              <span className="flex shrink-0 items-center gap-2 text-xs">
+                <span className="font-pixel">{item.value}</span>
+                <span className="w-8 text-right font-pixel text-muted-foreground">
+                  ({pct}%)
                 </span>
               </span>
             </div>
@@ -50,7 +48,7 @@ export const BarList = ({
                   const isActive = i < Math.round((pct * 30) / 100);
                   return (
                     <div
-                      className="h-4 w-1 rounded-[1px] transition-colors"
+                      className="h-8 w-1 rounded-[1px] transition-colors"
                       key={segment}
                       style={{
                         backgroundColor: item.color,

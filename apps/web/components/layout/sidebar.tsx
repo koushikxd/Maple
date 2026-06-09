@@ -9,7 +9,6 @@ import {
   SidebarHeader,
   SidebarMenu,
   SidebarMenuItem,
-  SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar";
 
@@ -26,12 +25,12 @@ const SidebarToggleButton = () => {
   if (state === "expanded") {
     return (
       <Button
-        className="absolute top-1/2 right-2 size-8 -translate-y-1/2 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+        className="absolute top-1/2 right-2 size-8 -translate-y-1/2 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
         onClick={toggleSidebar}
         size="icon"
         variant="ghost"
       >
-        <PanelLeftClose className="size-4" />
+        <PanelLeftClose className="mb-1 size-4" strokeWidth={1.2} />
         <span className="sr-only">Toggle Sidebar</span>
       </Button>
     );
@@ -66,19 +65,18 @@ export const AppSidebar = () => {
     : undefined;
 
   return (
-    <Sidebar collapsible="icon" variant="inset">
-      <SidebarHeader className="relative px-0">
+    <Sidebar className="bg-[#181818]" collapsible="icon" variant="inset">
+      <SidebarHeader className="relative bg-[#181818] px-0">
         <AppLogo />
         <SidebarToggleButton />
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent className="bg-[#181818]">
         <ProjectSwitcher />
-        <SidebarSeparator className="mx-auto my-2 w-8 group-data-[collapsible=icon]:w-4" />
         {nav.map((group, index) => (
           <NavGroup counts={counts} group={group} key={group.label ?? index} />
         ))}
       </SidebarContent>
-      <SidebarFooter className="px-0">
+      <SidebarFooter className="bg-[#181818] px-0">
         <SidebarMenu>
           <SidebarMenuItem>
             <UserMenu />

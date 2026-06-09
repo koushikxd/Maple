@@ -33,6 +33,7 @@
     "date-fns": "4.3.0",
     "embla-carousel-react": "8.6.0",
     "evlog": "^2.18.1",
+    "geist": "^1.7.1",
     "input-otp": "1.4.2",
     "lucide-react": "1.16.0",
     "motion": "^12.40.0",

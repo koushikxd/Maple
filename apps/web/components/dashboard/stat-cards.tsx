@@ -26,7 +26,7 @@ const Stat = ({
   className?: string;
 }) => (
   <div className="space-y-2 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-    <p className="font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+    <p className="font-medium text-[10px] text-muted-foreground uppercase tracking-widest">
       {label}
     </p>
     <div className={cn("font-semibold text-2xl tabular-nums", className)}>

@@ -1,4 +1,6 @@
-import { Geist_Mono, IBM_Plex_Sans, Inter } from "next/font/google";
+import { GeistPixelSquare } from "geist/font/pixel";
+import { Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 
 import "@/app/globals.css";
 import { ConvexClientProvider } from "@/components/providers/convex";
@@ -7,12 +9,12 @@ import { Toaster } from "@/components/ui/sonner";
 import { getToken } from "@/lib/auth-server";
 import { cn } from "@/lib/utils";
 
-const ibmPlexSansHeading = IBM_Plex_Sans({
-  subsets: ["latin"],
-  variable: "--font-heading",
+const satoshi = localFont({
+  src: "./fonts/Satoshi-Variable.woff2",
+  variable: "--font-sans",
+  weight: "300 900",
+  display: "swap",
 });
-
-const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
 const fontMono = Geist_Mono({
   subsets: ["latin"],
@@ -30,8 +32,8 @@ export const RootLayout = async ({
         "antialiased",
         fontMono.variable,
         "font-sans",
-        inter.variable,
-        ibmPlexSansHeading.variable
+        satoshi.variable,
+        GeistPixelSquare.variable
       )}
       lang="en"
       suppressHydrationWarning

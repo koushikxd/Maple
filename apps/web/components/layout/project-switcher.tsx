@@ -63,7 +63,7 @@ export const AppLogo = () => (
         size="lg"
       >
         <Logo />
-        <span className="ml-2 min-w-0 flex-1 truncate text-left font-heading font-semibold text-lg capitalize">
+        <span className="ml-1 min-w-0 flex-1 truncate text-left font-heading font-semibold text-lg capitalize">
           Maple
         </span>
       </SidebarMenuButton>
@@ -184,7 +184,11 @@ export const ProjectSwitcher = () => {
                   <span className="min-w-0 flex-1 truncate text-left font-medium">
                     {activeName}
                   </span>
-                  <ChevronsUpDownIcon aria-hidden className="ml-auto size-4" />
+                  <ChevronsUpDownIcon
+                    aria-hidden
+                    className="ml-auto size-4"
+                    strokeWidth={1.2}
+                  />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent

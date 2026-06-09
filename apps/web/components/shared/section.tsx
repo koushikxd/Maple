@@ -41,16 +41,9 @@ export const Section = ({
   }
 
   return (
-    <section
-      className={cn(
-        "overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10",
-        className
-      )}
-    >
-      <header className="flex h-12 items-center justify-between gap-3 border-foreground/[0.06] border-b px-5">
-        <p className="font-medium font-mono text-muted-foreground text-xs uppercase tracking-[0.18em]">
-          {title}
-        </p>
+    <section className={cn("overflow-hidden rounded-xl bg-card", className)}>
+      <header className="flex h-12 items-center justify-between gap-3 border-foreground/[0.06] pr-3 pl-5!">
+        <p className="font-medium text-muted-foreground text-sm">{title}</p>
         {actions ? (
           <div className="flex items-center gap-2">{actions}</div>
         ) : null}

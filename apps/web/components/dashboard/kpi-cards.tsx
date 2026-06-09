@@ -21,9 +21,9 @@ const Delta = ({ pct }: { pct: number | undefined }) => {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 font-medium font-mono text-xs tabular-nums",
+        "inline-flex items-center gap-1 font-medium text-xs tabular-nums",
         rising
-          ? "text-emerald-500 dark:text-[#8fcd97]"
+          ? "text-emerald-500 dark:text-[#0AC254]"
           : "text-red-500 dark:text-[#e28a8c]"
       )}
     >
@@ -87,13 +87,13 @@ const Card = ({
 }) => (
   <div
     className={cn(
-      "group relative flex flex-col justify-between gap-4 rounded-xl border border-border/40 bg-card p-4 transition-all duration-300 hover:border-border hover:shadow-[0_8px_30px_rgba(0,0,0,0.02)] dark:hover:shadow-[0_8px_30px_rgba(0,0,0,0.15)]",
+      "group relative flex flex-col justify-between gap-4 rounded-xl border-border/40 bg-card p-4 transition-all duration-300 hover:border-hover:shadow-[0_8px_30px_rgba(0,0,0,0.02)] dark:hover:shadow-[0_8px_30px_rgba(0,0,0,0.15)]",
       className
     )}
   >
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="font-mono font-semibold text-[10px] text-muted-foreground/80 uppercase tracking-wider">
+        <p className="font-semibold text-[10px] text-muted-foreground/80 uppercase tracking-wider">
           {label}
         </p>
         {extra}
@@ -120,10 +120,10 @@ const MetricCard = ({
     label.toLowerCase() === "error rate" && Number.parseFloat(value) === 0;
 
   const extra = isErrorRateZero ? (
-    <span className="inline-flex items-center gap-1.5 font-mono font-semibold text-[10px] text-emerald-500 uppercase tracking-wider dark:text-[#8fcd97]">
+    <span className="inline-flex items-center gap-1.5 font-semibold text-[10px] text-emerald-500 uppercase tracking-wider dark:text-[#0AC254]">
       <span className="relative flex size-1.5 shrink-0">
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 dark:bg-[#8fcd97]/75" />
-        <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500 dark:bg-[#8fcd97]" />
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 dark:bg-[#0AC254]/75" />
+        <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500 dark:bg-[#0AC254]" />
       </span>
       Healthy
     </span>
@@ -134,7 +134,7 @@ const MetricCard = ({
   return (
     <Card extra={extra} label={label}>
       <div className="flex items-end justify-between gap-2">
-        <div className="font-bold text-2xl text-foreground tabular-nums leading-none tracking-tight">
+        <div className="font-pixel text-2xl text-foreground leading-none">
           {value}
         </div>
         <Sparkline color={color} values={spark} />
@@ -164,21 +164,21 @@ export const KpiCards = ({ kpis, severity, trend }: KpiCardsProps) => {
   const verdictValue = (() => {
     if (kpis.verdict === "passed") {
       return (
-        <span className="bg-gradient-to-r from-emerald-600 to-teal-400 bg-clip-text font-bold text-2xl text-transparent tracking-tight dark:from-[#8fcd97] dark:to-teal-300">
+        <span className="bg-teal-400 bg-clip-text font-medium text-2xl text-transparent tracking-tight dark:bg-[#02A5F4]">
           Passed
         </span>
       );
     }
     if (kpis.verdict === "failed") {
       return (
-        <span className="bg-gradient-to-r from-red-600 to-rose-400 bg-clip-text font-bold text-2xl text-transparent tracking-tight dark:from-[#e28a8c] dark:to-rose-300">
+        <span className="bg-rose-400 bg-clip-text font-medium text-2xl text-transparent tracking-tight dark:bg-rose-300">
           Regression
         </span>
       );
     }
     if (kpis.verdict === "inconclusive") {
       return (
-        <span className="bg-gradient-to-r from-amber-600 to-yellow-400 bg-clip-text font-bold text-2xl text-transparent tracking-tight dark:from-[#d6a78f] dark:to-yellow-300">
+        <span className="bg-yellow-400 bg-clip-text font-medium text-2xl text-transparent tracking-tight dark:bg-yellow-300">
           Inconclusive
         </span>
       );
@@ -198,10 +198,10 @@ export const KpiCards = ({ kpis, severity, trend }: KpiCardsProps) => {
   const verdictExtra = (() => {
     if (kpis.verdict === "passed") {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-0.5 font-mono font-semibold text-[9px] text-emerald-600 uppercase tracking-wider shadow-[0_0_12px_rgba(16,185,129,0.08)] backdrop-blur-md dark:border-emerald-500/25 dark:bg-emerald-950/20 dark:text-[#8fcd97]">
+        <span className="inline-flex items-center gap-1.5 rounded-full border-emerald-500/20 bg-emerald-500/5 px-2.5 py-0.5 font-semibold text-[9px] text-emerald-600 uppercase tracking-wider dark:border-emerald-500/25 dark:bg-emerald-950/20 dark:text-[#0AC254]">
           <span className="relative flex size-1.5 shrink-0">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 dark:bg-[#8fcd97]/75" />
-            <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500 dark:bg-[#8fcd97]" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 dark:bg-[#0AC254]/75" />
+            <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500 dark:bg-[#0AC254]" />
           </span>
           Healthy
         </span>
@@ -209,7 +209,7 @@ export const KpiCards = ({ kpis, severity, trend }: KpiCardsProps) => {
     }
     if (kpis.verdict === "failed") {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/20 bg-red-500/5 px-2.5 py-0.5 font-mono font-semibold text-[9px] text-red-600 uppercase tracking-wider shadow-[0_0_12px_rgba(239,68,68,0.08)] backdrop-blur-md dark:border-red-500/25 dark:bg-red-950/20 dark:text-[#e28a8c]">
+        <span className="inline-flex items-center gap-1.5 rounded-full border-red-500/20 bg-red-500/5 px-2.5 py-0.5 font-semibold text-[9px] text-red-600 uppercase tracking-wider shadow-[0_0_12px_rgba(239,68,68,0.08)] backdrop-blur-md dark:border-red-500/25 dark:bg-red-950/20 dark:text-[#e28a8c]">
           <span className="relative flex size-1.5 shrink-0">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75 dark:bg-[#e28a8c]/75" />
             <span className="relative inline-flex size-1.5 rounded-full bg-red-500 dark:bg-[#e28a8c]" />
@@ -220,7 +220,7 @@ export const KpiCards = ({ kpis, severity, trend }: KpiCardsProps) => {
     }
     if (kpis.verdict === "inconclusive") {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/20 bg-amber-500/5 px-2.5 py-0.5 font-mono font-semibold text-[9px] text-amber-600 uppercase tracking-wider shadow-[0_0_12px_rgba(245,158,11,0.08)] backdrop-blur-md dark:border-amber-500/25 dark:bg-amber-950/20 dark:text-[#d6a78f]">
+        <span className="inline-flex items-center gap-1.5 rounded-full border-amber-500/20 bg-amber-500/5 px-2.5 py-0.5 font-semibold text-[9px] text-amber-600 uppercase tracking-wider shadow-[0_0_12px_rgba(245,158,11,0.08)] backdrop-blur-md dark:border-amber-500/25 dark:bg-amber-950/20 dark:text-[#d6a78f]">
           <span className="relative flex size-1.5 shrink-0">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75 dark:bg-[#d6a78f]/75" />
             <span className="relative inline-flex size-1.5 rounded-full bg-amber-500 dark:bg-[#d6a78f]" />
@@ -231,7 +231,7 @@ export const KpiCards = ({ kpis, severity, trend }: KpiCardsProps) => {
     }
     if (kpis.reportStatus === "generating") {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/20 bg-blue-500/5 px-2.5 py-0.5 font-mono font-semibold text-[9px] text-blue-600 uppercase tracking-wider shadow-[0_0_12px_rgba(59,130,246,0.08)] backdrop-blur-md dark:border-blue-500/25 dark:bg-blue-950/20 dark:text-[#8fb0d7]">
+        <span className="inline-flex items-center gap-1.5 rounded-full border-blue-500/20 bg-blue-500/5 px-2.5 py-0.5 font-semibold text-[9px] text-blue-600 uppercase tracking-wider shadow-[0_0_12px_rgba(59,130,246,0.08)] backdrop-blur-md dark:border-blue-500/25 dark:bg-blue-950/20 dark:text-[#8fb0d7]">
           <span className="relative flex size-1.5 shrink-0">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75 dark:bg-[#8fb0d7]/75" />
             <span className="relative inline-flex size-1.5 rounded-full bg-blue-500 dark:bg-[#8fb0d7]" />
@@ -288,14 +288,14 @@ export const KpiCards = ({ kpis, severity, trend }: KpiCardsProps) => {
 
       <Card label="Open findings">
         <div className="flex items-center justify-between gap-2">
-          <div className="font-bold text-3xl text-foreground tabular-nums leading-none tracking-tight">
+          <div className="font-pixel text-3xl text-foreground leading-none">
             {formatCount(kpis.openFindings)}
           </div>
           <div className="flex flex-col gap-1.5">
             {SEVERITY_ORDER.filter((s) => severity[s] > 0).map((s) => (
               <span
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 font-mono font-semibold text-[10px] uppercase tabular-nums tracking-wider",
+                  "inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 font-semibold text-[10px] uppercase tabular-nums tracking-wider",
                   s === "critical" &&
                     "border-red-500/10 bg-red-50 text-red-600 dark:border-red-500/10 dark:bg-red-950/40 dark:text-[#e28a8c]",
                   s === "high" &&
@@ -319,8 +319,8 @@ export const KpiCards = ({ kpis, severity, trend }: KpiCardsProps) => {
               </span>
             ))}
             {kpis.openFindings === 0 ? (
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/10 bg-emerald-50 px-1.5 py-0.5 font-mono font-semibold text-[10px] text-emerald-600 uppercase tracking-wider dark:border-emerald-500/10 dark:bg-emerald-950/30 dark:text-[#8fcd97]">
-                <span className="size-1.5 rounded-full bg-emerald-500 dark:bg-[#8fcd97]" />
+              <span className="inline-flex items-center gap-1.5 rounded-md border-emerald-500/10 bg-emerald-50 px-1.5 py-0.5 font-semibold text-[10px] text-emerald-600 uppercase tracking-wider dark:border-emerald-500/10 dark:bg-emerald-950/30 dark:text-[#0AC254]">
+                <span className="size-1.5 rounded-full bg-emerald-500 dark:bg-[#0AC254]" />
                 All Clear
               </span>
             ) : null}

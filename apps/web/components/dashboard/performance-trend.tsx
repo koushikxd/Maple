@@ -116,7 +116,7 @@ export const PerformanceTrend = ({
     >
       {trend.length > 0 ? (
         <ChartContainer
-          className="aspect-auto h-64 w-full"
+          className="aspect-auto h-60 w-full pt-2"
           config={chartConfig}
         >
           <AreaChart
@@ -147,7 +147,7 @@ export const PerformanceTrend = ({
                       <span className="text-muted-foreground">
                         {active.label}
                       </span>
-                      <span className="font-medium font-mono tabular-nums">
+                      <span className="font-pixel">
                         {active.format(Number(value))}
                       </span>
                     </div>

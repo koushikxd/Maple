@@ -121,7 +121,7 @@ const CustomTooltip = ({
     <div className="min-w-[14rem] select-none rounded-xl border border-border/80 bg-background/95 p-3 text-xs shadow-xl backdrop-blur-md transition-all duration-150">
       <div className="mb-2 flex items-center justify-between gap-4 border-border/40 border-b pb-2 font-semibold text-muted-foreground/70">
         <span>{dateStr}</span>
-        <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground/80">
+        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground/80">
           {format(meta.startedAt, "HH:mm")}
         </span>
       </div>
@@ -144,9 +144,9 @@ const CustomTooltip = ({
           <span className="font-medium text-[10px] text-muted-foreground uppercase tracking-wider">
             Request Volume
           </span>
-          <span className="font-bold font-mono text-foreground text-xl leading-none">
+          <span className="font-pixel text-foreground text-xl leading-none">
             {item.value.toLocaleString()}
-            <span className="ml-1 font-normal text-muted-foreground text-xs">
+            <span className="ml-1 font-normal font-sans text-muted-foreground text-xs">
               requests
             </span>
           </span>

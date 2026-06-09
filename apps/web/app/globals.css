@@ -29,13 +29,13 @@
   --muted-foreground: oklch(0.556 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.58 0.22 27);
+  --destructive: #fb3e61;
   --destructive-foreground: oklch(0.98 0 0);
   --success: oklch(0.62 0.17 150);
   --success-foreground: oklch(0.98 0 0);
   --warning: oklch(0.7 0.16 75);
   --warning-foreground: oklch(0.2 0 0);
-  --info: oklch(0.6 0.16 255);
+  --info: #02a5f4;
   --info-foreground: oklch(0.98 0 0);
   --border: oklch(0.91 0 0);
   --input: oklch(0.91 0 0);
@@ -57,7 +57,7 @@
   --sidebar-panel: var(--sidebar);
   --text-primary: var(--foreground);
   --text-secondary: var(--muted-foreground);
-  --color-1: oklch(0.6 0.16 255);
+  --color-1: #02a5f4;
   --color-2: oklch(0.62 0.17 150);
   --color-3: oklch(0.7 0.16 75);
   --color-4: oklch(0.58 0.2 290);
@@ -82,19 +82,19 @@
   --muted-foreground: oklch(0.57 0 0);
   --accent: oklch(0.25 0 0);
   --accent-foreground: oklch(0.97 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
+  --destructive: #fb3e61;
   --destructive-foreground: oklch(0.98 0 0);
-  --success: oklch(0.72 0.17 150);
+  --success: #0ac254;
   --success-foreground: oklch(0.98 0 0);
   --warning: oklch(0.8 0.15 80);
   --warning-foreground: oklch(0.2 0 0);
-  --info: oklch(0.7 0.15 255);
+  --info: #02a5f4;
   --info-foreground: oklch(0.98 0 0);
   --border: oklch(1 0 0 / 8%);
   --input: oklch(1 0 0 / 8%);
   --ring: oklch(0.5 0 0);
-  --chart-1: oklch(0.7 0.15 255);
-  --chart-2: oklch(0.72 0.17 150);
+  --chart-1: #02a5f4;
+  --chart-2: #0ac254;
   --chart-3: oklch(0.8 0.15 80);
   --chart-4: oklch(0.68 0.18 290);
   --chart-5: oklch(0.7 0.18 25);
@@ -170,15 +170,18 @@
   --radius-4xl: calc(var(--radius) + 16px);
   --font-sans: var(--font-sans);
   --font-heading: var(--font-sans);
+  --font-geist: var(--font-geist);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+
   body {
     @apply bg-background text-foreground;
   }
+
   html {
     @apply antialiased font-sans;
   }
@@ -188,9 +191,18 @@
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
+
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
+  }
+
+  /* Geist Pixel (Square) display face for dashboard numerals. The variable is
+       injected on <html> by next/font; @theme can't generate a utility from a
+       runtime var, so define it directly. */
+  .font-pixel {
+    font-family:
+      var(--font-geist-pixel-square), "Geist Mono", ui-monospace, monospace;
   }
 }
 
@@ -198,6 +210,7 @@
   0% {
     transform: translateX(-250%);
   }
+
   100% {
     transform: translateX(450%);
   }
@@ -207,6 +220,7 @@
   0% {
     background-position: 200% 0;
   }
+
   100% {
     background-position: -200% 0;
   }

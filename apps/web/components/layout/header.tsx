@@ -37,7 +37,7 @@ export const AppHeader = () => {
   }, []);
 
   return (
-    <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center border-b bg-background/80 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+    <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center bg-background/80 px-4 pr-3 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <Breadcrumbs />
       <div className="ml-auto flex items-center gap-2">
         <UploadDialog
@@ -45,7 +45,7 @@ export const AppHeader = () => {
           open={uploadOpen}
           trigger={
             <Button size="sm" variant="outline">
-              <CloudUploadIcon aria-hidden className="text-success" />
+              <CloudUploadIcon aria-hidden />
               Upload
               <Kbd className="ml-1">{mod}U</Kbd>
             </Button>
@@ -53,7 +53,7 @@ export const AppHeader = () => {
         />
         {isChatPage ? null : (
           <Button onClick={() => openAssistant()} size="sm" variant="outline">
-            <TwitchIcon aria-hidden className="text-info" size={16} />
+            <TwitchIcon aria-hidden size={16} />
             Ask
             <Kbd className="ml-1">{mod}K</Kbd>
           </Button>

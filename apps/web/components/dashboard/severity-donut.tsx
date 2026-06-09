@@ -88,7 +88,7 @@ export const SeverityDonut = ({ severity, className }: SeverityDonutProps) => {
                           y={viewBox.cy}
                         >
                           <tspan
-                            className="fill-foreground font-bold text-3xl tabular-nums tracking-tight"
+                            className="fill-foreground font-pixel text-3xl"
                             x={viewBox.cx}
                             y={viewBox.cy}
                           >
@@ -124,7 +124,7 @@ export const SeverityDonut = ({ severity, className }: SeverityDonutProps) => {
                     <span className="text-muted-foreground text-xs">
                       {s.label}
                     </span>
-                    <span className="font-mono font-semibold text-sm tabular-nums">
+                    <span className="font-pixel text-sm">
                       {count}{" "}
                       <span className="font-normal font-sans text-muted-foreground text-xs">
                         ({pct}%)

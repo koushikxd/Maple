@@ -16,7 +16,6 @@ import { PerformanceTrend } from "@/components/dashboard/performance-trend";
 import { RangeToggle } from "@/components/dashboard/range-toggle";
 import { ReportCard } from "@/components/dashboard/report-card";
 import { RunsTable } from "@/components/dashboard/runs";
-import { SeverityDonut } from "@/components/dashboard/severity-donut";
 import { ThroughputBar } from "@/components/dashboard/throughput-bar";
 import { FindingsEmpty } from "@/components/empty/findings";
 import { ReportsEmpty } from "@/components/empty/reports";
@@ -25,6 +24,7 @@ import { Section } from "@/components/shared/section";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UploadCard } from "@/components/upload/card";
 import { type DashboardRange, useDashboard } from "@/lib/api";
+import { SeverityDonut } from "./severity-donut";
 
 const ViewAll = ({ href }: { href: string }) => (
   <Link
@@ -71,13 +71,13 @@ const FirstRun = () => (
         </div>
 
         <div className="space-y-6">
-          <p className="font-medium font-mono text-[10px] text-muted-foreground/30 uppercase tracking-widest">
+          <p className="font-medium text-[10px] text-muted-foreground/30 uppercase tracking-widest">
             How it works
           </p>
           <div className="space-y-5">
             {steps.map(({ n, title, body }) => (
               <div className="flex items-start gap-4" key={n}>
-                <span className="mt-0.5 w-5 shrink-0 font-mono text-[10px] text-muted-foreground/30">
+                <span className="mt-0.5 w-5 shrink-0 text-[10px] text-muted-foreground/30">
                   {n}
                 </span>
                 <div className="space-y-0.5">
@@ -170,20 +170,7 @@ export const Overview = ({
 
       <div className="grid gap-4 lg:grid-cols-5">
         <PerformanceTrend className="lg:col-span-3" trend={uniqueTrend} />
-        <SeverityDonut className="lg:col-span-2" severity={severity} />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-5">
         <VerdictMix className="lg:col-span-2" verdicts={verdicts} />
-        <FindingsByTypePanel
-          byType={findingsByType}
-          className="lg:col-span-3"
-        />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-5">
-        <ThroughputBar className="lg:col-span-3" range={range} trend={trend} />
-        <SourceBars className="lg:col-span-2" sources={sources} />
       </div>
 
       <Section
@@ -202,6 +189,19 @@ export const Overview = ({
           </div>
         )}
       </Section>
+
+      <div className="grid gap-4 lg:grid-cols-5">
+        <SeverityDonut className="lg:col-span-2" severity={severity} />
+        <FindingsByTypePanel
+          byType={findingsByType}
+          className="lg:col-span-3"
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-5">
+        <ThroughputBar className="lg:col-span-3" range={range} trend={trend} />
+        <SourceBars className="lg:col-span-2" sources={sources} />
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Section

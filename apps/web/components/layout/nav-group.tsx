@@ -41,7 +41,7 @@ export const NavGroup = ({ group, counts }: NavGroupProps) => {
                   <Icon aria-hidden />
                   <span className="flex-1">{item.label}</span>
                   {count !== undefined && (
-                    <span className="ml-auto font-bold text-success">
+                    <span className="ml-auto text-muted-foreground text-xs tabular-nums">
                       {count > 10 ? "10+" : count}
                     </span>
                   )}
