@@ -20,6 +20,7 @@ import { ThroughputBar } from "@/components/dashboard/throughput-bar";
 import { FindingsEmpty } from "@/components/empty/findings";
 import { ReportsEmpty } from "@/components/empty/reports";
 import { RunsEmpty } from "@/components/empty/runs";
+import { SourceIcon } from "@/components/icons/sources";
 import { Section } from "@/components/shared/section";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UploadCard } from "@/components/upload/card";
@@ -35,6 +36,8 @@ const ViewAll = ({ href }: { href: string }) => (
     <ArrowRightIcon aria-hidden className="size-3.5" />
   </Link>
 );
+
+const SUPPORTED_SOURCES = ["k6", "jmeter", "gatling", "prometheus"];
 
 const steps = [
   {
@@ -87,6 +90,17 @@ const FirstRun = () => (
                   </p>
                 </div>
               </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-4 border-border/40 border-t pt-6">
+          <span className="font-medium text-[10px] text-muted-foreground/30 uppercase tracking-widest">
+            Works with
+          </span>
+          <div className="flex items-center gap-3 text-muted-foreground/50">
+            {SUPPORTED_SOURCES.map((source) => (
+              <SourceIcon className="size-4" key={source} source={source} />
             ))}
           </div>
         </div>
@@ -155,7 +169,7 @@ export const Overview = ({
   })();
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
+    <div className="mx-auto w-full max-w-6xl space-y-6 pb-6">
       <div className="flex items-end justify-between gap-4">
         <h1 className="font-semibold text-2xl tracking-tight">
           {data.project.name}
@@ -206,7 +220,7 @@ export const Overview = ({
       <div className="grid gap-4 lg:grid-cols-2">
         <Section
           actions={findings.length > 0 ? <ViewAll href="/findings" /> : null}
-          bodyClassName="flex min-h-0 flex-1 flex-col p-5"
+          bodyClassName="flex min-h-0 flex-1 flex-col p-5 pt-0"
           className="flex min-h-[20rem] flex-col"
           title="Open findings"
         >
@@ -219,7 +233,7 @@ export const Overview = ({
 
         <Section
           actions={reports.length > 0 ? <ViewAll href="/reports" /> : null}
-          bodyClassName="flex min-h-0 flex-1 flex-col p-5"
+          bodyClassName="flex min-h-0 flex-1 flex-col p-5 pt-0"
           className="flex min-h-[20rem] flex-col"
           title="Recent reports"
         >

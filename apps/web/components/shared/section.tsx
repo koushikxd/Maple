@@ -41,14 +41,14 @@ export const Section = ({
   }
 
   return (
-    <section className={cn("overflow-hidden rounded-xl bg-card", className)}>
-      <header className="flex h-12 items-center justify-between gap-3 border-foreground/[0.06] pr-3 pl-5!">
+    <section className={cn("overflow-hidden rounded-4xl bg-card", className)}>
+      <header className="flex h-14 items-center justify-between gap-3 border-foreground/[0.06] px-5">
         <p className="font-medium text-muted-foreground text-sm">{title}</p>
         {actions ? (
           <div className="flex items-center gap-2">{actions}</div>
         ) : null}
       </header>
-      <div className={cn("p-5", bodyClassName)}>{children}</div>
+      <div className={cn("p-5 pt-0", bodyClassName)}>{children}</div>
     </section>
   );
 };

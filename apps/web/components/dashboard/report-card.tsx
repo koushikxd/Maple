@@ -31,12 +31,12 @@ export const ReportCard = ({ action, report }: ReportCardProps) => {
   const generating = report.status === "generating";
 
   return (
-    <div className="group flex items-center gap-2 rounded-xl border border-foreground/10 px-4 py-3 transition-colors hover:border-foreground/25 hover:bg-muted/50">
+    <div className="group flex items-center gap-2 rounded-2xl bg-background p-4 transition-colors hover:border-foreground/25 hover:bg-muted/50">
       <Link
         className="flex min-w-0 flex-1 items-center gap-4"
         href={`/reports/${report._id}`}
       >
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1 space-y-3">
           <div className="flex items-center gap-2">
             {report.verdict ? (
               <Badge variant={verdictTone[report.verdict]}>

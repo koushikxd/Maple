@@ -24,7 +24,9 @@ export const UserMenu = () => {
   const router = useRouter();
   const { isMobile } = useSidebar();
 
-  const user = session?.user;
+  // Gate session-derived text on `mounted`: the session is undefined during
+  // SSR/first paint, so rendering the real user before hydration mismatches.
+  const user = mounted ? session?.user : undefined;
   const name = user?.name ?? "User";
   const email = user?.email ?? "";
   const initials =

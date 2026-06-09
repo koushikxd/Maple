@@ -59,6 +59,33 @@ function ChartContainer({
   const uniqueId = React.useId();
   const chartId = `chart-${id ?? uniqueId.replace(/:/g, "")}`;
 
+  // Only mount the chart once the wrapper has a measured, positive size.
+  // Recharts otherwise measures the node before layout settles and logs a
+  // `width(-1) height(-1)` warning on first paint.
+  const wrapperRef = React.useRef<HTMLDivElement>(null);
+  const [hasSize, setHasSize] = React.useState(false);
+
+  React.useEffect(() => {
+    const node = wrapperRef.current;
+    if (!node) {
+      return;
+    }
+
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) {
+        return;
+      }
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) {
+        setHasSize(true);
+      }
+    });
+
+    observer.observe(node);
+
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <ChartContext.Provider value={{ config }}>
       <div
@@ -68,14 +95,17 @@ function ChartContainer({
         )}
         data-chart={chartId}
         data-slot="chart"
+        ref={wrapperRef}
         {...props}
       >
         <ChartStyle config={config} id={chartId} />
-        <RechartsPrimitive.ResponsiveContainer
-          initialDimension={initialDimension}
-        >
-          {children}
-        </RechartsPrimitive.ResponsiveContainer>
+        {hasSize ? (
+          <RechartsPrimitive.ResponsiveContainer
+            initialDimension={initialDimension}
+          >
+            {children}
+          </RechartsPrimitive.ResponsiveContainer>
+        ) : null}
       </div>
     </ChartContext.Provider>
   );

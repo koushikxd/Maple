@@ -111,7 +111,7 @@ const FindingDetailView = ({ finding }: { finding: FindingDoc }) => {
       </div>
 
       {finding.recommendation ? (
-        <Section title="Recommendation">
+        <Section className="bg-background" title="Recommendation">
           <div className="space-y-2">
             <p className="font-medium text-sm">
               {finding.recommendation.title}
@@ -124,7 +124,7 @@ const FindingDetailView = ({ finding }: { finding: FindingDoc }) => {
       ) : null}
 
       {finding.evidence.length > 0 ? (
-        <Section title="Evidence">
+        <Section className="-mt-4" title="Evidence">
           <EvidenceList evidence={finding.evidence} />
         </Section>
       ) : null}

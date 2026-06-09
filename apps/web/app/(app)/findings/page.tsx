@@ -118,18 +118,18 @@ const Page = () => {
         onValueChange={onTab}
         value={status}
       >
-        <TabsList>
+        <TabsList className="rounded-2xl border-0 bg-white py-5 dark:bg-[#181818]">
           {STATUSES.map((s) => (
-            <TabsTrigger key={s.value} value={s.value}>
+            <TabsTrigger className="py-4" key={s.value} value={s.value}>
               {s.label}
             </TabsTrigger>
           ))}
         </TabsList>
 
-        <div className="mt-4 grid min-h-0 flex-1 gap-4 md:grid-cols-[minmax(0,22rem)_1fr]">
+        <div className="mt-2 grid min-h-0 flex-1 gap-4 md:grid-cols-[minmax(0,22rem)_1fr]">
           <Section
             bodyClassName="no-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
-            className="flex min-h-0 flex-col"
+            className="flex min-h-0 flex-col pb-5"
             title="Inbox"
           >
             <AnimatePresence mode="wait">

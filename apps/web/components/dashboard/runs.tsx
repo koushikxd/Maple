@@ -1,6 +1,7 @@
 import type { Id } from "@workspace/api/model";
 import Link from "next/link";
 
+import { SourceIcon } from "@/components/icons/sources";
 import { type RunStatus, runStatusTone } from "@/components/shared/tone";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -91,7 +92,7 @@ export const RunsTable = ({ action, runs }: RunsTableProps) => (
         <TableHead className="w-[16%] truncate">Name</TableHead>
         <TableHead className="w-[8%] text-center">Status</TableHead>
         <TableHead className="hidden w-[16%] sm:table-cell">Health</TableHead>
-        <TableHead className="w-[10%] text-center">Source</TableHead>
+        <TableHead className="w-[10%]">Source</TableHead>
         <TableHead className="hidden w-[10%] text-center md:table-cell">
           Requests
         </TableHead>
@@ -128,8 +129,13 @@ export const RunsTable = ({ action, runs }: RunsTableProps) => (
               status={run.status}
             />
           </TableCell>
-          <TableCell className="text-center text-muted-foreground">
-            {run.source}
+          <TableCell className="text-muted-foreground">
+            <span className="flex items-center gap-2">
+              <span className="flex w-4 shrink-0 justify-center">
+                <SourceIcon className="size-3.5" source={run.source} />
+              </span>
+              {run.source}
+            </span>
           </TableCell>
           <TableCell className="hidden text-center text-muted-foreground tabular-nums md:table-cell">
             {formatCount(run.summary.requestCount)}

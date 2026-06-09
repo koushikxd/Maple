@@ -28,6 +28,7 @@ import type {
   SourceCount,
   VerdictCounts,
 } from "@/components/dashboard/types";
+import { SourceIcon } from "@/components/icons/sources";
 import { Section } from "@/components/shared/section";
 import { verdictLabel } from "@/components/shared/tone";
 import {
@@ -245,6 +246,9 @@ const SOURCE_THEME: Record<
   },
 };
 
+// Sources with a brand logo; others (otlp) fall back to a colored dot.
+const SOURCE_ICONS_SET = new Set(["k6", "prometheus", "jmeter", "gatling"]);
+
 export const SourceBars = ({
   sources,
   className,
@@ -265,6 +269,7 @@ export const SourceBars = ({
     };
     return {
       name: theme.label,
+      source: s.source,
       count: s.count,
       fill: theme.color,
     };
@@ -309,17 +314,23 @@ export const SourceBars = ({
                         total > 0
                           ? Math.round((Number(value) / total) * 100)
                           : 0;
+                      const source = String(item.payload.source);
                       return (
                         <div className="flex w-52 items-center justify-between gap-3 text-xs">
                           <div className="flex items-center gap-2">
-                            <span
-                              className={cn(
-                                "size-2 rounded-full",
-                                SOURCE_THEME[
-                                  String(item.payload.name).toLowerCase()
-                                ]?.dotColor || "bg-primary"
-                              )}
-                            />
+                            {SOURCE_ICONS_SET.has(source) ? (
+                              <SourceIcon
+                                className="size-3 shrink-0 text-foreground"
+                                source={source}
+                              />
+                            ) : (
+                              <span
+                                className={cn(
+                                  "size-2 rounded-full",
+                                  SOURCE_THEME[source]?.dotColor || "bg-primary"
+                                )}
+                              />
+                            )}
                             <span className="font-medium text-muted-foreground">
                               Active Runs
                             </span>

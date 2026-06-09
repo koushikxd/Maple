@@ -4,6 +4,7 @@ import type { Id } from "@workspace/api/model";
 import { UploadIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { TrendChart } from "@/components/dashboard/trend";
+import { SourceIcon } from "@/components/icons/sources";
 import { GenerateReportButton } from "@/components/runs/generate-report";
 import { DeleteDialog } from "@/components/shared/delete";
 import { Section } from "@/components/shared/section";
@@ -187,8 +188,10 @@ const RunDetailView = ({
     <div className="mx-auto w-full max-w-5xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0 space-y-1">
-          <p className="font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
-            Run · {run.source}
+          <p className="flex items-center gap-1.5 font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+            Run ·
+            <SourceIcon className="size-3" source={run.source} />
+            {run.source}
           </p>
           <div className="flex items-center gap-3">
             <h1 className="truncate font-semibold text-2xl tracking-tight">

@@ -86,7 +86,7 @@ const TabsTriggerInner = ({
   return (
     <button
       className={cn(
-        "relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-3 py-1 font-medium text-muted-foreground text-sm transition-colors hover:text-foreground focus-visible:border-ring focus-visible:outline-1 focus-visible:outline-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-4xl border border-transparent px-3 py-1 font-medium text-muted-foreground text-sm transition-colors hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         "data-[state=active]:text-foreground",
         className
       )}
@@ -96,7 +96,7 @@ const TabsTriggerInner = ({
     >
       {isActive && (
         <motion.span
-          className="absolute inset-0 z-0 rounded-md bg-background shadow-sm group-data-[variant=line]/tabs-list:hidden"
+          className="absolute inset-0 z-0 rounded-xl bg-background group-data-[variant=line]/tabs-list:hidden"
           layoutId="tabs-active-bg"
           transition={{ type: "spring", bounce: 0, duration: 0.25 }}
         />

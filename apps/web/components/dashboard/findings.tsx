@@ -37,10 +37,10 @@ const Row = ({
 }) => (
   <div
     className={cn(
-      "space-y-1.5 rounded-xl border border-foreground/10 px-3.5 py-3 transition-colors",
+      "space-y-1.5 rounded-2xl border bg-background px-3.5 py-3 transition-colors",
       selected
         ? "border-foreground/25 bg-muted"
-        : "hover:border-foreground/20 hover:bg-muted/50"
+        : "border-transparent hover:border-foreground/20 hover:bg-muted/50"
     )}
   >
     <div className="flex items-center gap-2">
