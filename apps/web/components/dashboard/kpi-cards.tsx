@@ -171,7 +171,7 @@ export const KpiCards = ({ kpis, severity, trend }: KpiCardsProps) => {
     }
     if (kpis.verdict === "failed") {
       return (
-        <span className="bg-rose-400 bg-clip-text font-medium text-2xl text-transparent tracking-tight dark:bg-rose-300">
+        <span className="bg-[#fb3e61] bg-clip-text font-medium text-2xl text-transparent tracking-tight dark:bg-[#fb3e61]">
           Regression
         </span>
       );
@@ -209,10 +209,10 @@ export const KpiCards = ({ kpis, severity, trend }: KpiCardsProps) => {
     }
     if (kpis.verdict === "failed") {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border-red-500/20 bg-red-500/5 px-2.5 py-0.5 font-semibold text-[9px] text-red-600 uppercase tracking-wider shadow-[0_0_12px_rgba(239,68,68,0.08)] backdrop-blur-md dark:border-red-500/25 dark:bg-red-950/20 dark:text-[#e28a8c]">
+        <span className="inline-flex items-center gap-1.5 rounded-full border-red-500/20 bg-red-500/5 px-2.5 py-0.5 font-semibold text-[9px] text-red-600 uppercase tracking-wider dark:border-[#fb3e61]/25 dark:bg-[#fb3e61]/10 dark:text-[#fb3e61]">
           <span className="relative flex size-1.5 shrink-0">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75 dark:bg-[#e28a8c]/75" />
-            <span className="relative inline-flex size-1.5 rounded-full bg-red-500 dark:bg-[#e28a8c]" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75 dark:bg-[#fb3e61]/75" />
+            <span className="relative inline-flex size-1.5 rounded-full bg-red-500 dark:bg-[#fb3e61]" />
           </span>
           Regression
         </span>
@@ -220,7 +220,7 @@ export const KpiCards = ({ kpis, severity, trend }: KpiCardsProps) => {
     }
     if (kpis.verdict === "inconclusive") {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border-amber-500/20 bg-amber-500/5 px-2.5 py-0.5 font-semibold text-[9px] text-amber-600 uppercase tracking-wider shadow-[0_0_12px_rgba(245,158,11,0.08)] backdrop-blur-md dark:border-amber-500/25 dark:bg-amber-950/20 dark:text-[#d6a78f]">
+        <span className="inline-flex items-center gap-1.5 rounded-full border-amber-500/20 bg-amber-500/5 px-2.5 py-0.5 font-semibold text-[9px] text-amber-600 uppercase tracking-wider dark:border-amber-500/25 dark:bg-amber-950/20 dark:text-[#d6a78f]">
           <span className="relative flex size-1.5 shrink-0">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75 dark:bg-[#d6a78f]/75" />
             <span className="relative inline-flex size-1.5 rounded-full bg-amber-500 dark:bg-[#d6a78f]" />
@@ -231,7 +231,7 @@ export const KpiCards = ({ kpis, severity, trend }: KpiCardsProps) => {
     }
     if (kpis.reportStatus === "generating") {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border-blue-500/20 bg-blue-500/5 px-2.5 py-0.5 font-semibold text-[9px] text-blue-600 uppercase tracking-wider shadow-[0_0_12px_rgba(59,130,246,0.08)] backdrop-blur-md dark:border-blue-500/25 dark:bg-blue-950/20 dark:text-[#8fb0d7]">
+        <span className="inline-flex items-center gap-1.5 rounded-full border-blue-500/20 bg-blue-500/5 px-2.5 py-0.5 font-semibold text-[9px] text-blue-600 uppercase tracking-wider dark:border-blue-500/25 dark:bg-blue-950/20 dark:text-[#8fb0d7]">
           <span className="relative flex size-1.5 shrink-0">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75 dark:bg-[#8fb0d7]/75" />
             <span className="relative inline-flex size-1.5 rounded-full bg-blue-500 dark:bg-[#8fb0d7]" />
@@ -245,16 +245,16 @@ export const KpiCards = ({ kpis, severity, trend }: KpiCardsProps) => {
 
   const verdictCardClass = (() => {
     if (kpis.verdict === "passed") {
-      return "hover:shadow-[0_8px_30px_rgba(16,185,129,0.04)] dark:hover:shadow-[0_8px_30px_rgba(16,185,129,0.1)] hover:border-emerald-500/20";
+      return "hover:border-emerald-500/20";
     }
     if (kpis.verdict === "failed") {
-      return "hover:shadow-[0_8px_30px_rgba(239,68,68,0.04)] dark:hover:shadow-[0_8px_30px_rgba(239,68,68,0.1)] hover:border-red-500/20";
+      return "hover:border-red-500/20";
     }
     if (kpis.verdict === "inconclusive") {
-      return "hover:shadow-[0_8px_30px_rgba(245,158,11,0.04)] dark:hover:shadow-[0_8px_30px_rgba(245,158,11,0.1)] hover:border-amber-500/20";
+      return "hover:border-amber-500/20";
     }
     if (kpis.reportStatus === "generating") {
-      return "hover:shadow-[0_8px_30px_rgba(59,130,246,0.04)] dark:hover:shadow-[0_8px_30px_rgba(59,130,246,0.1)] hover:border-blue-500/20";
+      return "hover:border-blue-500/20";
     }
     return "";
   })();
