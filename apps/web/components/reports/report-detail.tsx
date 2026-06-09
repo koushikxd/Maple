@@ -1,11 +1,12 @@
 "use client";
 
 import type { Id } from "@workspace/api/model";
-import { RotateCwIcon } from "lucide-react";
+import { ArrowLeftIcon, RotateCwIcon } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-
 import { FindingsList } from "@/components/dashboard/findings";
 import {
   type Evidence,
@@ -22,16 +23,11 @@ import {
   verdictLabel,
   verdictTone,
 } from "@/components/shared/tone";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useGenerateReport, useJobTrace, useReport } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
 
@@ -61,34 +57,45 @@ type FindingRow = {
 };
 
 const Header = ({ report }: { report: ReportDoc }) => (
-  <div className="space-y-2">
-    <p className="font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
-      Report · updated {relativeTime(report.updatedAt)}
-    </p>
-    <div className="flex flex-wrap items-center gap-3">
-      <h1 className="font-semibold text-2xl tracking-tight">{report.title}</h1>
-      {report.verdict ? (
-        <Badge variant={verdictTone[report.verdict]}>
-          {verdictLabel[report.verdict]}
-        </Badge>
-      ) : (
-        <Badge variant={reportStatusTone[report.status]}>
-          {report.status === "generating" ? (
-            <>
-              <Spinner className="size-3" />
-              generating
-            </>
-          ) : (
-            report.status
-          )}
-        </Badge>
-      )}
-    </div>
-    {report.summary?.headline ? (
-      <p className="max-w-2xl text-muted-foreground leading-relaxed">
-        {report.summary.headline}
+  <div className="space-y-4">
+    <Link
+      className="inline-flex items-center gap-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
+      href="/reports"
+    >
+      <ArrowLeftIcon className="size-3.5" />
+      Back to reports
+    </Link>
+    <div className="space-y-2">
+      <p className="font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+        Report · updated {relativeTime(report.updatedAt)}
       </p>
-    ) : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="font-semibold text-2xl tracking-tight">
+          {report.title}
+        </h1>
+        {report.verdict ? (
+          <Badge variant={verdictTone[report.verdict]}>
+            {verdictLabel[report.verdict]}
+          </Badge>
+        ) : (
+          <Badge variant={reportStatusTone[report.status]}>
+            {report.status === "generating" ? (
+              <>
+                <Spinner className="size-3" />
+                generating
+              </>
+            ) : (
+              report.status
+            )}
+          </Badge>
+        )}
+      </div>
+      {report.summary?.headline ? (
+        <p className="max-w-2xl text-muted-foreground leading-relaxed">
+          {report.summary.headline}
+        </p>
+      ) : null}
+    </div>
   </div>
 );
 
@@ -127,6 +134,8 @@ const Failed = ({
   </Section>
 );
 
+type ReportTab = "overview" | "findings" | "trace";
+
 const Ready = ({
   report,
   findings,
@@ -135,60 +144,101 @@ const Ready = ({
   report: ReportDoc;
   findings: readonly FindingRow[];
   steps: readonly TraceStep[];
-}) => (
-  <div className="space-y-6">
-    {report.summary?.body ? (
-      <Section title="Summary">
-        <p className="whitespace-pre-wrap text-foreground/90 text-sm leading-relaxed">
-          {report.summary.body}
-        </p>
-      </Section>
-    ) : null}
+}) => {
+  const [activeTab, setActiveTab] = useState<ReportTab>("overview");
 
-    {report.recommendation ? (
-      <Section title="Recommendation">
-        <div className="space-y-2">
-          <p className="font-medium text-sm">{report.recommendation.title}</p>
-          <p className="whitespace-pre-wrap text-muted-foreground text-sm leading-relaxed">
-            {report.recommendation.body}
-          </p>
-        </div>
-      </Section>
-    ) : null}
+  const tabs: { value: ReportTab; label: string; show: boolean }[] = [
+    { value: "overview", label: "Overview", show: true },
+    { value: "findings", label: "Findings", show: true },
+    { value: "trace", label: "Analysis Trace", show: steps.length > 0 },
+  ];
 
-    {report.evidence.length > 0 ? (
-      <Section title="Evidence">
-        <EvidenceList evidence={report.evidence} />
-      </Section>
-    ) : null}
+  const visibleTabs = tabs.filter((t) => t.show);
 
-    <Section title={`Findings · ${findings.length}`}>
-      {findings.length > 0 ? (
-        <FindingsList findings={findings} />
-      ) : (
-        <p className="py-2 text-muted-foreground text-sm">
-          No findings were raised for this report.
-        </p>
-      )}
-    </Section>
+  return (
+    <div className="space-y-6">
+      <Tabs
+        className="flex min-h-0 flex-1 flex-col"
+        onValueChange={(next) => setActiveTab(next as ReportTab)}
+        value={activeTab}
+      >
+        <TabsList>
+          {visibleTabs.map((t) => (
+            <TabsTrigger key={t.value} value={t.value}>
+              {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
-    {steps.length > 0 ? (
-      <Accordion collapsible type="single">
-        <AccordionItem
-          className="overflow-hidden rounded-xl border-none bg-card ring-1 ring-foreground/10"
-          value="trace"
-        >
-          <AccordionTrigger className="px-5 font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest hover:no-underline">
-            Analysis trace · {steps.length} steps
-          </AccordionTrigger>
-          <AccordionContent className="px-5 pb-1">
-            <Trace steps={steps} />
-          </AccordionContent>
-        </AccordionItem>
-      </Accordion>
-    ) : null}
-  </div>
-);
+        <AnimatePresence mode="wait">
+          <TabsContent asChild forceMount key={activeTab} value={activeTab}>
+            <motion.div
+              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+              className="mt-4 flex h-full flex-col"
+              exit={{
+                opacity: 0,
+                y: -4,
+                filter: "blur(2px)",
+                pointerEvents: "none",
+              }}
+              initial={{ opacity: 0, y: 4, filter: "blur(2px)" }}
+              transition={{ duration: 0.2 }}
+            >
+              {activeTab === "overview" ? (
+                <div className="space-y-6">
+                  {report.summary?.body ? (
+                    <Section title="Summary">
+                      <p className="whitespace-pre-wrap text-foreground/90 text-sm leading-relaxed">
+                        {report.summary.body}
+                      </p>
+                    </Section>
+                  ) : null}
+
+                  {report.recommendation ? (
+                    <Section title="Recommendation">
+                      <div className="space-y-2">
+                        <p className="font-medium text-sm">
+                          {report.recommendation.title}
+                        </p>
+                        <p className="whitespace-pre-wrap text-muted-foreground text-sm leading-relaxed">
+                          {report.recommendation.body}
+                        </p>
+                      </div>
+                    </Section>
+                  ) : null}
+
+                  {report.evidence.length > 0 ? (
+                    <Section title="Evidence">
+                      <EvidenceList evidence={report.evidence} />
+                    </Section>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {activeTab === "findings" ? (
+                <Section title={`Findings · ${findings.length}`}>
+                  {findings.length > 0 ? (
+                    <FindingsList findings={findings} />
+                  ) : (
+                    <p className="py-2 text-muted-foreground text-sm">
+                      No findings were raised for this report.
+                    </p>
+                  )}
+                </Section>
+              ) : null}
+
+              {activeTab === "trace" && steps.length > 0 ? (
+                <Section title={`Analysis trace · ${steps.length} steps`}>
+                  <Trace steps={steps} />
+                </Section>
+              ) : null}
+            </motion.div>
+          </TabsContent>
+        </AnimatePresence>
+      </Tabs>
+    </div>
+  );
+};
 
 const ReportDetailView = ({
   report,
