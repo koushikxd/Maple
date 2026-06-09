@@ -200,6 +200,23 @@ const assertFinding = async (
     MAX_FINDING_EVIDENCE,
     `finding ${index}`
   );
+
+  if (finding.analysis !== undefined) {
+    assertNonEmpty(finding.analysis.meaning, `finding ${index} analysis`);
+    assertNonEmpty(finding.analysis.next, `finding ${index} next check`);
+
+    if (finding.analysis.caveat !== undefined) {
+      assertNonEmpty(finding.analysis.caveat, `finding ${index} caveat`);
+    }
+
+    await assertEvidenceList(
+      ctx,
+      projectId,
+      finding.analysis.citations,
+      MAX_FINDING_EVIDENCE,
+      `finding ${index} analysis`
+    );
+  }
 };
 
 const assertResult = async (
@@ -377,6 +394,9 @@ const createFindings = async (
         ...(finding.recommendation === undefined
           ? {}
           : { recommendation: finding.recommendation }),
+        ...(finding.analysis === undefined
+          ? {}
+          : { analysis: finding.analysis }),
       })
     )
   );

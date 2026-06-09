@@ -49,45 +49,31 @@ const limitQuote = (value: string) => {
   return quote;
 };
 
+// Stat keys a metric can carry, in the order a reader expects them. We emit
+// every present stat (not just the first match) so the percentile a finding is
+// actually about — often p50 — is in the citable quote, not just p99.
+const STAT_KEYS = ["p50", "p95", "p99", "mean", "rate", "max"] as const;
+
 const getMetricQuote = async (
   ctx: QueryCtx,
   ref: Extract<AnalysisResult["evidence"][number], { kind: "metric" }>
 ) => {
   const metric = await getMetric(ctx, ref);
+  const stats: Record<string, number | undefined> = metric.stats;
 
-  if ("p99" in metric.stats) {
-    const value = getFinite(metric.stats.p99);
+  const parts = STAT_KEYS.flatMap((key) => {
+    const value = getFinite(stats[key]);
 
-    if (value !== null) {
-      return `p99 = ${formatNumber(value)}${metric.unit}`;
-    }
+    return value === null
+      ? []
+      : [`${key} = ${formatNumber(value)}${metric.unit}`];
+  });
+
+  if (parts.length === 0) {
+    throw new Error("Evidence source cannot be materialized");
   }
 
-  if ("p95" in metric.stats) {
-    const value = getFinite(metric.stats.p95);
-
-    if (value !== null) {
-      return `p95 = ${formatNumber(value)}${metric.unit}`;
-    }
-  }
-
-  if ("mean" in metric.stats) {
-    const value = getFinite(metric.stats.mean);
-
-    if (value !== null) {
-      return `mean = ${formatNumber(value)}${metric.unit}`;
-    }
-  }
-
-  if ("rate" in metric.stats) {
-    const value = getFinite(metric.stats.rate);
-
-    if (value !== null) {
-      return `rate = ${formatNumber(value)}${metric.unit}`;
-    }
-  }
-
-  throw new Error("Evidence source cannot be materialized");
+  return parts.join(", ");
 };
 
 const getQuote = async (
@@ -215,6 +201,35 @@ export const assembleFromAnalysis = async (
   ),
   budget: DEFAULT_BUDGET,
 });
+
+export const assembleFromFindings = async (
+  ctx: QueryCtx,
+  result: AnalysisResult
+): Promise<EvidencePack[]> =>
+  await Promise.all(
+    result.findings.map(async (finding) => ({
+      verdict: result.verdict,
+      summary: {
+        headline: finding.title,
+        body: finding.summary,
+      },
+      ...(finding.recommendation === undefined
+        ? {}
+        : { recommendation: finding.recommendation }),
+      evidence: await Promise.all(
+        finding.evidence.slice(0, DEFAULT_BUDGET.maxRefs).map(async (ref) => {
+          const labels = await getLabels(ctx, ref);
+
+          return {
+            ...ref,
+            ...(labels === undefined ? {} : { labels }),
+            quote: await getQuote(ctx, ref),
+          };
+        })
+      ),
+      budget: DEFAULT_BUDGET,
+    }))
+  );
 
 export const assembleFromWorkers = async (
   ctx: QueryCtx,

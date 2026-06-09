@@ -20,6 +20,8 @@ import type * as http from "../http.js";
 import type * as ingest from "../ingest.js";
 import type * as jobs from "../jobs.js";
 import type * as projects from "../projects.js";
+import type * as report_finding from "../report/finding.js";
+import type * as report_finding_narrate from "../report/finding-narrate.js";
 import type * as report_narrate from "../report/narrate.js";
 import type * as report_pack from "../report/pack.js";
 import type * as report_quote from "../report/quote.js";
@@ -49,6 +51,8 @@ declare const fullApi: ApiFromModules<{
   ingest: typeof ingest;
   jobs: typeof jobs;
   projects: typeof projects;
+  "report/finding": typeof report_finding;
+  "report/finding-narrate": typeof report_finding_narrate;
   "report/narrate": typeof report_narrate;
   "report/pack": typeof report_pack;
   "report/quote": typeof report_quote;

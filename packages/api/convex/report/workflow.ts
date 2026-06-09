@@ -3,6 +3,7 @@ import { makeFunctionReference } from "convex/server";
 import { v } from "convex/values";
 import { components, internal } from "@/_generated/api";
 import type { Id } from "@/_generated/dataModel";
+import type { AnalysisResult, EvidencePack } from "./validators.report";
 
 export const workflow = new WorkflowManager(components.workflow);
 
@@ -15,6 +16,23 @@ const sendReportAlert = makeFunctionReference<
   },
   { status: "sent" | "skipped" | "failed"; reason?: string }
 >("alert/send:report");
+
+const enrichFindings = makeFunctionReference<
+  "action",
+  {
+    result: AnalysisResult;
+    packs: EvidencePack[];
+  },
+  AnalysisResult
+>("report/finding-narrate:enrich");
+
+const loadFindingPacks = makeFunctionReference<
+  "query",
+  {
+    result: AnalysisResult;
+  },
+  EvidencePack[]
+>("reports:loadFindingPacks");
 
 export const reportWorkflow = workflow.define({
   args: {
@@ -55,8 +73,18 @@ export const reportWorkflow = workflow.define({
         result: analyzed.result,
         pack,
       });
+      const packs = await step.runQuery(loadFindingPacks, {
+        result,
+      });
+      const enriched = await step.runAction(enrichFindings, {
+        result,
+        packs,
+      });
 
-      await step.runMutation(internal.reports.complete, { ...ids, result });
+      await step.runMutation(internal.reports.complete, {
+        ...ids,
+        result: enriched,
+      });
     } catch (error) {
       await step.runMutation(internal.reports.fail, {
         ...ids,

@@ -28,7 +28,7 @@ import {
   failReportJob,
   startReportJob,
 } from "@/report/jobs.report";
-import { assembleFromAnalysis } from "@/report/pack";
+import { assembleFromAnalysis, assembleFromFindings } from "@/report/pack";
 import {
   type AnalysisRefs,
   analysisRefs,
@@ -342,6 +342,14 @@ export const loadPack = internalQuery({
   },
   returns: evidencePack,
   handler: async (ctx, args) => await assembleFromAnalysis(ctx, args.result),
+});
+
+export const loadFindingPacks = internalQuery({
+  args: {
+    result: analysisResult,
+  },
+  returns: v.array(evidencePack),
+  handler: async (ctx, args) => await assembleFromFindings(ctx, args.result),
 });
 
 export const fail = internalMutation({
