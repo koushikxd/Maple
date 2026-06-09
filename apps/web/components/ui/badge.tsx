@@ -14,12 +14,12 @@ const badgeVariants = cva(
         secondary:
           "border-transparent bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
         destructive:
-          "border-red-500/20 bg-red-50 text-red-700 focus-visible:ring-red-500/20 dark:border-red-900/40 dark:bg-[#251415] dark:text-[#e28a8c] dark:focus-visible:ring-red-950/40 [a]:hover:bg-red-100 dark:[a]:hover:bg-[#2f1a1b]",
+          "border-[var(--destructive)]/25 bg-[var(--destructive)]/12 text-[var(--destructive)] focus-visible:ring-[var(--destructive)]/20",
         success:
-          "border-emerald-500/20 bg-emerald-50 text-emerald-700 focus-visible:ring-emerald-500/20 dark:border-[#22482f]/60 dark:bg-[#132c1c] dark:text-[#8fcd97] dark:focus-visible:ring-emerald-950/40 [a]:hover:bg-emerald-100 dark:[a]:hover:bg-[#183623]",
+          "border-[var(--success)]/25 bg-[var(--success)]/12 text-[var(--success)] focus-visible:ring-[var(--success)]/20",
         warning:
-          "border-amber-500/20 bg-amber-50 text-amber-700 focus-visible:ring-amber-500/20 dark:border-[#422c20]/60 dark:bg-[#251a14] dark:text-[#d6a78f] dark:focus-visible:ring-amber-950/40 [a]:hover:bg-amber-100 dark:[a]:hover:bg-[#2f2119]",
-        info: "border-blue-500/20 bg-blue-50 text-blue-700 focus-visible:ring-blue-500/20 dark:border-[#233857]/60 dark:bg-[#172337] dark:text-[#8fb0d7] dark:focus-visible:ring-blue-950/40 [a]:hover:bg-blue-100 dark:[a]:hover:bg-[#1e2d45]",
+          "border-[var(--warning)]/25 bg-[var(--warning)]/12 text-[var(--warning)] focus-visible:ring-[var(--warning)]/20",
+        info: "border-[var(--info)]/25 bg-[var(--info)]/12 text-[var(--info)] focus-visible:ring-[var(--info)]/20",
         outline:
           "border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground",
         ghost:

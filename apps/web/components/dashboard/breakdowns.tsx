@@ -63,7 +63,11 @@ export const VerdictMix = ({
   );
 
   return (
-    <Section bodyClassName="p-5" className={className} title="Report verdicts">
+    <Section
+      bodyClassName="p-5 pt-2"
+      className={className}
+      title="Report verdicts"
+    >
       {total > 0 ? (
         <BarList items={items} segmented total={total} />
       ) : (
