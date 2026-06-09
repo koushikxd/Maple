@@ -2,9 +2,10 @@
 
 import type { Id } from "@workspace/api/model";
 import { UploadIcon } from "lucide-react";
-
+import { useRouter } from "next/navigation";
 import { TrendChart } from "@/components/dashboard/trend";
 import { GenerateReportButton } from "@/components/runs/generate-report";
+import { DeleteDialog } from "@/components/shared/delete";
 import { Section } from "@/components/shared/section";
 import { type RunStatus, runStatusTone } from "@/components/shared/tone";
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { UploadDialog } from "@/components/upload/dialog";
-import { useRecentRuns, useRun, useRunSeries } from "@/lib/api";
+import { useDeleteRun, useRecentRuns, useRun, useRunSeries } from "@/lib/api";
 import {
   formatCount,
   formatDuration,
@@ -158,6 +159,8 @@ const RunDetailView = ({
   run: RunDoc;
   metrics: readonly Metric[];
 }) => {
+  const router = useRouter();
+  const deleteRun = useDeleteRun();
   const runs = useRecentRuns(run.projectId);
   const latencyMetrics = metrics.filter((metric) => metric.kind === "latency");
   const infraMetrics = metrics.filter(isInfra);
@@ -175,6 +178,11 @@ const RunDetailView = ({
       candidate.startedAt < run.startedAt
   );
 
+  const onDelete = async () => {
+    await deleteRun({ runId: run._id });
+    router.push("/runs");
+  };
+
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -189,11 +197,20 @@ const RunDetailView = ({
             <Badge variant={runStatusTone[run.status]}>{run.status}</Badge>
           </div>
         </div>
-        <GenerateReportButton
-          projectId={run.projectId}
-          run={run}
-          runs={runs ?? []}
-        />
+        <div className="flex items-center gap-2">
+          <GenerateReportButton
+            projectId={run.projectId}
+            run={run}
+            runs={runs ?? []}
+          />
+          <DeleteDialog
+            description="Deleting this run removes the run, metrics, series, reports, findings, and traces. This cannot be undone."
+            label={`Delete ${run.name}`}
+            onDelete={onDelete}
+            success="Run deleted"
+            title="Delete run?"
+          />
+        </div>
       </div>
 
       {hasCandidates ? null : <NoComparisonHint />}

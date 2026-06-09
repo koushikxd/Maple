@@ -6,6 +6,7 @@ import type { DataModel, Doc, Id } from "@/_generated/dataModel";
 import type { AnalysisResult } from "@/report/validators.report";
 import {
   createTest,
+  getDoc,
   seedArtifact,
   seedFinding,
   seedJob,
@@ -14,6 +15,7 @@ import {
   seedReport,
   seedRun,
   seedSeries,
+  seedStep,
   seedUser,
   type Test,
   type TestUser,
@@ -622,6 +624,59 @@ describe("report lifecycle", () => {
         jobId: started.jobId,
       })
     ).rejects.toThrow("Unauthorized");
+  });
+
+  it("deletes a terminal report with its findings, job, and steps", async () => {
+    const seed = await seedReportData();
+    const jobId = await seedJob(seed.owner.client, seed.projectId, {
+      runId: seed.candidateId,
+    });
+    const reportId = await seedReport(seed.owner.client, seed.projectId, {
+      runId: seed.candidateId,
+      baselineIds: [seed.baselineId],
+      jobId,
+      status: "ready",
+      verdict: "failed",
+      evidence: [metricEvidence(seed.latencyId)],
+    });
+    const findingId = await seedFinding(seed.owner.client, seed.projectId, {
+      reportId,
+      runId: seed.candidateId,
+      metricId: seed.latencyId,
+      evidence: [metricEvidence(seed.latencyId)],
+    });
+    const stepId = await seedStep(seed.owner.client, seed.projectId, {
+      jobId,
+      evidence: [reportEvidence(reportId)],
+    });
+
+    await expect(
+      seed.owner.client.mutation(api.reports.deleteReport, { reportId })
+    ).resolves.toEqual({ reportId });
+    await expect(getDoc(seed.owner.client, reportId)).resolves.toBeNull();
+    await expect(getDoc(seed.owner.client, findingId)).resolves.toBeNull();
+    await expect(getDoc(seed.owner.client, stepId)).resolves.toBeNull();
+    await expect(getDoc(seed.owner.client, jobId)).resolves.toBeNull();
+  });
+
+  it("rejects report delete for other users and active generation", async () => {
+    const seed = await seedReportData();
+    const ready = await startReport(seed);
+    await completeReport(seed, ready);
+    const generating = await startReport(seed);
+
+    await expect(
+      seed.other.client.mutation(api.reports.deleteReport, {
+        reportId: ready.reportId,
+      })
+    ).rejects.toThrow("Unauthorized");
+    await expect(
+      seed.owner.client.mutation(api.reports.deleteReport, {
+        reportId: generating.reportId,
+      })
+    ).rejects.toThrow(
+      "Analysis is still generating. Wait for it to finish before deleting."
+    );
   });
 
   it("sends owner email alerts for failed reports", async () => {

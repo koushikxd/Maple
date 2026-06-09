@@ -2,12 +2,15 @@
 
 import { RunsTable } from "@/components/dashboard/runs";
 import { RunsEmpty } from "@/components/empty/runs";
+import { DeleteDialog } from "@/components/shared/delete";
 import { ListSkeleton } from "@/components/shared/list-skeleton";
 import { Section } from "@/components/shared/section";
 import { UploadDialog } from "@/components/upload/dialog";
-import { useActiveProjectId, useRecentRuns } from "@/lib/api";
+import { useActiveProjectId, useDeleteRun, useRecentRuns } from "@/lib/api";
 
 const Body = ({ runs }: { runs: ReturnType<typeof useRecentRuns> }) => {
+  const deleteRun = useDeleteRun();
+
   if (runs === undefined) {
     return (
       <div className="p-3">
@@ -22,7 +25,22 @@ const Body = ({ runs }: { runs: ReturnType<typeof useRecentRuns> }) => {
       </div>
     );
   }
-  return <RunsTable runs={runs} />;
+  return (
+    <RunsTable
+      action={(run) => (
+        <DeleteDialog
+          description="Deleting this run removes the run, metrics, series, reports, findings, and traces. This cannot be undone."
+          label={`Delete ${run.name}`}
+          onDelete={async () => {
+            await deleteRun({ runId: run._id });
+          }}
+          success="Run deleted"
+          title="Delete run?"
+        />
+      )}
+      runs={runs}
+    />
+  );
 };
 
 const Page = () => {

@@ -13,6 +13,7 @@ import {
 import { requireProject } from "@/access/auth.access";
 import { findingView, reportView } from "@/access/view.access";
 import {
+  deleteReportRows,
   getReport,
   listReportFindings,
   listReports,
@@ -71,6 +72,10 @@ const reportFailureResult = v.object({
   reportId: v.id("reports"),
   jobId: v.id("jobs"),
   status: v.literal("failed"),
+});
+
+const deleteReportResult = v.object({
+  reportId: v.id("reports"),
 });
 
 type RequireProjectArgs = {
@@ -274,6 +279,32 @@ export const get = query({
       report,
       findings: await listReportFindings(ctx, args.reportId),
     };
+  },
+});
+
+export const deleteReport = mutation({
+  args: {
+    reportId: v.id("reports"),
+  },
+  returns: deleteReportResult,
+  handler: async (ctx, args) => {
+    const report = await getReport(ctx, args.reportId);
+
+    if (!report) {
+      throw new Error("Report not found");
+    }
+
+    await requireProject(ctx, report.projectId);
+
+    if (report.status === "generating") {
+      throw new Error(
+        "Analysis is still generating. Wait for it to finish before deleting."
+      );
+    }
+
+    await deleteReportRows(ctx, report);
+
+    return { reportId: args.reportId };
   },
 });
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "@/_generated/api";
-import type { Doc, Id } from "@/_generated/dataModel";
+import type { DataModel, Doc, Id } from "@/_generated/dataModel";
 import {
   createTest,
   getDoc,
@@ -44,6 +44,11 @@ const metricEvidence = (id: Id<"metrics">): EvidenceRef => ({
   id,
   label: "http_req_duration p95",
 });
+
+const listRows = async <T extends keyof DataModel & string>(
+  t: TestUser["client"],
+  table: T
+) => await t.run(async (ctx) => await ctx.db.query(table).collect());
 
 const seedGrid = async (): Promise<GridSeed> => {
   const t = createTest();
@@ -374,6 +379,105 @@ describe("grid behavior", () => {
     await expect(
       seed.other.client.query(api.runs.get, { runId: seed.runId })
     ).rejects.toThrow("Unauthorized");
+  });
+
+  it("deletes a run with metrics, series, reports, findings, and traces", async () => {
+    const seed = await seedGrid();
+    const otherRunId = await seedRun(seed.owner.client, seed.projectId, {
+      artifactId: seed.artifactId,
+      name: "baseline candidate",
+      startedAt: 1,
+    });
+    const baselineReportId = await seedReport(
+      seed.owner.client,
+      seed.projectId,
+      {
+        runId: otherRunId,
+        baselineIds: [seed.runId],
+        status: "ready",
+      }
+    );
+    const baselineFindingId = await seedFinding(
+      seed.owner.client,
+      seed.projectId,
+      {
+        reportId: baselineReportId,
+        runId: otherRunId,
+        evidence: [{ kind: "run", id: seed.runId, label: "Baseline run" }],
+      }
+    );
+
+    await expect(
+      seed.owner.client.mutation(api.runs.deleteRun, { runId: seed.runId })
+    ).resolves.toEqual({ runId: seed.runId });
+
+    await expect(getDoc(seed.owner.client, seed.runId)).resolves.toBeNull();
+    await expect(getDoc(seed.owner.client, seed.metricId)).resolves.toBeNull();
+    await expect(getDoc(seed.owner.client, seed.reportId)).resolves.toBeNull();
+    await expect(getDoc(seed.owner.client, seed.findingId)).resolves.toBeNull();
+    await expect(getDoc(seed.owner.client, seed.jobId)).resolves.toBeNull();
+    await expect(
+      getDoc(seed.owner.client, baselineReportId)
+    ).resolves.toBeNull();
+    await expect(
+      getDoc(seed.owner.client, baselineFindingId)
+    ).resolves.toBeNull();
+    await expect(getDoc(seed.owner.client, seed.artifactId)).resolves.toEqual(
+      expect.objectContaining({ _id: seed.artifactId })
+    );
+
+    const series = await listRows(seed.owner.client, "series");
+
+    expect(series.filter((chunk) => chunk.runId === seed.runId)).toEqual([]);
+  });
+
+  it("rejects run delete for other users and active dependent reports", async () => {
+    const seed = await seedGrid();
+    const generatingReportId = await seedReport(
+      seed.owner.client,
+      seed.projectId,
+      {
+        runId: seed.runId,
+        baselineIds: [],
+        status: "generating",
+      }
+    );
+
+    await expect(
+      seed.other.client.mutation(api.runs.deleteRun, { runId: seed.runId })
+    ).rejects.toThrow("Unauthorized");
+    await expect(
+      seed.owner.client.mutation(api.runs.deleteRun, { runId: seed.runId })
+    ).rejects.toThrow(
+      "Analysis is still generating. Wait for it to finish before deleting."
+    );
+    await expect(
+      getDoc(seed.owner.client, generatingReportId)
+    ).resolves.toEqual(expect.objectContaining({ status: "generating" }));
+  });
+
+  it("rejects run delete when report dependencies exceed the safe scan", async () => {
+    const seed = await seedGrid();
+
+    for (let index = 0; index < 200; index += 1) {
+      const runId = await seedRun(seed.owner.client, seed.projectId, {
+        name: `scan guard ${index}`,
+        startedAt: index,
+      });
+      await seedReport(seed.owner.client, seed.projectId, {
+        runId,
+        title: `Scan guard report ${index}`,
+      });
+    }
+
+    await expect(
+      seed.owner.client.mutation(api.runs.deleteRun, { runId: seed.runId })
+    ).rejects.toThrow(
+      "Too many reports reference this project for safe run deletion."
+    );
+    await expect(getDoc(seed.owner.client, seed.runId)).resolves.toEqual(
+      expect.objectContaining({ _id: seed.runId })
+    );
   });
 
   it("loads report details, status, and finding updates inside project ownership", async () => {
