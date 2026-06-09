@@ -159,21 +159,25 @@ Ask a question and the agent works it like an engineer would: list the runs, ope
 
 The model orchestrates; it never invents the numbers. Each tool returns stored evidence, and the citations are harvested as the tools resolve, so the answer arrives with chips that link back to the exact run, metric, or artifact it read. Live Prometheus is one tool among them, fenced behind a host allowlist and a bounded window.
 
-<table>
-<tr>
-<td><img src="https://pub-5e5aa4c4ff6a474cbe394f4c463f4b8d.r2.dev/agents-compressed.png" alt="The agent answering a question about a project" /></td>
-<td><img src="https://pub-5e5aa4c4ff6a474cbe394f4c463f4b8d.r2.dev/turns-compressed.png" alt="The agent chaining reads across a turn" /></td>
-<td><img src="https://pub-5e5aa4c4ff6a474cbe394f4c463f4b8d.r2.dev/tools-compressed.png" alt="The agent's project-scoped tool calls resolving" /></td>
-</tr>
-</table>
+<div align="center">
+<img src="https://pub-5e5aa4c4ff6a474cbe394f4c463f4b8d.r2.dev/agents-compressed.png" alt="The agent answering a question about a project" width="100%" />
+</div>
 
 ### AI-powered findings, kept on a leash
 
 Every finding starts as a deterministic verdict from the Rust analysis crate. The LLM then writes the parts a human actually reads: what it **means**, what to do **next**, and the **caveat** that keeps correlation from posing as cause. Before any of that ships, Maple validates each quote verbatim against the Evidence Pack. A quote that doesn't match gets dropped, and the deterministic finding goes out untouched.
 
+<div align="center">
+<img src="https://pub-5e5aa4c4ff6a474cbe394f4c463f4b8d.r2.dev/tools-compressed.png" alt="The agent's ship decision citing open findings and evidence" width="100%" />
+</div>
+
 ### A trace you can read
 
 Report generation leaves a record. Each step is tagged with the role that produced it (a **detector** that finds the shift, a **correlator** that pairs metrics, a **skeptic** that challenges the claim, and a **lead** that owns the report) and the kind of step it was: a stage, a tool run, a claim, a challenge, or a note. Evidence rides inline on every step, and the report view replays the whole sequence as it runs. Open any claim and you reach the artifact it came from.
+
+<div align="center">
+<img src="https://pub-5e5aa4c4ff6a474cbe394f4c463f4b8d.r2.dev/turns-compressed.png" alt="The agent chaining reads across a turn to build an incident report" width="100%" />
+</div>
 
 ### Findings that move through states
 
@@ -259,12 +263,6 @@ maple/
     ├── ingest/     # source adapters (k6, Prometheus)
     └── worker/     # HTTP boundary: /health /ingest /analyze
 ```
-
----
-
-## Scope
-
-**Boundaries are deliberate.** Maple does no load generation, no auto-remediation, no GitHub or Slack integration, and keeps no persisted assistant chat. It claims **correlation and localization, not proven causation.** The demo path is Spring PetClinic with a real, togglable N+1 query on honest data.
 
 ---
 
