@@ -372,12 +372,21 @@ export const mapAnalysisOutput = (
     ...getCorrelationFindings(output, refs),
   ].slice(0, MAX_REPORT_FINDINGS);
 
+  // Title reads as a finding, never a system error: `failed` is a detected
+  // regression, not a failed report. Keep in sync with `verdictLabel` in
+  // `apps/web/components/shared/tone.ts`.
+  const verdictPhrase: Record<typeof output.verdict, string> = {
+    passed: "passed",
+    failed: "— regression detected",
+    inconclusive: "inconclusive",
+  };
+
   return {
     verdict: output.verdict,
     title:
       metricName === undefined
         ? "Performance analysis complete"
-        : `${metricName} ${output.verdict}`,
+        : `${metricName} ${verdictPhrase[output.verdict]}`,
     summary: {
       headline:
         output.verdict === "failed"
