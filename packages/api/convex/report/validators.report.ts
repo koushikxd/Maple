@@ -2,6 +2,7 @@ import { type Infer, v } from "convex/values";
 import {
   error,
   evidence,
+  findingAnalysis,
   findingType,
   highlight,
   labels,
@@ -33,6 +34,7 @@ export const analysisFinding = v.object({
   summary: v.string(),
   evidence: v.array(evidence),
   recommendation: v.optional(recommendation),
+  analysis: v.optional(findingAnalysis),
 });
 
 export const analysisResult = v.object({

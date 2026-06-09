@@ -3,6 +3,7 @@ import type { MutationCtx, QueryCtx } from "@/_generated/server";
 
 type CreateFinding = Pick<
   Doc<"findings">,
+  | "analysis"
   | "evidence"
   | "metricId"
   | "projectId"
@@ -73,6 +74,7 @@ export const createFinding = async (ctx: MutationCtx, finding: CreateFinding) =>
     ...(finding.recommendation === undefined
       ? {}
       : { recommendation: finding.recommendation }),
+    ...(finding.analysis === undefined ? {} : { analysis: finding.analysis }),
     updatedAt: Date.now(),
   });
 

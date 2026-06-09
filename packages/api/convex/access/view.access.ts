@@ -9,6 +9,7 @@ import {
   error,
   evidence,
   extractKind,
+  findingAnalysis,
   findingStatus,
   findingType,
   recommendation,
@@ -120,6 +121,7 @@ export const findingView = v.object({
   summary: v.string(),
   evidence: v.array(evidence),
   recommendation: v.optional(recommendation),
+  analysis: v.optional(findingAnalysis),
   updatedAt: v.number(),
 });
 

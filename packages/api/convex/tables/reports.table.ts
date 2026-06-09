@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import {
   error,
   evidence,
+  findingAnalysis,
   findingStatus,
   findingType,
   recommendation,
@@ -42,6 +43,7 @@ export const findings = defineTable({
   summary: v.string(),
   evidence: v.array(evidence),
   recommendation: v.optional(recommendation),
+  analysis: v.optional(findingAnalysis),
   updatedAt: v.number(),
 })
   .index("by_projectId_status_updatedAt", ["projectId", "status", "updatedAt"])

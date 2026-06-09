@@ -247,6 +247,14 @@ export const evidence = v.union(
   })
 );
 
+export const findingAnalysis = v.object({
+  meaning: v.string(),
+  next: v.string(),
+  caveat: v.optional(v.string()),
+  citations: v.array(evidence),
+  generatedAt: v.number(),
+});
+
 export const connectionConfig = v.union(
   v.object({
     kind: v.literal("upload"),
