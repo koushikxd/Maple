@@ -131,7 +131,7 @@ function SidebarProvider({
     <SidebarContext.Provider value={contextValue}>
       <div
         className={cn(
-          "group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-white dark:has-data-[variant=inset]:bg-[#171617]",
+          "group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-white dark:has-data-[variant=inset]:bg-[#181818]",
           className
         )}
         data-slot="sidebar-wrapper"
