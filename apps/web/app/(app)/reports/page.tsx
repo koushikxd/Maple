@@ -136,9 +136,9 @@ const Page = () => {
         onValueChange={(next) => setStatus(next as ReportFilterStatus)}
         value={status}
       >
-        <TabsList>
+        <TabsList className="rounded-2xl border-0 bg-white py-5 dark:bg-[#181818]">
           {STATUSES.map((s) => (
-            <TabsTrigger key={s.value} value={s.value}>
+            <TabsTrigger className="py-4" key={s.value} value={s.value}>
               {s.label}
             </TabsTrigger>
           ))}
