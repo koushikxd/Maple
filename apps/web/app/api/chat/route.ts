@@ -95,56 +95,6 @@ const toolOutput = (part: unknown): unknown => {
 
 const visualKeyOf = (visual: ChatVisual): string => JSON.stringify(visual);
 
-const VISUAL_REQUEST_PATTERN =
-  /\b(show|chart|plot|graph|visuali[sz]e|render|display)\b/;
-
-const requestedVisualOf = (text: string): ChatVisual | null => {
-  const normalized = text.toLowerCase();
-  const asksForVisual = VISUAL_REQUEST_PATTERN.test(normalized);
-
-  if (!asksForVisual) {
-    return null;
-  }
-
-  let range: ChatVisual["range"] = "30d";
-  if (normalized.includes("7 day") || normalized.includes("7d")) {
-    range = "7d";
-  } else if (normalized.includes("all")) {
-    range = "all";
-  }
-
-  if (
-    normalized.includes("verdict") ||
-    normalized.includes("pass fail") ||
-    normalized.includes("passed failed")
-  ) {
-    return { kind: "verdictMix", range };
-  }
-
-  if (
-    normalized.includes("throughput") ||
-    normalized.includes("request volume") ||
-    normalized.includes("requests")
-  ) {
-    return { kind: "throughput", range };
-  }
-
-  if (normalized.includes("recent run") || normalized.includes("runs table")) {
-    return { kind: "recentRuns", range, limit: 5 };
-  }
-
-  if (
-    normalized.includes("trend") ||
-    normalized.includes("latency") ||
-    normalized.includes("p95") ||
-    normalized.includes("dashboard")
-  ) {
-    return { kind: "performanceTrend", range };
-  }
-
-  return null;
-};
-
 const bodySchema = z.object({
   agentMode: agentModeSchema.optional(),
   messages: z.unknown(),
@@ -268,7 +218,6 @@ export const POST = async (request: Request) => {
   if (!current) {
     return new Response("Invalid messages", { status: 400 });
   }
-  const requestedVisual = requestedVisualOf(textOf(current));
   const messages = [withContextText(current, getContextText(validated.data))];
   const originalMessages = [current];
 
@@ -285,6 +234,10 @@ export const POST = async (request: Request) => {
   const stream = await agent.stream(
     messages as Parameters<typeof agent.stream>[0],
     {
+      // Mastra defaults to stepCountIs(5); a full incident-report prompt needs
+      // more tool rounds (runs → detail → metrics → series → findings →
+      // extract → artifact) before the model writes its answer.
+      maxSteps: 24,
       providerOptions: {
         openai: { serviceTier: "priority", promptCacheKey: "maple-qa-v3" },
       },
@@ -296,7 +249,7 @@ export const POST = async (request: Request) => {
     execute: async ({ writer }) => {
       const citations: Evidence[] = [];
       const seen = new Set<string>();
-      const visuals: ChatVisual[] = requestedVisual ? [requestedVisual] : [];
+      const visuals: ChatVisual[] = [];
       const seenVisuals = new Set<string>();
 
       writer.write({
@@ -304,15 +257,6 @@ export const POST = async (request: Request) => {
         id: "agentMode",
         data: agentMode ?? null,
       });
-
-      if (requestedVisual) {
-        seenVisuals.add(visualKeyOf(requestedVisual));
-        writer.write({
-          type: "data-visualizations",
-          id: "visualizations",
-          data: visuals,
-        });
-      }
 
       for await (const part of toAISdkStream(stream, {
         from: "agent",

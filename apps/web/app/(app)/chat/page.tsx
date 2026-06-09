@@ -49,7 +49,7 @@ const Page = () => {
       ) : (
         <>
           <div
-            className="no-scrollbar flex-1 overflow-auto py-8 pb-40"
+            className="no-scrollbar flex-1 overflow-auto px-4 py-8 pb-40"
             ref={scrollRef}
           >
             <Transcript turns={turns} />

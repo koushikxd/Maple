@@ -66,18 +66,11 @@ export const reportWorkflow = workflow.define({
     }
 
     try {
-      const pack = await step.runQuery(internal.reports.loadPack, {
-        result: analyzed.result,
-      });
-      const result = await step.runAction(internal.report.narrate.narrate, {
-        result: analyzed.result,
-        pack,
-      });
       const packs = await step.runQuery(loadFindingPacks, {
-        result,
+        result: analyzed.result,
       });
       const enriched = await step.runAction(enrichFindings, {
-        result,
+        result: analyzed.result,
         packs,
       });
 

@@ -12,7 +12,7 @@
 // Vite's `import.meta.glob`, so the in-process backend only loads under Vitest.
 // And the report *workflow* runner (`@convex-dev/workflow`) does not advance its
 // scheduled steps under convex-test, so we drive the workflow's exact internal
-// sequence imperatively (loadAnalysis → analyze → loadPack → narrate → complete),
+// sequence imperatively (loadAnalysis → analyze → loadFindingPacks → enrich → complete),
 // identical to `report/workflow.ts`. Only the scheduler wrapper is replaced; every
 // step is the real product code.
 //
@@ -413,16 +413,13 @@ it(
     info(`title: ${analyzed.result.title}`);
 
     step(5, "Assembling evidence, narrating, and writing the report");
-    const pack = await owner.client.query(internal.reports.loadPack, {
+    const packs = await owner.client.query(internal.reports.loadFindingPacks, {
       result: analyzed.result,
     });
-    const narrated = await owner.client.action(
-      internal.report.narrate.narrate,
-      {
-        result: analyzed.result,
-        pack,
-      }
-    );
+    const narrated = await owner.client.action(internal.report.narrate.enrich, {
+      result: analyzed.result,
+      packs,
+    });
     const completion = await owner.client.mutation(internal.reports.complete, {
       ...ids,
       result: narrated,

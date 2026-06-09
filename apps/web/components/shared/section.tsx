@@ -29,10 +29,7 @@ export const Section = ({
           ) : null}
         </div>
         <div
-          className={cn(
-            "overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10",
-            bodyClassName
-          )}
+          className={cn("overflow-hidden rounded-xl bg-card", bodyClassName)}
         >
           {children}
         </div>
@@ -41,13 +38,8 @@ export const Section = ({
   }
 
   return (
-    <section
-      className={cn(
-        "overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/10",
-        className
-      )}
-    >
-      <header className="flex h-12 items-center justify-between gap-3 border-foreground/[0.06] border-b px-5">
+    <section className={cn("overflow-hidden rounded-2xl bg-card", className)}>
+      <header className="flex h-12 items-center justify-between gap-3 px-5">
         <p className="font-medium text-muted-foreground text-sm">{title}</p>
         {actions ? (
           <div className="flex items-center gap-2">{actions}</div>

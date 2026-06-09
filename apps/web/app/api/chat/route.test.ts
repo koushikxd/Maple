@@ -379,13 +379,20 @@ describe("POST /api/chat", () => {
     ]);
   });
 
-  it("streams report verdict visuals for explicit verdict chart requests", async () => {
-    streamedParts = [{ type: "text-delta", delta: "Report verdicts I found." }];
+  it("streams report verdict visuals when the agent calls the visual tool", async () => {
+    streamedParts = [
+      { type: "text-delta", delta: "Report verdicts I found." },
+      {
+        type: "tool-visualization-show",
+        toolCallId: "v1",
+        output: { visual: { kind: "verdictMix", range: "30d" } },
+      },
+    ];
 
     const response = await POST(
       request({
         projectId: "project_123",
-        messages: [userMessage("show me the Report verdicts")],
+        messages: [userMessage("how did reports break down?")],
       })
     );
 
