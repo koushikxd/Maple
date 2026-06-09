@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowDownIcon } from "lucide-react";
 import { useAssistant } from "@/components/assistant/context";
 import {
   Composer,
@@ -10,7 +11,11 @@ import { useScrollToBottom } from "@/hooks/use-scroll-to-bottom";
 
 const Page = () => {
   const { turns, busy, draft, setDraft, send } = useAssistant();
-  const scrollRef = useScrollToBottom<HTMLDivElement>(turns.length);
+  const {
+    ref: scrollRef,
+    isAtBottom,
+    scrollToBottom,
+  } = useScrollToBottom<HTMLDivElement>();
 
   const empty = turns.length === 0;
 
@@ -41,18 +46,29 @@ const Page = () => {
       ) : (
         <>
           <div
-            className="no-scrollbar flex-1 overflow-auto py-8 pb-32"
+            className="no-scrollbar flex-1 overflow-auto py-8 pb-40"
             ref={scrollRef}
           >
             <Transcript turns={turns} />
           </div>
           <div className="absolute right-0 bottom-0 left-0 w-full bg-gradient-to-t from-background via-background to-transparent pt-12 pb-6">
-            <Composer
-              busy={busy}
-              onChange={setDraft}
-              onSubmit={send}
-              value={draft}
-            />
+            <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-2">
+              {!isAtBottom && (
+                <button
+                  className="flex h-8 w-8 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground"
+                  onClick={scrollToBottom}
+                  type="button"
+                >
+                  <ArrowDownIcon size={16} />
+                </button>
+              )}
+              <Composer
+                busy={busy}
+                onChange={setDraft}
+                onSubmit={send}
+                value={draft}
+              />
+            </div>
           </div>
         </>
       )}

@@ -31,6 +31,25 @@ const citationsOf = (message: ChatMessage): Evidence[] | undefined => {
   return part?.type === "data-citations" ? part.data : undefined;
 };
 
+/** Extract tool names from tool-invocation parts on an assistant message. */
+const toolNamesOf = (message: ChatMessage): string[] => {
+  if (!message.parts) return [];
+  return message.parts
+    .filter((p) => p.type === "dynamic-tool" || p.type.startsWith("tool-"))
+    .map((p) => {
+      if (p.type === "dynamic-tool") {
+        return (p as unknown as { toolName: string }).toolName;
+      }
+      if (p.type.startsWith("tool-")) {
+        return (
+          (p as unknown as { toolName?: string }).toolName || p.type.slice(5)
+        );
+      }
+      return null;
+    })
+    .filter((name): name is string => typeof name === "string");
+};
+
 /**
  * Fold the useChat message list into the question→answer `Turn` shape the
  * `Transcript` renders. Each user message pairs with the assistant reply that
@@ -55,6 +74,7 @@ const toTurns = (messages: ChatMessage[], streaming: boolean): Turn[] => {
       question: textOf(message),
       answer: reply ? textOf(reply) : undefined,
       citations: reply ? citationsOf(reply) : undefined,
+      toolNames: reply ? toolNamesOf(reply) : undefined,
       status: streamingNow ? "pending" : "done",
     });
   }
