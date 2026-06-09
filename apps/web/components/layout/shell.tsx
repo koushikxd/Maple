@@ -19,7 +19,7 @@ export const Shell = ({ children }: ShellProps) => (
     <AssistantProvider>
       <SidebarProvider className="h-svh overflow-hidden">
         <AppSidebar />
-        <SidebarInset className="min-h-0 overflow-hidden bg-neutral-[#222222]! transition-[margin,width] duration-500 ease-in-out">
+        <SidebarInset className="min-h-0 overflow-hidden transition-[margin,width] duration-500 ease-in-out">
           <AppHeader />
           <div className="no-scrollbar flex flex-1 flex-col gap-4 overflow-auto p-4 md:p-6">
             {children}

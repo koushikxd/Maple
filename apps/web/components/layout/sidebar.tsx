@@ -65,18 +65,22 @@ export const AppSidebar = () => {
     : undefined;
 
   return (
-    <Sidebar className="bg-[#181818]" collapsible="icon" variant="inset">
-      <SidebarHeader className="relative bg-[#181818] px-0">
+    <Sidebar
+      className="bg-white dark:bg-[#181818]"
+      collapsible="icon"
+      variant="inset"
+    >
+      <SidebarHeader className="relative bg-white px-0 dark:bg-[#181818]">
         <AppLogo />
         <SidebarToggleButton />
       </SidebarHeader>
-      <SidebarContent className="bg-[#181818]">
+      <SidebarContent className="bg-white dark:bg-[#181818]">
         <ProjectSwitcher />
         {nav.map((group, index) => (
           <NavGroup counts={counts} group={group} key={group.label ?? index} />
         ))}
       </SidebarContent>
-      <SidebarFooter className="bg-[#181818] px-0">
+      <SidebarFooter className="bg-white px-0 dark:bg-[#181818]">
         <SidebarMenu>
           <SidebarMenuItem>
             <UserMenu />
