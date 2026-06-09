@@ -106,6 +106,8 @@ services:
       - /repo/apps/web/node_modules
       - /repo/packages/api/node_modules
     depends_on:
+      convex-backend:
+        condition: service_healthy
       convex-init:
         condition: service_completed_successfully
 

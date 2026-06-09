@@ -8,6 +8,11 @@ FROM node:24-slim AS base
 ENV PNPM_HOME=/pnpm
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable
+# socat forwards container-local localhost:3210/3211 to the Convex backend, so
+# the single NEXT_PUBLIC_* value (localhost, for the browser) also works for
+# server-side fetches inside this container. See docker/web-entrypoint.sh.
+RUN apt-get update && apt-get install -y --no-install-recommends socat \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /repo
 
 # Copy only manifests first so the install layer caches across source edits.
@@ -28,7 +33,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 EXPOSE 3000
 # Source is mounted over /repo at runtime; node_modules from the image are kept
 # via an anonymous volume in compose so the install above survives the mount.
-# Run next directly (not via the dev script) so we can bind 0.0.0.0 cleanly.
 WORKDIR /repo/apps/web
 ENV NODE_OPTIONS=--disable-warning=DEP0205
-CMD ["pnpm", "exec", "next", "dev", "--turbopack", "--hostname", "0.0.0.0", "--port", "3000"]
+# Entrypoint starts the socat forwarders, then execs next dev.
+ENTRYPOINT ["sh", "/repo/docker/web-entrypoint.sh"]
