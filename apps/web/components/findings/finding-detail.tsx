@@ -1,7 +1,12 @@
 "use client";
 
 import type { Id } from "@workspace/api/model";
-import { CheckCircle2Icon, EyeIcon, RotateCcwIcon } from "lucide-react";
+import {
+  CheckCircle2Icon,
+  EyeIcon,
+  RotateCcwIcon,
+  SparklesIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -31,6 +36,13 @@ type FindingDoc = {
   summary: string;
   evidence: Evidence[];
   recommendation?: { title: string; body: string };
+  analysis?: {
+    meaning: string;
+    next: string;
+    caveat?: string;
+    citations: Evidence[];
+    generatedAt: number;
+  };
   updatedAt: number;
 };
 
@@ -119,6 +131,41 @@ const FindingDetailView = ({ finding }: { finding: FindingDoc }) => {
             <p className="whitespace-pre-wrap text-muted-foreground text-sm leading-relaxed">
               {finding.recommendation.body}
             </p>
+          </div>
+        </Section>
+      ) : null}
+
+      {finding.analysis ? (
+        <Section
+          actions={
+            <SparklesIcon aria-hidden className="size-4 text-[#4E7D46]" />
+          }
+          title="AI analysis"
+        >
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <p className="font-medium text-sm">What this means</p>
+              <p className="text-muted-foreground text-sm leading-relaxed">
+                {finding.analysis.meaning}
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <p className="font-medium text-sm">Next check</p>
+              <p className="text-muted-foreground text-sm leading-relaxed">
+                {finding.analysis.next}
+              </p>
+            </div>
+            {finding.analysis.caveat ? (
+              <div className="space-y-1.5">
+                <p className="font-medium text-sm">Caveat</p>
+                <p className="text-muted-foreground text-sm leading-relaxed">
+                  {finding.analysis.caveat}
+                </p>
+              </div>
+            ) : null}
+            {finding.analysis.citations.length > 0 ? (
+              <EvidenceList evidence={finding.analysis.citations} />
+            ) : null}
           </div>
         </Section>
       ) : null}
