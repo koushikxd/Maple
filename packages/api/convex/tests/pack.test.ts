@@ -278,7 +278,7 @@ describe("assembleFromAnalysis", () => {
 
     expect(pack.evidence.map((ref) => ref.quote)).toEqual([
       "run candidate owners regression started 2026-05-27T10:00:00.000Z",
-      "p99 = 180ms",
+      "p50 = 120ms, p95 = 160ms, p99 = 180ms, mean = 140ms",
     ]);
   });
 

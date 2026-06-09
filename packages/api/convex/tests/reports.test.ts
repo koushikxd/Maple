@@ -297,6 +297,13 @@ const getAnalysis = (
         title: "Check owners data access",
         body: "Review database access on the owners path for extra queries before increasing capacity.",
       },
+      analysis: {
+        meaning: "The owners latency signal is worth checking before release.",
+        next: "Inspect the cited owners latency metric window first.",
+        caveat: "This localizes the signal, it does not prove the root cause.",
+        citations: [metricEvidence(seed.latencyId, "Candidate p95 latency")],
+        generatedAt: 42,
+      },
     },
     {
       metricId: seed.cpuId,
@@ -473,6 +480,12 @@ describe("report lifecycle", () => {
       "open",
       "open",
     ]);
+    expect(detail.findings[0]?.analysis).toMatchObject({
+      meaning: "The owners latency signal is worth checking before release.",
+      next: "Inspect the cited owners latency metric window first.",
+      caveat: "This localizes the signal, it does not prove the root cause.",
+      citations: [metricEvidence(seed.latencyId, "Candidate p95 latency")],
+    });
   });
 
   it("keeps the loadAnalysis step return (refs only) under the 800 KiB step cap", async () => {
