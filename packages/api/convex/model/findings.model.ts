@@ -41,6 +41,20 @@ export const listFindingsByStatus = async (
     .order("desc")
     .take(limit);
 
+export const listOpenFindingsSince = async (
+  ctx: QueryCtx,
+  projectId: Id<"projects">,
+  since: number,
+  limit: number
+) =>
+  await ctx.db
+    .query("findings")
+    .withIndex("by_projectId_status_updatedAt", (q) =>
+      q.eq("projectId", projectId).eq("status", "open").gte("updatedAt", since)
+    )
+    .order("desc")
+    .take(limit);
+
 export const getFinding = async (ctx: QueryCtx, findingId: Id<"findings">) =>
   await ctx.db.get(findingId);
 

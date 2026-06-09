@@ -27,6 +27,27 @@ export const listReports = async (ctx: QueryCtx, projectId: Id<"projects">) =>
     .withIndex("by_projectId", (q) => q.eq("projectId", projectId))
     .take(20);
 
+/**
+ * Recent reports created at/after `since` (newest first, bounded by `limit`).
+ * `since = 0` returns the most recent `limit` reports. Used for the verdict
+ * breakdown — filtered on `_creationTime` since reports have no `startedAt`.
+ */
+export const listReportsSince = async (
+  ctx: QueryCtx,
+  projectId: Id<"projects">,
+  since: number,
+  limit: number
+) => {
+  const reports = await ctx.db
+    .query("reports")
+    .withIndex("by_projectId", (q) => q.eq("projectId", projectId))
+    .order("desc")
+    .take(limit);
+  return since === 0
+    ? reports
+    : reports.filter((report) => report._creationTime >= since);
+};
+
 export const getReport = async (ctx: QueryCtx, reportId: Id<"reports">) =>
   await ctx.db.get(reportId);
 

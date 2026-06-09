@@ -128,6 +128,80 @@ export const assistantView = v.object({
   citations: v.array(evidence),
 });
 
+/** Dashboard time window. `all` disables the lower time bound. */
+export const dashboardRange = v.union(
+  v.literal("7d"),
+  v.literal("30d"),
+  v.literal("all")
+);
+
+/** A KPI value with an optional period-over-period change. */
+const metricDelta = v.object({
+  value: v.optional(v.number()),
+  deltaPct: v.optional(v.number()),
+});
+
+/** One ready run reduced to its headline summary, for trend charts. */
+const trendPoint = v.object({
+  runId: v.id("runs"),
+  startedAt: v.number(),
+  name: v.string(),
+  source: runSource,
+  p95: v.optional(v.number()),
+  errorRate: v.number(),
+  requestCount: v.number(),
+  durationMs: v.number(),
+});
+
+/**
+ * Everything the dashboard renders, computed server-side for one project and
+ * time range. KPIs compare the latest ready run to the previous one; breakdowns
+ * are exact counts (not capped at the recent list). `runs`/`findings`/`reports`
+ * carry the trimmed lists the lower panels display.
+ */
+export const dashboardView = v.object({
+  project: projectView,
+  range: dashboardRange,
+  hasRuns: v.boolean(),
+  kpis: v.object({
+    verdict: v.optional(verdict),
+    reportStatus: v.optional(reportStatus),
+    p95: metricDelta,
+    errorRate: metricDelta,
+    throughput: metricDelta,
+    openFindings: v.number(),
+  }),
+  trend: v.array(trendPoint),
+  severity: v.object({
+    low: v.number(),
+    medium: v.number(),
+    high: v.number(),
+    critical: v.number(),
+  }),
+  verdicts: v.object({
+    passed: v.number(),
+    failed: v.number(),
+    inconclusive: v.number(),
+  }),
+  findingsByType: v.object({
+    regression: v.number(),
+    anomaly: v.number(),
+    correlation: v.number(),
+    warning: v.number(),
+    baseline: v.number(),
+    ingest: v.number(),
+  }),
+  sources: v.array(v.object({ source: runSource, count: v.number() })),
+  totals: v.object({
+    runs: v.number(),
+    reports: v.number(),
+    openFindings: v.number(),
+  }),
+  runs: v.array(runView),
+  findings: v.array(findingView),
+  reports: v.array(reportView),
+});
+
 export type ProjectView = Pick<
   Doc<"projects">,
   "_id" | "_creationTime" | "name" | "slug" | "archivedAt" | "updatedAt"

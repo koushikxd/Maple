@@ -38,6 +38,31 @@ export const listRecentRuns = async (
     .order("desc")
     .take(20);
 
+export const listRunsSince = async (
+  ctx: QueryCtx,
+  projectId: Id<"projects">,
+  since: number,
+  limit: number
+) =>
+  await ctx.db
+    .query("runs")
+    .withIndex("by_projectId_startedAt", (q) =>
+      q.eq("projectId", projectId).gte("startedAt", since)
+    )
+    .order("desc")
+    .take(limit);
+
+export const hasAnyRun = async (
+  ctx: QueryCtx,
+  projectId: Id<"projects">
+): Promise<boolean> => {
+  const [run] = await ctx.db
+    .query("runs")
+    .withIndex("by_projectId_startedAt", (q) => q.eq("projectId", projectId))
+    .take(1);
+  return run !== undefined;
+};
+
 export const getRun = async (ctx: QueryCtx, runId: Id<"runs">) =>
   await ctx.db.get(runId);
 

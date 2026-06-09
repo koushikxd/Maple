@@ -14,6 +14,7 @@ import type * as artifacts from "../artifacts.js";
 import type * as assistant from "../assistant.js";
 import type * as auth from "../auth.js";
 import type * as connections from "../connections.js";
+import type * as dashboard from "../dashboard.js";
 import type * as findings from "../findings.js";
 import type * as http from "../http.js";
 import type * as ingest from "../ingest.js";
@@ -42,6 +43,7 @@ declare const fullApi: ApiFromModules<{
   assistant: typeof assistant;
   auth: typeof auth;
   connections: typeof connections;
+  dashboard: typeof dashboard;
   findings: typeof findings;
   http: typeof http;
   ingest: typeof ingest;

@@ -8,6 +8,7 @@ export { useActiveProjectId } from "./active-project";
 export * from "./artifacts";
 export * from "./assistant";
 export * from "./connections";
+export * from "./dashboard";
 export * from "./findings";
 export * from "./jobs";
 export * from "./projects";
