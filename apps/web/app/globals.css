@@ -202,3 +202,12 @@
     transform: translateX(450%);
   }
 }
+
+@keyframes text-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}

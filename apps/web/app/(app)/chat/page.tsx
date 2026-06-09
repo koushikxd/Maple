@@ -15,7 +15,7 @@ const Page = () => {
   const empty = turns.length === 0;
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-2xl flex-col">
+    <div className="relative mx-auto flex h-full w-full max-w-2xl flex-col">
       {empty ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-6 py-12">
           <div className="w-full space-y-1.5 text-center">
@@ -41,12 +41,12 @@ const Page = () => {
       ) : (
         <>
           <div
-            className="no-scrollbar flex-1 overflow-auto py-8"
+            className="no-scrollbar flex-1 overflow-auto py-8 pb-32"
             ref={scrollRef}
           >
             <Transcript turns={turns} />
           </div>
-          <div className="sticky bottom-0 bg-background pt-3 pb-6">
+          <div className="absolute right-0 bottom-0 left-0 w-full bg-gradient-to-t from-background via-background to-transparent pt-12 pb-6">
             <Composer
               busy={busy}
               onChange={setDraft}

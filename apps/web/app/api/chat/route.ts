@@ -143,7 +143,7 @@ export const POST = async (request: Request) => {
     messages as Parameters<typeof agent.stream>[0],
     {
       providerOptions: {
-        openai: { serviceTier: "priority", promptCacheKey: "maple-qa-v1" },
+        openai: { serviceTier: "priority", promptCacheKey: "maple-qa-v2" },
       },
     }
   );

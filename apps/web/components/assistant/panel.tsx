@@ -71,7 +71,7 @@ export const AssistantPanel = () => {
         </SheetHeader>
 
         <div
-          className="no-scrollbar flex-1 overflow-auto px-4 py-5"
+          className="no-scrollbar flex-1 overflow-auto px-4 pt-5 pb-32"
           ref={scrollRef}
         >
           {turns.length === 0 ? (
@@ -81,7 +81,7 @@ export const AssistantPanel = () => {
           )}
         </div>
 
-        <div className="border-foreground/[0.06] border-t p-3">
+        <div className="absolute right-0 bottom-0 left-0 bg-gradient-to-t from-background via-background to-transparent px-4 pt-12 pb-6">
           <Composer
             busy={busy}
             onChange={setDraft}

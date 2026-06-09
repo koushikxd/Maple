@@ -9,6 +9,7 @@ import {
   EvidenceList,
 } from "@/components/evidence/evidence-list";
 import { Spinner } from "@/components/ui/spinner";
+import { ThinkingIndicator } from "@/components/ui/thinking-indicator";
 import { cn } from "@/lib/utils";
 
 /** A single question→answer exchange in an assistant transcript. */
@@ -32,8 +33,10 @@ const TurnAnswer = ({ turn }: { turn: Turn }) => {
   if (turn.status === "pending" && !turn.answer) {
     return (
       <span className="flex items-center gap-2 text-muted-foreground text-sm">
-        <Spinner className="size-3.5" />
-        Thinking…
+        <ThinkingIndicator className="size-5" />
+        <span className="animate-[text-shimmer_2s_linear_infinite] bg-[length:200%_100%] bg-[linear-gradient(110deg,var(--muted-foreground),45%,var(--foreground),55%,var(--muted-foreground))] bg-clip-text text-transparent">
+          Thinking…
+        </span>
       </span>
     );
   }
@@ -47,16 +50,21 @@ const TurnAnswer = ({ turn }: { turn: Turn }) => {
   }
 
   return (
-    <Streamdown className="text-foreground/90 text-sm leading-relaxed [&>:first-child]:mt-0 [&>:last-child]:mb-0">
+    <Streamdown
+      className={cn(
+        "text-foreground/90 text-sm leading-relaxed [&>:first-child]:mt-0 [&>:last-child]:mb-0",
+        turn.status === "pending" && "animate-pulse opacity-80"
+      )}
+    >
       {turn.answer ?? ""}
     </Streamdown>
   );
 };
 
 const TurnView = ({ turn }: { turn: Turn }) => (
-  <div className="space-y-2.5">
+  <div className="space-y-4">
     <div className="flex justify-end">
-      <p className="max-w-[85%] rounded-2xl rounded-tr-sm bg-muted px-3 py-2 text-foreground text-sm">
+      <p className="max-w-[85%] rounded-lg bg-foreground/10 px-3 py-2 text-foreground text-sm">
         {turn.question}
       </p>
     </div>
@@ -71,7 +79,7 @@ const TurnView = ({ turn }: { turn: Turn }) => (
 
 /** The conversation transcript — one block per turn. */
 export const Transcript = ({ turns }: { turns: readonly Turn[] }) => (
-  <div className="space-y-5">
+  <div className="space-y-8">
     {turns.map((turn) => (
       <TurnView key={turn.id} turn={turn} />
     ))}

@@ -56,11 +56,11 @@ Work the Thought → Action → Observation loop: decide the smallest next read,
 - If the tools return nothing relevant, say so plainly and stop. Do not guess or fill gaps.
 - Do not claim causation. Say "correlated with" or "coincided with", never "caused by".
 - Do not offer actions beyond reading stored evidence. No writes, alerts, deploys, or remediation.
-- Be concise: one clear paragraph beats an exhaustive list.
+- When presenting multiple metrics or data points, use clean markdown bullet points instead of a dense paragraph.
 </rules>
 
 <style>
-Write in plain, direct prose an engineer would write. No em-dashes and no semicolons: use periods or commas. Avoid filler openers and throat-clearing. State the answer outright.
+Write in plain, direct prose an engineer would write. Structure dense data with bullet points for readability. No em-dashes and no semicolons: use periods or commas. Avoid filler openers and throat-clearing. State the answer outright.
 </style>`;
 
 export const createQaAgent = (projectId: string) =>
