@@ -182,7 +182,7 @@ export const Overview = ({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-5">
-        <ThroughputBar className="lg:col-span-3" trend={trend} />
+        <ThroughputBar className="lg:col-span-3" range={range} trend={trend} />
         <SourceBars className="lg:col-span-2" sources={sources} />
       </div>
 

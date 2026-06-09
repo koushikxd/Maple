@@ -107,8 +107,8 @@ const getCardStyles = (active: boolean, pct: number) => {
     return {
       border: "border-border/70 bg-muted/5 opacity-80 hover:border-border/90",
       text: "text-muted-foreground/60",
-      progressBg: "bg-muted",
-      progressBar: "bg-muted-foreground/20",
+      progressBg: "bg-border/50 dark:bg-border/30",
+      progressBar: "bg-muted-foreground/15",
     };
   }
 
@@ -118,7 +118,7 @@ const getCardStyles = (active: boolean, pct: number) => {
       border:
         "border-[var(--success)]/50 bg-[var(--success)]/[0.02] shadow-[0_2px_8px_-3px_rgba(34,197,94,0.08)] hover:border-[var(--success)]/70 hover:bg-[var(--success)]/[0.04]",
       text: "text-[var(--success)]",
-      progressBg: "bg-muted dark:bg-muted/50",
+      progressBg: "bg-[var(--success)]/10 dark:bg-[var(--success)]/20",
       progressBar: "bg-[var(--success)]",
     };
   }
@@ -128,7 +128,7 @@ const getCardStyles = (active: boolean, pct: number) => {
       border:
         "border-[var(--warning)]/50 bg-[var(--warning)]/[0.02] shadow-[0_2px_8px_-3px_rgba(234,179,8,0.08)] hover:border-[var(--warning)]/70 hover:bg-[var(--warning)]/[0.04]",
       text: "text-[var(--warning)]",
-      progressBg: "bg-muted dark:bg-muted/50",
+      progressBg: "bg-[var(--warning)]/15 dark:bg-[var(--warning)]/25",
       progressBar: "bg-[var(--warning)]",
     };
   }
@@ -137,7 +137,7 @@ const getCardStyles = (active: boolean, pct: number) => {
     border:
       "border-[var(--destructive)]/50 bg-[var(--destructive)]/[0.02] shadow-[0_2px_8px_-3px_rgba(239,68,68,0.08)] hover:border-[var(--destructive)]/70 hover:bg-[var(--destructive)]/[0.04]",
     text: "text-[var(--destructive)]",
-    progressBg: "bg-muted dark:bg-muted/50",
+    progressBg: "bg-[var(--destructive)]/10 dark:bg-[var(--destructive)]/20",
     progressBar: "bg-[var(--destructive)]",
   };
 };
@@ -196,7 +196,7 @@ export const FindingsByTypePanel = ({
               </div>
               <div
                 className={cn(
-                  "mt-1 h-1 w-full overflow-hidden rounded-full transition-colors duration-500",
+                  "mt-1.5 h-1.5 w-full overflow-hidden rounded-full transition-colors duration-500",
                   styles.progressBg
                 )}
               >
