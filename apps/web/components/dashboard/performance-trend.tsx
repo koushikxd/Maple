@@ -66,6 +66,26 @@ export const PerformanceTrend = ({
     value: valueFor(point, metric),
   }));
 
+  const { showTime, onlyOneDay } = (() => {
+    if (data.length === 0) return { showTime: false, onlyOneDay: false };
+    const formattedDates = data.map((d) => format(d.t, "MMM d"));
+    const uniqueDates = new Set(formattedDates);
+    return {
+      showTime: uniqueDates.size < data.length,
+      onlyOneDay: uniqueDates.size === 1,
+    };
+  })();
+
+  const formatTick = (value: number) => {
+    if (onlyOneDay) {
+      return format(value, "HH:mm");
+    }
+    if (showTime) {
+      return format(value, "MMM d, HH:mm");
+    }
+    return format(value, "MMM d");
+  };
+
   const chartConfig = {
     value: { label: active.label, color: "var(--chart-1)" },
   } satisfies ChartConfig;
@@ -109,7 +129,7 @@ export const PerformanceTrend = ({
               axisLine={false}
               dataKey="t"
               minTickGap={32}
-              tickFormatter={(value) => format(value, "MMM d")}
+              tickFormatter={formatTick}
               tickLine={false}
               tickMargin={8}
             />

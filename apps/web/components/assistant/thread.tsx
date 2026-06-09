@@ -15,7 +15,6 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { Streamdown } from "streamdown";
-
 import type { Evidence } from "@/components/evidence/evidence-list";
 import {
   Sheet,
@@ -28,6 +27,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { ThinkingIndicator } from "@/components/ui/thinking-indicator";
 import { useSmoothText } from "@/hooks/use-smooth-text";
 import { cn } from "@/lib/utils";
+import { type AgentType, PixelDiscoBall } from "./ball";
 
 /** A single question→answer exchange in an assistant transcript. */
 export type Turn = {
@@ -315,6 +315,33 @@ export const ExamplePrompts = ({
   </div>
 );
 
+const AGENTS = [
+  {
+    id: "explorer" as const,
+    name: "Explorer",
+    description: "A new adventure",
+    colorClass: "text-[#ff3366]",
+  },
+  {
+    id: "navigator" as const,
+    name: "Navigator",
+    description: "A new adventure",
+    colorClass: "text-[#00a3ff]",
+  },
+  {
+    id: "pioneer" as const,
+    name: "Pioneer",
+    description: "Charting unknown territories",
+    colorClass: "text-[#10b981]",
+  },
+  {
+    id: "voyager" as const,
+    name: "Voyager",
+    description: "Journeying through the cosmos",
+    colorClass: "text-[#ff6600]",
+  },
+];
+
 /** Auto-resizing textarea + send button. Enter submits, Shift+Enter newlines. */
 export const Composer = ({
   value,
@@ -328,7 +355,13 @@ export const Composer = ({
   busy: boolean;
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const hydrated = useHydrated();
+
+  const [selectedAgent, setSelectedAgent] = useState<AgentType | null>(null);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
+
   const setTextarea = useCallback((el: HTMLTextAreaElement | null) => {
     textareaRef.current = el;
     if (el) {
@@ -339,8 +372,81 @@ export const Composer = ({
   const hasContent = value.trim().length > 0;
   const canSubmit = hydrated && hasContent && !busy;
 
+  const handleAgentSelect = (agent: AgentType) => {
+    setSelectedAgent(agent);
+    setDropdownOpen(false);
+    if (value === "/") {
+      onChange("");
+    }
+    if (textareaRef.current) {
+      textareaRef.current.focus();
+    }
+  };
+
+  const handleSendMessage = () => {
+    onSubmit();
+  };
+
+  const getPlaceholderText = () => {
+    if (selectedAgent === "explorer") return "Ask Explorer…";
+    if (selectedAgent === "navigator") return "Ask Navigator…";
+    if (selectedAgent === "pioneer") return "Ask Pioneer…";
+    if (selectedAgent === "voyager") return "Ask Voyager…";
+    return "Ask a question…";
+  };
+
   return (
-    <div className="relative mx-auto w-full font-sans">
+    <div className="relative mx-auto w-full font-sans" ref={containerRef}>
+      <AnimatePresence>
+        {dropdownOpen && (
+          <motion.div
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            className="absolute right-0 bottom-full left-0 z-50 mb-3 rounded-2xl border border-border bg-card p-3 shadow-none dark:border-white/[0.12]"
+            exit={{ opacity: 0, y: 8, scale: 0.98 }}
+            initial={{ opacity: 0, y: 8, scale: 0.98 }}
+            transition={{ type: "spring", stiffness: 400, damping: 30 }}
+          >
+            <div className="mb-2 select-none px-2 font-semibold text-[11px] text-muted-foreground/60 uppercase tracking-wider">
+              Choose Agent
+            </div>
+            <div className="flex flex-col gap-0.5">
+              {AGENTS.map((agent, index) => {
+                const isHighlighted = index === highlightedIndex;
+                return (
+                  <button
+                    className={cn(
+                      "flex w-full cursor-pointer select-none items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-all duration-150",
+                      isHighlighted
+                        ? "bg-foreground/[0.04] dark:bg-white/[0.04]"
+                        : "bg-transparent hover:bg-foreground/[0.02] dark:hover:bg-white/[0.02]"
+                    )}
+                    key={agent.id}
+                    onClick={() => handleAgentSelect(agent.id)}
+                    onMouseEnter={() => setHighlightedIndex(index)}
+                    type="button"
+                  >
+                    <PixelDiscoBall type={agent.id} />
+                    <div className="flex items-baseline gap-2">
+                      <span
+                        className={cn(
+                          "font-semibold text-[14px]",
+                          agent.colorClass
+                        )}
+                      >
+                        {agent.name}
+                      </span>
+                      <span className="font-normal text-muted-foreground/60 text-xs">
+                        {agent.description}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <div
         className={cn(
           "relative z-10 flex cursor-text flex-col items-stretch rounded-2xl border bg-card transition-all duration-200",
@@ -349,21 +455,97 @@ export const Composer = ({
         )}
       >
         <div className="flex flex-col gap-2 px-3 pt-3 pb-2">
-          {/* textarea */}
-          <div className="min-h-[2.5rem] w-full pl-1">
+          <div className="flex min-h-[2.5rem] w-full items-center gap-2 pl-1">
+            {selectedAgent && (
+              <button
+                className={cn(
+                  "flex shrink-0 cursor-pointer select-none items-center justify-center gap-1.5 rounded-lg py-0.5 pr-2 pl-1.5 font-semibold text-xs transition-opacity hover:opacity-85",
+                  selectedAgent === "explorer" &&
+                    "bg-[#ffecf0] text-[#e6005c] dark:bg-[#330014] dark:text-[#ff80aa]",
+                  selectedAgent === "navigator" &&
+                    "bg-[#e5f6ff] text-[#007acc] dark:bg-[#001f33] dark:text-[#80d4ff]",
+                  selectedAgent === "pioneer" &&
+                    "bg-[#ecfdf5] text-[#047857] dark:bg-[#064e3b]/30 dark:text-[#34d399]",
+                  selectedAgent === "voyager" &&
+                    "bg-[#fff0e5] text-[#cc5200] dark:bg-[#331400] dark:text-[#ffb380]"
+                )}
+                onClick={() => {
+                  setSelectedAgent(null);
+                  onChange("/");
+                  if (textareaRef.current) {
+                    textareaRef.current.focus();
+                  }
+                }}
+                type="button"
+              >
+                <PixelDiscoBall className="size-4" type={selectedAgent} />
+                <span>/{selectedAgent}</span>
+              </button>
+            )}
             <textarea
-              className="block w-full resize-none overflow-hidden border-0 bg-transparent py-0 text-base text-foreground leading-relaxed outline-none placeholder:text-muted-foreground focus:ring-0"
-              onChange={(e) => {
-                resizeTextarea(e.currentTarget);
-                onChange(e.target.value);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  onSubmit();
+              className="block w-full flex-1 resize-none overflow-hidden border-0 bg-transparent py-1 text-base text-foreground leading-relaxed outline-none placeholder:text-muted-foreground focus:ring-0"
+              onBlur={(e) => {
+                const next = e.relatedTarget;
+                if (
+                  !(
+                    next instanceof Node && containerRef.current?.contains(next)
+                  )
+                ) {
+                  setDropdownOpen(false);
                 }
               }}
-              placeholder="Ask a question…"
+              onChange={(e) => {
+                const val = e.target.value;
+                resizeTextarea(e.currentTarget);
+                onChange(val);
+
+                if (val === "/") {
+                  setDropdownOpen(true);
+                  setHighlightedIndex(0);
+                } else if (!val.startsWith("/")) {
+                  setDropdownOpen(false);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (dropdownOpen) {
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setHighlightedIndex((prev) => (prev + 1) % AGENTS.length);
+                    return;
+                  }
+                  if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setHighlightedIndex(
+                      (prev) => (prev - 1 + AGENTS.length) % AGENTS.length
+                    );
+                    return;
+                  }
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    const agent = AGENTS[highlightedIndex];
+                    if (agent) {
+                      handleAgentSelect(agent.id);
+                    }
+                    return;
+                  }
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    setDropdownOpen(false);
+                    return;
+                  }
+                }
+
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSendMessage();
+                }
+                if (e.key === "Backspace" && value === "" && selectedAgent) {
+                  e.preventDefault();
+                  setSelectedAgent(null);
+                  onChange("/");
+                }
+              }}
+              placeholder={getPlaceholderText()}
               ref={setTextarea}
               rows={1}
               style={{ minHeight: "1.5em" }}
@@ -371,7 +553,6 @@ export const Composer = ({
             />
           </div>
 
-          {/* send */}
           <div className="flex w-full items-center justify-end">
             <button
               aria-label="Send message"
@@ -382,7 +563,7 @@ export const Composer = ({
                   : "cursor-default bg-primary/30 text-primary-foreground/60"
               )}
               disabled={!canSubmit}
-              onClick={onSubmit}
+              onClick={handleSendMessage}
               type="button"
             >
               {busy ? (

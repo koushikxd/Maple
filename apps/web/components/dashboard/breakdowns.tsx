@@ -1,6 +1,14 @@
 "use client";
 
 import {
+  Activity,
+  AlertTriangle,
+  Database,
+  GitBranch,
+  Target,
+  TrendingDown,
+} from "lucide-react";
+import {
   Bar,
   BarChart,
   CartesianGrid,
@@ -9,7 +17,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-
 import {
   type BarItem,
   BarList,
@@ -73,6 +80,19 @@ const TYPE_LABEL: Record<FindingType, string> = {
   baseline: "Baseline",
   ingest: "Ingest",
 };
+
+const TYPE_ICON: Record<
+  FindingType,
+  React.ComponentType<{ className?: string }>
+> = {
+  regression: TrendingDown,
+  anomaly: Activity,
+  correlation: GitBranch,
+  warning: AlertTriangle,
+  baseline: Target,
+  ingest: Database,
+};
+
 const TYPE_ORDER: FindingType[] = [
   "regression",
   "anomaly",
@@ -81,6 +101,46 @@ const TYPE_ORDER: FindingType[] = [
   "baseline",
   "ingest",
 ];
+
+const getCardStyles = (active: boolean, pct: number) => {
+  if (!active) {
+    return {
+      border: "border-border/70 bg-muted/5 opacity-80 hover:border-border/90",
+      text: "text-muted-foreground/60",
+      progressBg: "bg-muted",
+      progressBar: "bg-muted-foreground/20",
+    };
+  }
+
+  // Active styles: Threshold-based (>= 80 green, >= 45 yellow, remaining red)
+  if (pct >= 80) {
+    return {
+      border:
+        "border-[var(--success)]/50 bg-[var(--success)]/[0.02] shadow-[0_2px_8px_-3px_rgba(34,197,94,0.08)] hover:border-[var(--success)]/70 hover:bg-[var(--success)]/[0.04]",
+      text: "text-[var(--success)]",
+      progressBg: "bg-muted dark:bg-muted/50",
+      progressBar: "bg-[var(--success)]",
+    };
+  }
+
+  if (pct >= 45) {
+    return {
+      border:
+        "border-[var(--warning)]/50 bg-[var(--warning)]/[0.02] shadow-[0_2px_8px_-3px_rgba(234,179,8,0.08)] hover:border-[var(--warning)]/70 hover:bg-[var(--warning)]/[0.04]",
+      text: "text-[var(--warning)]",
+      progressBg: "bg-muted dark:bg-muted/50",
+      progressBar: "bg-[var(--warning)]",
+    };
+  }
+
+  return {
+    border:
+      "border-[var(--destructive)]/50 bg-[var(--destructive)]/[0.02] shadow-[0_2px_8px_-3px_rgba(239,68,68,0.08)] hover:border-[var(--destructive)]/70 hover:bg-[var(--destructive)]/[0.04]",
+    text: "text-[var(--destructive)]",
+    progressBg: "bg-muted dark:bg-muted/50",
+    progressBar: "bg-[var(--destructive)]",
+  };
+};
 
 export const FindingsByTypePanel = ({
   byType,
@@ -102,27 +162,25 @@ export const FindingsByTypePanel = ({
           const count = byType[key] ?? 0;
           const pct = total > 0 ? Math.round((count / total) * 100) : 0;
           const active = count > 0;
+          const Icon = TYPE_ICON[key];
+          const styles = getCardStyles(active, pct);
 
           return (
             <div
               className={cn(
                 "flex flex-col gap-1.5 rounded-lg border p-3.5 transition-all duration-300",
-                active
-                  ? "border-[var(--chart-1)]/20 bg-[var(--chart-1)]/[0.02]"
-                  : "border-border/40 bg-muted/10 opacity-55"
+                styles.border
               )}
               key={key}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-[10px] text-muted-foreground uppercase tracking-wider">
+                <span className="truncate font-medium text-[10px] text-muted-foreground uppercase tracking-wider">
                   {TYPE_LABEL[key]}
                 </span>
-                <span
+                <Icon
                   className={cn(
-                    "size-2 shrink-0 rounded-full",
-                    active
-                      ? "animate-pulse bg-[var(--chart-1)]"
-                      : "bg-muted-foreground/30"
+                    "size-3.5 shrink-0 transition-colors duration-300",
+                    styles.text
                   )}
                 />
               </div>
@@ -136,9 +194,17 @@ export const FindingsByTypePanel = ({
                   </span>
                 )}
               </div>
-              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className={cn(
+                  "mt-1 h-1 w-full overflow-hidden rounded-full transition-colors duration-500",
+                  styles.progressBg
+                )}
+              >
                 <div
-                  className="h-full rounded-full bg-[var(--chart-1)] transition-all duration-500"
+                  className={cn(
+                    "h-full rounded-full transition-all duration-500",
+                    styles.progressBar
+                  )}
                   style={{ width: `${pct}%` }}
                 />
               </div>

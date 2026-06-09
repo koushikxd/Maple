@@ -143,6 +143,17 @@ export const Overview = ({
     reports,
   } = data;
 
+  const uniqueTrend = (() => {
+    const seen = new Set<number>();
+    return trend.filter((point) => {
+      if (seen.has(point.startedAt)) {
+        return false;
+      }
+      seen.add(point.startedAt);
+      return true;
+    });
+  })();
+
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
       <div className="flex items-end justify-between gap-4">
@@ -155,10 +166,10 @@ export const Overview = ({
         </div>
       </div>
 
-      <KpiCards kpis={kpis} severity={severity} trend={trend} />
+      <KpiCards kpis={kpis} severity={severity} trend={uniqueTrend} />
 
       <div className="grid gap-4 lg:grid-cols-5">
-        <PerformanceTrend className="lg:col-span-3" trend={trend} />
+        <PerformanceTrend className="lg:col-span-3" trend={uniqueTrend} />
         <SeverityDonut className="lg:col-span-2" severity={severity} />
       </div>
 
