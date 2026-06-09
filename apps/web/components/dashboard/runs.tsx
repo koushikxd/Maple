@@ -1,3 +1,4 @@
+import type { Id } from "@workspace/api/model";
 import Link from "next/link";
 
 import { type RunStatus, runStatusTone } from "@/components/shared/tone";
@@ -19,7 +20,7 @@ import {
 } from "@/lib/format";
 
 type RunRow = {
-  _id: string;
+  _id: Id<"runs">;
   endedAt: number;
   name: string;
   source: string;
@@ -29,6 +30,7 @@ type RunRow = {
 };
 
 type RunsTableProps = {
+  action?: (run: RunRow) => React.ReactNode;
   runs: readonly RunRow[];
 };
 
@@ -82,11 +84,11 @@ const SegmentedBar = ({
   );
 };
 
-export const RunsTable = ({ runs }: RunsTableProps) => (
+export const RunsTable = ({ action, runs }: RunsTableProps) => (
   <Table className="table-fixed">
     <TableHeader>
       <TableRow>
-        <TableHead className="w-[18%] truncate">Name</TableHead>
+        <TableHead className="w-[16%] truncate">Name</TableHead>
         <TableHead className="w-[8%] text-center">Status</TableHead>
         <TableHead className="hidden w-[16%] sm:table-cell">Health</TableHead>
         <TableHead className="w-[10%] text-center">Source</TableHead>
@@ -101,6 +103,7 @@ export const RunsTable = ({ runs }: RunsTableProps) => (
         </TableHead>
         <TableHead className="w-[10%] text-center">Duration</TableHead>
         <TableHead className="w-[12%] text-center">Started</TableHead>
+        {action ? <TableHead className="w-[6%]" /> : null}
       </TableRow>
     </TableHeader>
     <TableBody>
@@ -143,6 +146,9 @@ export const RunsTable = ({ runs }: RunsTableProps) => (
           <TableCell className="text-center text-muted-foreground">
             {relativeTime(run.startedAt)}
           </TableCell>
+          {action ? (
+            <TableCell className="text-right">{action(run)}</TableCell>
+          ) : null}
         </TableRow>
       ))}
     </TableBody>

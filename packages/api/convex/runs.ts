@@ -1,8 +1,15 @@
 import { v } from "convex/values";
-import { query } from "@/_generated/server";
+import { mutation, query } from "@/_generated/server";
 import { requireProject } from "@/access/auth.access";
 import { runView } from "@/access/view.access";
 import {
+  deleteReportRows,
+  hasMoreReportsForDelete,
+  listFindingsForRunDelete,
+  listReportsForDelete,
+} from "@/model/reports.model";
+import {
+  deleteRunRows,
   getMetric,
   getRun,
   listRecentRuns,
@@ -81,6 +88,12 @@ const seriesView = v.object({
   points: v.array(point),
 });
 
+const deleteRunResult = v.object({
+  runId: v.id("runs"),
+});
+
+const REPORT_DELETE_SCAN = 200;
+
 export const listRecent = query({
   args: {
     projectId: v.id("projects"),
@@ -135,5 +148,61 @@ export const listSeries = query({
     const startIndex = args.startIndex ?? 0;
 
     return await listSeriesChunks(ctx, args.metricId, startIndex, limit);
+  },
+});
+
+export const deleteRun = mutation({
+  args: {
+    runId: v.id("runs"),
+  },
+  returns: deleteRunResult,
+  handler: async (ctx, args) => {
+    const run = await getRun(ctx, args.runId);
+
+    if (!run) {
+      throw new Error("Run not found");
+    }
+
+    await requireProject(ctx, run.projectId);
+
+    if (await hasMoreReportsForDelete(ctx, run.projectId, REPORT_DELETE_SCAN)) {
+      throw new Error(
+        "Too many reports reference this project for safe run deletion."
+      );
+    }
+
+    const reports = await listReportsForDelete(
+      ctx,
+      run.projectId,
+      REPORT_DELETE_SCAN
+    );
+    const dependentReports = reports.filter(
+      (report) =>
+        report.runId === args.runId || report.baselineIds.includes(args.runId)
+    );
+
+    if (dependentReports.some((report) => report.status === "generating")) {
+      throw new Error(
+        "Analysis is still generating. Wait for it to finish before deleting."
+      );
+    }
+
+    for (const report of dependentReports) {
+      await deleteReportRows(ctx, report);
+    }
+
+    const remainingFindings = await listFindingsForRunDelete(
+      ctx,
+      args.runId,
+      100
+    );
+
+    for (const finding of remainingFindings) {
+      await ctx.db.delete(finding._id);
+    }
+
+    await deleteRunRows(ctx, run);
+
+    return { runId: args.runId };
   },
 });

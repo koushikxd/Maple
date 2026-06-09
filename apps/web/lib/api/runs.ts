@@ -2,7 +2,7 @@
 
 import { api } from "@workspace/api/api";
 import type { Id } from "@workspace/api/model";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 
 /** Recent runs for a project. */
@@ -20,3 +20,6 @@ export const useRun = (runId: Id<"runs"> | undefined) =>
 export const useRunSeries = (
   args: FunctionArgs<typeof api.runs.listSeries> | undefined
 ) => useQuery(api.runs.listSeries, args ?? "skip");
+
+/** Permanently delete a run and its run-owned analysis rows. */
+export const useDeleteRun = () => useMutation(api.runs.deleteRun);

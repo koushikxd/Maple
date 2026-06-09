@@ -25,6 +25,9 @@ export const useReportStatus = (reportId: Id<"reports"> | undefined) =>
  */
 export const useGenerateReport = () => useAction(api.reports.generate);
 
+/** Permanently delete a report and its report-owned rows. */
+export const useDeleteReport = () => useMutation(api.reports.deleteReport);
+
 /**
  * Low-level — DO NOT call standalone. `start` only inserts a queued job + a
  * `generating` report and runs nothing; with no scheduler in the backend the

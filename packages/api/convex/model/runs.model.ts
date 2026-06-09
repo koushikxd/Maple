@@ -66,6 +66,11 @@ export const hasAnyRun = async (
 export const getRun = async (ctx: QueryCtx, runId: Id<"runs">) =>
   await ctx.db.get(runId);
 
+export const listRunMetricsForDelete = async (
+  ctx: QueryCtx,
+  runId: Id<"runs">
+) => await listRunMetrics(ctx, runId);
+
 export const listRunMetrics = async (ctx: QueryCtx, runId: Id<"runs">) => {
   const latency = await ctx.db
     .query("metrics")
@@ -108,6 +113,16 @@ export const listSeriesChunks = async (
 
 export const getMetric = async (ctx: QueryCtx, metricId: Id<"metrics">) =>
   await ctx.db.get(metricId);
+
+export const listRunSeriesForDelete = async (
+  ctx: QueryCtx,
+  runId: Id<"runs">,
+  limit: number
+) =>
+  await ctx.db
+    .query("series")
+    .withIndex("by_runId", (q) => q.eq("runId", runId))
+    .take(limit);
 
 export const createRun = async (ctx: MutationCtx, run: CreateRun) =>
   await ctx.db.insert("runs", {
@@ -166,3 +181,19 @@ export const createSeries = async (ctx: MutationCtx, series: CreateSeries) =>
     index: series.index,
     points: series.points,
   });
+
+export const deleteRunRows = async (ctx: MutationCtx, run: Doc<"runs">) => {
+  const series = await listRunSeriesForDelete(ctx, run._id, 1000);
+
+  for (const chunk of series) {
+    await ctx.db.delete(chunk._id);
+  }
+
+  const metrics = await listRunMetricsForDelete(ctx, run._id);
+
+  for (const metric of metrics) {
+    await ctx.db.delete(metric._id);
+  }
+
+  await ctx.db.delete(run._id);
+};

@@ -13,6 +13,7 @@ import {
   EvidenceList,
 } from "@/components/evidence/evidence-list";
 import { Trace, type TraceStep } from "@/components/reports/trace";
+import { DeleteDialog } from "@/components/shared/delete";
 import { Section } from "@/components/shared/section";
 import {
   type FindingStatus,
@@ -28,7 +29,12 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useGenerateReport, useJobTrace, useReport } from "@/lib/api";
+import {
+  useDeleteReport,
+  useGenerateReport,
+  useJobTrace,
+  useReport,
+} from "@/lib/api";
 import { relativeTime } from "@/lib/format";
 
 type ReportDoc = {
@@ -56,7 +62,13 @@ type FindingRow = {
   updatedAt: number;
 };
 
-const Header = ({ report }: { report: ReportDoc }) => (
+const Header = ({
+  action,
+  report,
+}: {
+  action: React.ReactNode;
+  report: ReportDoc;
+}) => (
   <div className="space-y-4">
     <Link
       className="inline-flex items-center gap-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
@@ -69,26 +81,29 @@ const Header = ({ report }: { report: ReportDoc }) => (
       <p className="font-medium font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
         Report · updated {relativeTime(report.updatedAt)}
       </p>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="font-semibold text-2xl tracking-tight">
-          {report.title}
-        </h1>
-        {report.verdict ? (
-          <Badge variant={verdictTone[report.verdict]}>
-            {verdictLabel[report.verdict]}
-          </Badge>
-        ) : (
-          <Badge variant={reportStatusTone[report.status]}>
-            {report.status === "generating" ? (
-              <>
-                <Spinner className="size-3" />
-                generating
-              </>
-            ) : (
-              report.status
-            )}
-          </Badge>
-        )}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <h1 className="font-semibold text-2xl tracking-tight">
+            {report.title}
+          </h1>
+          {report.verdict ? (
+            <Badge variant={verdictTone[report.verdict]}>
+              {verdictLabel[report.verdict]}
+            </Badge>
+          ) : (
+            <Badge variant={reportStatusTone[report.status]}>
+              {report.status === "generating" ? (
+                <>
+                  <Spinner className="size-3" />
+                  generating
+                </>
+              ) : (
+                report.status
+              )}
+            </Badge>
+          )}
+        </div>
+        {action}
       </div>
       {report.summary?.headline ? (
         <p className="max-w-2xl text-muted-foreground leading-relaxed">
@@ -248,10 +263,16 @@ const ReportDetailView = ({
   findings: readonly FindingRow[];
 }) => {
   const router = useRouter();
+  const deleteReport = useDeleteReport();
   const generate = useGenerateReport();
   const trace = useJobTrace(report.jobId);
   const [retrying, setRetrying] = useState(false);
   const steps = (trace?.steps ?? []) as TraceStep[];
+
+  const onDelete = async () => {
+    await deleteReport({ reportId: report._id });
+    router.push("/reports");
+  };
 
   const onRetry = () => {
     if (retrying) {
@@ -280,7 +301,19 @@ const ReportDetailView = ({
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6">
-      <Header report={report} />
+      <Header
+        action={
+          <DeleteDialog
+            description="Deleting this report removes the report, findings, and trace. This cannot be undone."
+            disabled={report.status === "generating"}
+            label={`Delete ${report.title}`}
+            onDelete={onDelete}
+            success="Report deleted"
+            title="Delete report?"
+          />
+        }
+        report={report}
+      />
       {report.status === "generating" ? <Generating steps={steps} /> : null}
       {report.status === "failed" ? (
         <Failed onRetry={onRetry} report={report} retrying={retrying} />

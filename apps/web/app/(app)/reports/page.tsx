@@ -9,6 +9,7 @@ import {
   type ReportCardModel,
 } from "@/components/dashboard/report-card";
 import { ReportsEmpty } from "@/components/empty/reports";
+import { DeleteDialog } from "@/components/shared/delete";
 import { ListSkeleton } from "@/components/shared/list-skeleton";
 import { Section } from "@/components/shared/section";
 import {
@@ -19,7 +20,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useActiveProjectId, useReports } from "@/lib/api";
+import { useActiveProjectId, useDeleteReport, useReports } from "@/lib/api";
 
 type ReportFilterStatus = "all" | "failed" | "passed";
 
@@ -42,6 +43,8 @@ const Body = ({
   reports: readonly ReportCardModel[] | undefined;
   status: ReportFilterStatus;
 }) => {
+  const deleteReport = useDeleteReport();
+
   if (reports === undefined) {
     return <ListSkeleton rows={6} />;
   }
@@ -79,7 +82,22 @@ const Body = ({
   return (
     <div className="space-y-2">
       {reports.map((report) => (
-        <ReportCard key={report._id} report={report} />
+        <ReportCard
+          action={
+            <DeleteDialog
+              description="Deleting this report removes the report, findings, and trace. This cannot be undone."
+              disabled={report.status === "generating"}
+              label={`Delete ${report.title}`}
+              onDelete={async () => {
+                await deleteReport({ reportId: report._id });
+              }}
+              success="Report deleted"
+              title="Delete report?"
+            />
+          }
+          key={report._id}
+          report={report}
+        />
       ))}
     </div>
   );
