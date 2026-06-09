@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpIcon } from "lucide-react";
+import { FileIcon, FileJsonIcon, FileTextIcon } from "lucide-react";
 import { type DragEvent, useId, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -8,16 +8,6 @@ import { cn } from "@/lib/utils";
 import { ACCEPT_ATTR } from "./schema";
 
 type Props = { disabled?: boolean; onFile: (file: File) => void };
-
-const CORNERS = ["tl", "tr", "bl", "br"] as const;
-type Corner = (typeof CORNERS)[number];
-
-const cornerClass: Record<Corner, string> = {
-  tl: "top-3 left-3 border-t border-l rounded-tl",
-  tr: "top-3 right-3 border-t border-r rounded-tr",
-  bl: "bottom-3 left-3 border-b border-l rounded-bl",
-  br: "bottom-3 right-3 border-b border-r rounded-br",
-};
 
 export const UploadZone = ({ disabled = false, onFile }: Props) => {
   const id = useId();
@@ -49,11 +39,11 @@ export const UploadZone = ({ disabled = false, onFile }: Props) => {
     <button
       aria-controls={id}
       className={cn(
-        "group relative flex w-full flex-col items-center justify-center gap-7 rounded-2xl border px-12 py-20 text-center",
-        "bg-card transition-all duration-300",
+        "group relative flex w-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl px-12 py-20 text-center",
+        "bg-card transition-all duration-500",
         "focus-visible:outline-none",
-        over ? "border-primary/40" : "border-border/70 hover:border-border",
-        disabled && "pointer-events-none opacity-40"
+        disabled && "pointer-events-none opacity-40",
+        over ? "bg-success/5" : "hover:bg-success/5"
       )}
       disabled={disabled}
       onClick={() => !disabled && ref.current?.click()}
@@ -61,66 +51,122 @@ export const UploadZone = ({ disabled = false, onFile }: Props) => {
       onDragLeave={onDragLeave}
       onDragOver={(e) => e.preventDefault()}
       onDrop={onDrop}
-      style={{
-        backgroundImage: over
-          ? "radial-gradient(ellipse 85% 60% at 50% 50%, oklch(0.448 0.119 151.328 / 0.14) 0%, transparent 100%)"
-          : "radial-gradient(circle, oklch(1 0 0 / 0.035) 1px, transparent 1px)",
-        backgroundSize: over ? "auto" : "22px 22px",
-      }}
       type="button"
     >
-      {CORNERS.map((pos) => (
-        <span
-          className={cn(
-            "pointer-events-none absolute h-5 w-5 transition-colors duration-300",
-            cornerClass[pos],
-            over
-              ? "border-primary/70"
-              : "border-muted-foreground/20 group-hover:border-muted-foreground/35"
-          )}
-          key={pos}
-        />
-      ))}
-
-      <span
-        className={cn(
-          "flex size-10 items-center justify-center rounded-xl border transition-all duration-300",
-          over
-            ? "border-primary/40 bg-primary/15 text-primary"
-            : "border-border bg-background text-muted-foreground group-hover:border-border/80 group-hover:text-foreground"
-        )}
-        style={
-          over
-            ? { boxShadow: "0 0 24px oklch(0.448 0.119 151.328 / 0.25)" }
-            : undefined
-        }
+      {/* Animated SVG Border */}
+      <svg
+        className="pointer-events-none absolute inset-0 size-full"
+        xmlns="http://www.w3.org/2000/svg"
       >
-        <ArrowUpIcon
-          aria-hidden
+        <rect
           className={cn(
-            "size-4 transition-transform duration-300",
-            over && "-translate-y-0.5"
-          )}
-        />
-      </span>
-
-      <div className="space-y-2">
-        <p
-          className={cn(
-            "font-medium text-sm transition-colors duration-200",
+            "transition-all duration-500 ease-out",
             over
-              ? "text-foreground"
-              : "text-foreground/80 group-hover:text-foreground"
+              ? "stroke-[2px] stroke-success [stroke-dasharray:12_12]"
+              : "stroke-success [stroke-dasharray:6_6] group-hover:stroke-[2px] group-hover:stroke-success group-hover:[stroke-dasharray:12_12]"
           )}
-        >
-          Drop to analyze
-        </p>
-        <p className="text-muted-foreground text-xs leading-relaxed">
-          k6, JMeter, or Gatling result file
-        </p>
+          fill="none"
+          height="calc(100% - 2px)"
+          rx="15"
+          width="calc(100% - 2px)"
+          x="1"
+          y="1"
+        />
+      </svg>
+
+      {/* Aura rings & Files */}
+      <div className="relative mb-6 flex h-32 w-32 translate-y-[12px] items-center justify-center [perspective:400px] [transform-style:preserve-3d]">
+        {/* Ring 1 */}
+        <div
+          className={cn(
+            "absolute inset-0 rounded-full bg-success/20 opacity-0 transition-all duration-700 ease-out",
+            over && "animate-ping opacity-100"
+          )}
+          style={{ animationDuration: "2s" }}
+        />
+        {/* Ring 2 */}
+        <div
+          className={cn(
+            "absolute -inset-4 rounded-full bg-success/10 opacity-0 transition-all delay-150 duration-1000 ease-out",
+            over && "animate-ping opacity-100"
+          )}
+          style={{ animationDuration: "2.5s" }}
+        />
+
+        {/* Animated Files */}
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center [transform-style:preserve-3d]">
+          <FileJsonIcon
+            className={cn(
+              "absolute transition-all duration-600 ease-[cubic-bezier(0.34,1.25,0.64,1)]",
+              over
+                ? "-translate-x-[56px] -translate-y-[20px] -rotate-12 scale-105 text-success opacity-100"
+                : "translate-x-0 translate-y-0 rotate-0 scale-95 text-muted-foreground/60 opacity-0 group-hover:-translate-x-[56px] group-hover:-translate-y-[20px] group-hover:-rotate-12 group-hover:scale-105 group-hover:text-success group-hover:opacity-100"
+            )}
+            size={64}
+            strokeWidth={1.5}
+          />
+          <FileIcon
+            className={cn(
+              "absolute transition-all duration-600 ease-[cubic-bezier(0.34,1.25,0.64,1)]",
+              over
+                ? "translate-x-[56px] -translate-y-[20px] rotate-12 scale-105 text-success opacity-100"
+                : "translate-x-0 translate-y-0 rotate-0 scale-95 text-muted-foreground/60 opacity-0 group-hover:translate-x-[56px] group-hover:-translate-y-[20px] group-hover:rotate-12 group-hover:scale-105 group-hover:text-success group-hover:opacity-100"
+            )}
+            size={64}
+            strokeWidth={1.5}
+          />
+          <FileTextIcon
+            className={cn(
+              "absolute z-10 transition-all duration-600 ease-[cubic-bezier(0.34,1.25,0.64,1)]",
+              over
+                ? "-translate-y-[40px] scale-110 text-success"
+                : "translate-y-0 scale-100 text-muted-foreground/80 group-hover:-translate-y-[40px] group-hover:scale-110 group-hover:text-success"
+            )}
+            size={72}
+            strokeWidth={1.5}
+          />
+        </div>
       </div>
 
-      <div className="flex items-center gap-2 text-muted-foreground">
+      {/* Dynamic Text */}
+      <div className="relative mb-2 flex h-14 w-full flex-col items-center justify-center overflow-visible">
+        {/* Drag-over text */}
+        <p
+          className={cn(
+            "absolute font-semibold text-lg text-success transition-all duration-500 ease-out",
+            over
+              ? "pointer-events-auto translate-y-0 opacity-100"
+              : "pointer-events-none translate-y-4 opacity-0"
+          )}
+        >
+          Release to upload!
+        </p>
+
+        {/* Idle text */}
+        <div
+          className={cn(
+            "flex flex-col items-center space-y-1 transition-all duration-500 ease-out",
+            over
+              ? "pointer-events-none -translate-y-4 opacity-0"
+              : "translate-y-0 opacity-100"
+          )}
+        >
+          <p className="font-medium text-foreground/80 text-sm transition-colors duration-200 group-hover:text-foreground">
+            Click or drag and drop the files
+          </p>
+          <p className="text-muted-foreground text-xs leading-relaxed">
+            k6, JMeter, or Gatling result file
+          </p>
+        </div>
+      </div>
+
+      {/* Accepted Types */}
+      <div
+        className={cn(
+          "flex items-center gap-2 text-muted-foreground transition-all duration-500",
+          over ? "translate-y-2 opacity-0" : "translate-y-0 opacity-100"
+        )}
+      >
         <span className="font-mono text-[10px]">.json</span>
         <span className="text-[8px]">·</span>
         <span className="font-mono text-[10px]">.jtl</span>

@@ -157,7 +157,7 @@ export const UploadCard = ({ onSuccess }: UploadCardProps) => {
   );
 
   return (
-    <div className="mx-auto w-full max-w-md">
+    <div className="mx-auto w-full max-w-xl">
       {state.phase === "idle" ? (
         <UploadZone disabled={busy} onFile={handleFile} />
       ) : (

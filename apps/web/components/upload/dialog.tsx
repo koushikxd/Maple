@@ -1,6 +1,6 @@
 "use client";
 
-import { UploadIcon } from "lucide-react";
+import { CloudUploadIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,14 +39,17 @@ export const UploadDialog = ({
       <DialogTrigger asChild>
         {trigger ?? (
           <Button size="sm">
-            <UploadIcon aria-hidden />
+            <CloudUploadIcon aria-hidden className="text-success" />
             Upload
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Upload artifact</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <CloudUploadIcon aria-hidden className="size-5 text-success" />
+            Upload Artifact
+          </DialogTitle>
           <DialogDescription>
             Drop a k6 result file. Cruize parses it into a run.
           </DialogDescription>

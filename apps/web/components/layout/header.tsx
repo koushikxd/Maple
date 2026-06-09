@@ -45,7 +45,7 @@ export const AppHeader = () => {
           open={uploadOpen}
           trigger={
             <Button size="sm" variant="outline">
-              <CloudUploadIcon aria-hidden className="text-warning" />
+              <CloudUploadIcon aria-hidden className="text-success" />
               Upload
               <Kbd className="ml-1">{mod}U</Kbd>
             </Button>

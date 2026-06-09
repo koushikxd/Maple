@@ -13,6 +13,8 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 
+import { useActiveProjectId, useProjectOverview } from "@/lib/api";
+
 import { useNav } from "./nav";
 import { NavGroup } from "./nav-group";
 import { AppLogo, ProjectSwitcher } from "./project-switcher";
@@ -52,6 +54,16 @@ const SidebarToggleButton = () => {
 
 export const AppSidebar = () => {
   const nav = useNav();
+  const projectId = useActiveProjectId();
+  const overview = useProjectOverview(projectId);
+
+  const counts = overview
+    ? {
+        "/runs": overview.runs.length,
+        "/reports": overview.reports.length,
+        "/findings": overview.findings.length,
+      }
+    : undefined;
 
   return (
     <Sidebar collapsible="icon" variant="inset">
@@ -63,7 +75,7 @@ export const AppSidebar = () => {
         <ProjectSwitcher />
         <SidebarSeparator className="mx-auto my-2 w-8 group-data-[collapsible=icon]:w-4" />
         {nav.map((group, index) => (
-          <NavGroup group={group} key={group.label ?? index} />
+          <NavGroup counts={counts} group={group} key={group.label ?? index} />
         ))}
       </SidebarContent>
       <SidebarFooter className="px-0">

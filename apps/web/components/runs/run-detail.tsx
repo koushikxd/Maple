@@ -143,7 +143,7 @@ const NoComparisonHint = () => (
     <UploadDialog
       trigger={
         <Button size="sm" variant="outline">
-          <UploadIcon aria-hidden />
+          <UploadIcon aria-hidden className="text-success" />
           Add run
         </Button>
       }
