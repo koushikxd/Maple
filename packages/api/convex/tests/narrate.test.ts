@@ -1,5 +1,6 @@
+import { makeFunctionReference } from "convex/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { internal } from "@/_generated/api";
+import type { Id } from "@/_generated/dataModel";
 import type { EvidencePack } from "@/report/pack";
 import type { AnalysisResult } from "@/report/validators.report";
 import {
@@ -11,22 +12,28 @@ import {
 } from "./harness.helper";
 
 const generateText = vi.hoisted(() => vi.fn());
-const structuredOutput = vi.hoisted(() => ({ name: "narration" }));
+const structuredOutput = vi.hoisted(() => ({ name: "finding" }));
 const outputObject = vi.hoisted(() => vi.fn(() => structuredOutput));
 
 vi.mock("ai", () => ({ generateText, Output: { object: outputObject } }));
 vi.mock("@ai-sdk/openai", () => ({ openai: (model: string) => model }));
 
-const QUOTE = "p99 = 205.70ms";
+const QUOTE = "p95 = 412ms";
 
-type Narrated = {
-  result: AnalysisResult;
-  pack: EvidencePack;
-};
+const enrich = makeFunctionReference<
+  "action",
+  {
+    result: AnalysisResult;
+    packs: EvidencePack[];
+  },
+  AnalysisResult
+>("report/narrate:enrich");
 
-const seedNarrated = async (): Promise<{
+const seedArgs = async (): Promise<{
   t: ReturnType<typeof createTest>;
-  args: Narrated;
+  result: AnalysisResult;
+  packs: EvidencePack[];
+  metricId: Id<"metrics">;
 }> => {
   const t = createTest();
   const owner = await seedUser(t);
@@ -34,12 +41,10 @@ const seedNarrated = async (): Promise<{
   const runId = await seedRun(owner.client, projectId, { name: "Candidate" });
   const metricId = await seedMetric(owner.client, projectId, runId, {
     name: "http_req_duration",
-    stats: { count: 5, p50: 183.5, p95: 191.3, p99: 205.7, mean: 180.1 },
+    stats: { count: 5, p50: 183.5, p95: 412, p99: 450, mean: 210 },
   });
-
   const evidence: AnalysisResult["evidence"] = [
-    { kind: "run", id: runId, label: "Candidate run" },
-    { kind: "metric", id: metricId, label: "Candidate p99" },
+    { kind: "metric", id: metricId, label: "Candidate p95 latency" },
   ];
   const result: AnalysisResult = {
     verdict: "failed",
@@ -63,33 +68,43 @@ const seedNarrated = async (): Promise<{
         evidence,
       },
     ],
-    findings: [],
-  };
-  const pack: EvidencePack = {
-    verdict: "failed",
-    summary: result.summary,
-    recommendation: result.recommendation,
-    evidence: [
+    findings: [
       {
-        kind: "metric",
-        id: metricId,
-        label: "Candidate p99",
-        quote: QUOTE,
+        metricId,
+        type: "regression",
+        severity: "high",
+        title: "Owners endpoint p95 latency regression",
+        summary: "Owners latency crossed the deterministic regression gate.",
+        evidence,
       },
     ],
-    budget: {
-      maxRefs: 8,
-      maxCharsPerRef: 400,
-      maxSeries: 4,
-      maxPointsPerSeries: 20,
-    },
   };
+  const packs: EvidencePack[] = [
+    {
+      verdict: "failed",
+      summary: {
+        headline: result.findings[0].title,
+        body: result.findings[0].summary,
+      },
+      evidence: [
+        {
+          kind: "metric",
+          id: metricId,
+          label: "Candidate p95 latency",
+          quote: QUOTE,
+        },
+      ],
+      budget: {
+        maxRefs: 8,
+        maxCharsPerRef: 400,
+        maxSeries: 4,
+        maxPointsPerSeries: 20,
+      },
+    },
+  ];
 
-  return { t, args: { result, pack } };
+  return { t, result, packs, metricId };
 };
-
-const stepTitles = (narrated: AnalysisResult) =>
-  narrated.steps.map((step) => step.title);
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -97,74 +112,72 @@ afterEach(() => {
   outputObject.mockReset();
 });
 
-describe("narrate action", () => {
-  it("returns the deterministic fallback when no model key is configured", async () => {
-    const { t, args } = await seedNarrated();
-
-    const narrated = await t.action(internal.report.narrate.narrate, args);
-
-    expect(generateText).not.toHaveBeenCalled();
-    expect(narrated.summary).toEqual(args.result.summary);
-    expect(stepTitles(narrated)).toContain("Skipped report agent narration");
-  });
-
-  it("applies grounded narration whose citations are verbatim", async () => {
+describe("finding enrichment action", () => {
+  it("adds accepted analysis when citations match evidence quotes", async () => {
     vi.stubEnv("OPENAI_API_KEY", "sk-test");
     generateText.mockResolvedValue({
       output: {
+        meaning: "The owners latency signal is worth checking before release.",
+        next: "Inspect the cited latency window first.",
+        caveat: "This localizes the signal, it does not prove the root cause.",
         citations: [QUOTE],
-        summary: {
-          headline: "Agent reviewed the cited regression",
-          body: "Grounded in the stored latency metric.",
-        },
-        challenge: {
-          title: "Checked deterministic authority",
-          summary: "Treated the Rust output as authoritative.",
-        },
       },
     });
-    const { t, args } = await seedNarrated();
+    const { t, result, packs, metricId } = await seedArgs();
 
-    const narrated = await t.action(internal.report.narrate.narrate, args);
+    const enriched = await t.action(enrich, { result, packs });
 
     expect(outputObject).toHaveBeenCalledWith({ schema: expect.any(Object) });
     expect(generateText).toHaveBeenCalledWith(
       expect.objectContaining({ output: structuredOutput })
     );
-    expect(narrated.summary.headline).toBe(
-      "Agent reviewed the cited regression"
-    );
-    expect(narrated.verdict).toBe(args.result.verdict);
-    expect(stepTitles(narrated)).toContain("Checked deterministic authority");
+    expect(enriched.findings[0]?.analysis).toMatchObject({
+      meaning: "The owners latency signal is worth checking before release.",
+      next: "Inspect the cited latency window first.",
+      caveat: "This localizes the signal, it does not prove the root cause.",
+      citations: [
+        {
+          kind: "metric",
+          id: metricId,
+          label: "Candidate p95 latency",
+        },
+      ],
+    });
   });
 
-  it("falls back when the model fabricates a citation", async () => {
+  it("omits analysis when quote validation fails", async () => {
     vi.stubEnv("OPENAI_API_KEY", "sk-test");
     generateText.mockResolvedValue({
       output: {
-        citations: ["p99 = 999ms"],
-        summary: {
-          headline: "Agent fabricated a number",
-          body: "The candidate p99 was 999ms.",
-        },
+        meaning: "The candidate p95 reached 999ms.",
+        next: "Inspect the fabricated metric first.",
+        caveat: null,
+        citations: ["p95 = 999ms"],
       },
     });
-    const { t, args } = await seedNarrated();
+    const { t, result, packs } = await seedArgs();
 
-    const narrated = await t.action(internal.report.narrate.narrate, args);
+    const enriched = await t.action(enrich, { result, packs });
 
-    expect(narrated.summary).toEqual(args.result.summary);
-    expect(stepTitles(narrated)).toContain("Skipped report agent narration");
+    expect(enriched.findings[0]?.analysis).toBeUndefined();
   });
 
-  it("falls back without throwing when the model call rejects", async () => {
+  it("returns deterministic findings when the model call fails", async () => {
     vi.stubEnv("OPENAI_API_KEY", "sk-test");
     generateText.mockRejectedValue(new Error("model unavailable"));
-    const { t, args } = await seedNarrated();
+    const { t, result, packs } = await seedArgs();
 
-    const narrated = await t.action(internal.report.narrate.narrate, args);
+    const enriched = await t.action(enrich, { result, packs });
 
-    expect(narrated.summary).toEqual(args.result.summary);
-    expect(stepTitles(narrated)).toContain("Skipped report agent narration");
+    expect(enriched.findings).toEqual(result.findings);
+  });
+
+  it("skips model calls when no provider key is configured", async () => {
+    const { t, result, packs } = await seedArgs();
+
+    const enriched = await t.action(enrich, { result, packs });
+
+    expect(generateText).not.toHaveBeenCalled();
+    expect(enriched.findings).toEqual(result.findings);
   });
 });

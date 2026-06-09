@@ -24,7 +24,7 @@ const enrichFindings = makeFunctionReference<
     packs: EvidencePack[];
   },
   AnalysisResult
->("report/finding-narrate:enrich");
+>("report/narrate:enrich");
 
 const loadFindingPacks = makeFunctionReference<
   "query",

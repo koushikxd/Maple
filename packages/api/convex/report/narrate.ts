@@ -2,11 +2,12 @@
 
 import { openai } from "@ai-sdk/openai";
 import { generateText, Output } from "ai";
+import { v } from "convex/values";
 import { z } from "zod";
 import { internalAction } from "@/_generated/server";
-import { applyAgentData, withFallbackStep } from "./apply.report";
-import { type Narration, validateQuotes } from "./quote";
+import { type FindingNarration, validateFindingQuotes } from "./finding";
 import {
+  type AnalysisFinding,
   type AnalysisResult,
   analysisResult,
   type EvidencePack,
@@ -18,78 +19,56 @@ const DEFAULT_MODEL = "gpt-5.4-mini";
 const KEY_ENV = "OPENAI_API_KEY";
 
 const SYSTEM_PROMPT = `<role>
-You are Cruize's report narrator. You produce the human-readable layer of a performance analysis report from a bounded Evidence Pack assembled by the deterministic analysis engine.
+You are Cruize's finding analyst. You add a concise QA-focused explanation to one deterministic finding from a performance analysis report.
 </role>
 
 <input_format>
-The user turn contains a <report> element with the deterministic verdict and summary, followed by an <evidence> element of <ref> entries. Each <ref> carries attributes (kind, id, label, and optional service/endpoint/method context). The text between its opening tag and </ref> is a verbatim evidence quote, the only text you may cite.
+The user turn contains a <finding> element with the deterministic title, summary, severity, type, and optional recommendation, followed by an <evidence> element of <ref> entries. Each <ref> carries attributes (kind, id, label, and optional service/endpoint/method context). The text between its opening tag and </ref> is a verbatim evidence quote, the only text you may cite.
 </input_format>
 
 <task>
-Narrate the report by writing:
-- summary: a headline (one sentence) and body (2 to 4 sentences) describing what the analysis found
-- recommendation: an actionable title and body for what the engineer should do next
-- challenge: a skeptic's title and summary that pushes back on or qualifies the deterministic verdict where the evidence is ambiguous, sparse, or only correlational
-- citations: verbatim substrings copied from the text inside <ref> blocks that support your narrative
-
-You must populate at least citations. The other fields are optional but strongly preferred when the Evidence Pack contains sufficient data.
+Enrich the finding by writing:
+- meaning: one or two sentences explaining what the deterministic finding means to a QA tester
+- next: one focused investigation step for what to inspect first
+- caveat: one skeptical note when evidence is thin, ambiguous, or only correlational
+- citations: verbatim substrings copied from the text inside <ref> blocks that support the explanation
 </task>
 
 <method>
-Before writing any field, reason silently over the evidence: identify which <ref> quotes support the verdict, pick the exact substrings you will cite, and confirm each appears verbatim inside a <ref> block. Then write the fields. Do not reveal this reasoning. Emit only the schema fields.
+Before writing any field, reason silently over the finding and evidence: identify which <ref> quotes support the deterministic finding, pick the exact substrings you will cite, and confirm each appears verbatim inside a <ref> block. Then write the fields. Do not reveal this reasoning. Emit only the schema fields.
 </method>
 
 <rules>
-1. Use only facts present in the Evidence Pack. Never invent metrics, percentiles, service names, hosts, pods, namespaces, or deployment facts.
-2. Every non-trivial factual claim in summary or recommendation must be supported by a citation.
+1. Use only facts present in the finding and Evidence Pack. Never invent metrics, percentiles, service names, hosts, pods, namespaces, deployment facts, owners, or endpoints.
+2. Do not change or challenge the deterministic severity, type, verdict, metric comparison, or status.
 3. Citations must be copied verbatim, character-for-character, from the text inside a <ref> block. Do not paraphrase, abbreviate, reformat, or include the surrounding tags.
 4. Describe likely correlation, not proven causation. Say "correlated with" or "coincided with", not "caused by".
-5. The challenge field is for genuine skepticism: flag thin evidence, ambiguous signals, or alternative explanations. Do not manufacture doubt when the evidence is clear.
-6. If the Evidence Pack has too little data to support a claim, omit that field rather than guessing.
+5. If evidence is too thin to support a specific next check, state that in caveat instead of guessing.
+6. Keep meaning, next, and caveat short. The finding row remains the source of truth.
 </rules>
 
 <style>
-Write the summary, recommendation, and challenge in plain, direct prose an engineer would write. No em-dashes and no semicolons: use periods or commas. Avoid filler openers and throat-clearing. State findings outright.
+Write meaning, next, and caveat in plain, direct prose a QA tester would use. No em-dashes and no semicolons: use periods or commas. Avoid filler openers and throat-clearing. State the next check outright.
 </style>
 
 <output_format>
-Return only the structured fields: summary, recommendation, challenge, citations.
+Return only the structured fields: meaning, next, caveat, citations.
 Do not include prose outside the schema fields.
 </output_format>`;
 
-// OpenAI strict structured outputs require every property in `required`, so
-// "optional" fields must be nullable (required-but-null), not absent. The model
-// returns null when it omits one; `generateNarration` maps null -> undefined so
-// downstream `=== undefined` checks keep working.
-const narrationSchema = z.object({
-  summary: z
-    .object({
-      headline: z.string().min(1),
-      body: z.string().min(1),
-    })
-    .nullable(),
-  recommendation: z
-    .object({
-      title: z.string().min(1),
-      body: z.string().min(1),
-    })
-    .nullable(),
-  challenge: z
-    .object({
-      title: z.string().min(1),
-      summary: z.string().min(1),
-    })
-    .nullable(),
+const findingSchema = z.object({
+  meaning: z.string().min(1),
+  next: z.string().min(1),
+  caveat: z.string().min(1).nullable(),
   citations: z.array(z.string().min(1)).min(1),
 });
 
 const attr = (value: string) => value.replace(/[\n\r"]/g, " ").trim();
 
-const formatEvidencePack = (pack: EvidencePack): string => {
-  const recommendation = pack.recommendation
-    ? `\n  <recommendation title="${attr(pack.recommendation.title)}">${pack.recommendation.body}</recommendation>`
+const formatPack = (finding: AnalysisFinding, pack: EvidencePack): string => {
+  const recommendation = finding.recommendation
+    ? `\n  <recommendation title="${attr(finding.recommendation.title)}">${finding.recommendation.body}</recommendation>`
     : "";
-
   const refs = pack.evidence
     .map((ref) => {
       const context = ref.labels
@@ -109,81 +88,98 @@ const formatEvidencePack = (pack: EvidencePack): string => {
       ]
         .filter(Boolean)
         .join(" ");
-      // Quote on its own lines, unescaped. Copy citations from exactly this.
+
       return `  <ref ${attrs}>\n${ref.quote}\n  </ref>`;
     })
     .join("\n");
 
-  return `<report verdict="${pack.verdict}">
-  <summary headline="${attr(pack.summary.headline)}">${pack.summary.body}</summary>${recommendation}
-</report>
+  return `<finding severity="${finding.severity}" type="${finding.type}">
+  <title>${finding.title}</title>
+  <summary>${finding.summary}</summary>${recommendation}
+</finding>
 
 <evidence>
 ${refs}
 </evidence>`;
 };
 
-const generateNarration = async (
+const generateFinding = async (
+  finding: AnalysisFinding,
   pack: EvidencePack
-): Promise<Narration | null> => {
+): Promise<FindingNarration | null> => {
   if (!process.env[KEY_ENV]?.trim()) {
-    console.error(`narration skipped: ${KEY_ENV} is not set`);
     return null;
   }
 
   try {
     const { output } = await generateText({
       model: openai(process.env[MODEL_ENV]?.trim() || DEFAULT_MODEL),
-      output: Output.object({ schema: narrationSchema }),
+      output: Output.object({ schema: findingSchema }),
       providerOptions: {
         openai: {
           serviceTier: "priority",
-          promptCacheKey: "maple-narrate-v2",
+          promptCacheKey: "maple-finding-v1",
         },
       },
       system: SYSTEM_PROMPT,
       messages: [
         {
           role: "user",
-          content: `${formatEvidencePack(pack)}\n\nNarrate this report. Copy each citation verbatim from the text between a <ref> tag and its </ref>. Return only the structured fields.`,
+          content: `${formatPack(finding, pack)}\n\nEnrich this finding. Copy each citation verbatim from the text between a <ref> tag and its </ref>. Return only the structured fields.`,
         },
       ],
     });
 
     return {
-      ...(output.summary === null ? {} : { summary: output.summary }),
-      ...(output.recommendation === null
-        ? {}
-        : { recommendation: output.recommendation }),
-      ...(output.challenge === null ? {} : { challenge: output.challenge }),
+      meaning: output.meaning,
+      next: output.next,
+      ...(output.caveat === null ? {} : { caveat: output.caveat }),
       citations: output.citations,
     };
   } catch (cause) {
-    console.error("narration generateText failed", cause);
+    console.error("finding enrichment generateText failed", cause);
     return null;
   }
 };
 
-export const narrate = internalAction({
+export const enrich = internalAction({
   args: {
     result: analysisResult,
-    pack: evidencePack,
+    packs: v.array(evidencePack),
   },
   returns: analysisResult,
   handler: async (_ctx, args): Promise<AnalysisResult> => {
-    const narration = await generateNarration(args.pack);
+    const findings = await Promise.all(
+      args.result.findings.map(async (finding, index) => {
+        const pack = args.packs[index];
 
-    if (!narration) {
-      return withFallbackStep(args.result);
-    }
+        if (pack === undefined || pack.evidence.length === 0) {
+          return finding;
+        }
 
-    const validated = validateQuotes(args.pack, narration);
+        const narration = await generateFinding(finding, pack);
 
-    if (!validated.accepted) {
-      console.error("narration rejected: quote validation failed");
-      return withFallbackStep(args.result);
-    }
+        if (!narration) {
+          return finding;
+        }
 
-    return applyAgentData(args.result, validated.data);
+        const validated = validateFindingQuotes(pack, narration, Date.now());
+
+        if (!validated.accepted) {
+          console.error("finding enrichment rejected: quote validation failed");
+          return finding;
+        }
+
+        return {
+          ...finding,
+          analysis: validated.data,
+        };
+      })
+    );
+
+    return {
+      ...args.result,
+      findings,
+    };
   },
 });
