@@ -99,7 +99,7 @@ Verified against code on 2026-05-29.
 | Rust worker | Implemented for PS-1 | `/health`, `/ingest`, and `/analyze` exist. URL ingest fetches guarded HTTP/S artifacts with timeout, redirect, size, and UTF-8 checks. |
 | Convex schema | Implemented for first slice | Product tables, indexes, validators, and generated API exports exist under `packages/api/convex`. |
 | Convex ingest | Implemented for PS-1 | `ingest.upload` authorizes storage, calls worker `/ingest`, validates output, persists artifacts/runs/metrics/series/extracts, and reuses existing storage-id rows. |
-| Report generation | Implemented for PS-1 | `reports.generate` authorizes runs, starts the durable workflow, calls worker `/analyze`, maps deterministic output, narrates from the Evidence Pack when configured, and persists ready/failed reports. |
+| Report generation | Implemented for PS-1 | `reports.generate` authorizes runs, starts the durable workflow, calls worker `/analyze`, maps deterministic output, narrates from the Evidence Pack and enriches each finding with a cited analysis layer when configured, and persists ready/failed reports. |
 | Search and assistant | Implemented for PS-1 | stored-evidence search, guarded live Prometheus, callable secrets, and deterministic stateless assistant answers are wired. |
 | Web app | Scaffold | Convex provider and shadcn shell exist. Dashboard, upload, report, finding, assistant, and auth screens are not implemented. |
 | CLI and skill | Partially implemented | No `packages/cli` exists. The Codex-local project skill lives at `.agents/skills/mastra` and stays thin around the API/report contract. |

@@ -35,7 +35,8 @@ analyze     deterministic   call Rust worker /analyze; validate AnalysisOutput
 assemble    deterministic   Convex builds the Evidence Pack (typed, budgeted)
 narrate     node action     AI SDK generateText + Output.object over the Evidence Pack only
 validate    deterministic   schema + Quote-Rule check; reject unsafe output
-persist     deterministic   Convex writes report, findings, steps
+enrich      node action     per-finding LLM analysis over each finding's own pack
+persist     deterministic   Convex writes report, findings (+ optional analysis), steps
 ```
 
 The narrate step is a Convex `"use node"` action that calls the AI SDK's `generateText` with `Output.object` (`ai` + `@ai-sdk/openai`) and a structured schema. No HTTP hop, no separate service. If no `OPENAI_API_KEY` is set, the model errors, or a citation fails the Quote-Rule check, the deterministic report is persisted unchanged.
@@ -57,6 +58,23 @@ sequenceDiagram
     Flow->>Flow: schema + Quote-Rule check
     Flow->>DB: persist (or fall back, no narration)
 ```
+
+## Per-finding analysis
+
+The same report workflow also enriches each finding with a small LLM analysis layer. It runs after narration, on the report path, and follows the exact same rules: pack-bound, Quote-Rule validated, fail-open.
+
+```text
+loadFindingPacks   one Evidence Pack per finding, from that finding's own evidence
+enrich             node action (report/finding-narrate.ts) — LLM writes per finding:
+                     meaning   what the finding means to a QA tester
+                     next      one focused investigation step
+                     caveat?   one skeptical note when evidence is thin
+                     citations verbatim substrings copied from the finding's pack
+validate           validateFindingQuotes — each citation must match a pack quote
+persist            accepted analysis stored on the finding; rejected/failed -> no analysis
+```
+
+The deterministic finding stays canonical. The analysis never changes `type`, `severity`, `status`, `verdict`, or any metric value — it only explains. A finding with no evidence, a missing `OPENAI_API_KEY`, a model error, or a failed quote check is persisted unchanged, with no `analysis`. The UI shows the AI analysis section in the finding detail pane only when `finding.analysis` exists.
 
 ## The Evidence Pack
 
@@ -370,6 +388,7 @@ Done when:
 - `QaEvent` is a closed union; `convertMessage` is tested exhaustively over its variants offline.
 - Q&A decompose/route is tested by inspecting the orchestrator's plan; synthesizer merge is tested against canned `EvidenceRef[]`. No `Worker` interface.
 - Narration citations validated server-side against the pack; unmatched quotes rejected, deterministic report served without narration.
+- Per-finding `enrich` runs over each finding's own pack; citations Quote-Rule validated, and a failed check or missing key persists the finding without `analysis`. Analysis never alters `type`, `severity`, `status`, or metric values.
 - Q&A orchestrator has no data tools; only workers query, each narrow and project-scoped.
 - Q&A answers validated by the same Quote-Rule check; ungroundable answers fail closed.
 - A per-question agent/worker budget bounds Q&A fan-out.

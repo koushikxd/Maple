@@ -276,11 +276,22 @@ See [Upload flow](#upload-flow) for how artifacts are created.
   "type": "regression", "severity": "high", "status": "open",
   "title": "Checkout p95 regression", "summary": "p95 up 38% vs baseline",
   "evidence": [ /* evidence[] */ ],
-  "recommendation": { "title": "...", "body": "..." }, "updatedAt": 0
+  "recommendation": { "title": "...", "body": "..." },
+  "analysis": {
+    "meaning": "p95 climbed after the checkout deploy window.",
+    "next": "Inspect the checkout service p95 series around 14:00Z.",
+    "caveat": "Correlated with the deploy, not proven cause.",
+    "citations": [ /* evidence[] */ ], "generatedAt": 0
+  },
+  "updatedAt": 0
 }
 ```
 
-`metricId` and `recommendation` are optional.
+`metricId`, `recommendation`, and `analysis` are optional. `analysis` is the
+LLM enrichment layer — a plain-language explanation grounded in the finding's
+own evidence. Its `citations` are Quote-Rule-validated evidence refs; `caveat`
+is itself optional. The finding row stays canonical: `analysis` never changes
+`type`, `severity`, `status`, or any metric value.
 
 ## jobs
 
@@ -444,7 +455,7 @@ Artifact upload is a 3-step orchestration (wrapped by `useUploadArtifact()` in `
 
 ## Internal — do not call
 
-These 9 functions are `internalQuery` / `internalMutation` and are **not callable from `apps/web`**. They run only server-to-server inside actions/the worker pipeline. Listed so consumers know they exist and why they're off-limits.
+These functions are `internalQuery` / `internalMutation` / `internalAction` and are **not callable from `apps/web`**. They run only server-to-server inside actions/the worker pipeline. Listed so consumers know they exist and why they're off-limits.
 
 | Function | Why it's internal |
 | --- | --- |
@@ -457,6 +468,8 @@ These 9 functions are `internalQuery` / `internalMutation` and are **not callabl
 | `reports.loadAnalysis` | Loads analysis refs for the workflow; called only by `generate`. |
 | `reports.loadRequest` | Loads the full analysis request payload for the Rust worker; called only by `analyze`. |
 | `reports.loadPack` | Assembles the Evidence Pack from an `AnalysisResult`; called only by `reportWorkflow`. |
+| `reports.loadFindingPacks` | Assembles one per-finding Evidence Pack per finding; feeds finding enrichment. |
+| `report/finding-narrate.enrich` | `"use node"` action — LLM enriches each finding from its pack, Quote-Rule validated; called only by `reportWorkflow`. |
 | `jobs.appendStep` | Appends an agent step to a running job's trace. |
 | `ingest.prepareUpload` | Validates size/type + reserves the artifact before parse. |
 | `ingest.persist` | Persists parsed runs/metrics/series/extracts after parse. |
