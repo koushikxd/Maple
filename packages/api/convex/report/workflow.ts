@@ -1,8 +1,20 @@
 import { WorkflowManager } from "@convex-dev/workflow";
+import { makeFunctionReference } from "convex/server";
 import { v } from "convex/values";
 import { components, internal } from "@/_generated/api";
+import type { Id } from "@/_generated/dataModel";
 
 export const workflow = new WorkflowManager(components.workflow);
+
+const sendReportAlert = makeFunctionReference<
+  "action",
+  {
+    projectId: Id<"projects">;
+    reportId: Id<"reports">;
+    jobId: Id<"jobs">;
+  },
+  { status: "sent" | "skipped" | "failed"; reason?: string }
+>("alert/send:report");
 
 export const reportWorkflow = workflow.define({
   args: {
@@ -53,6 +65,18 @@ export const reportWorkflow = workflow.define({
           message: error instanceof Error ? error.message : "Report failed",
         },
       });
+
+      return;
+    }
+
+    try {
+      await step.runAction(sendReportAlert, {
+        projectId: args.projectId,
+        reportId: args.reportId,
+        jobId: args.jobId,
+      });
+    } catch {
+      return;
     }
   },
 });

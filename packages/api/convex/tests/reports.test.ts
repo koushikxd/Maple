@@ -1,3 +1,4 @@
+import { makeFunctionReference } from "convex/server";
 import { getConvexSize } from "convex/values";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "@/_generated/api";
@@ -20,6 +21,17 @@ import {
 import { readFixture } from "./support/fixture.helper";
 
 type EvidenceRef = Doc<"reports">["evidence"][number];
+type AlertArgs = {
+  projectId: Id<"projects">;
+  reportId: Id<"reports">;
+  jobId: Id<"jobs">;
+};
+
+const sendReportAlert = makeFunctionReference<
+  "action",
+  AlertArgs,
+  { status: "sent" | "skipped" | "failed"; reason?: string }
+>("alert/send:report");
 
 type ReportSeed = {
   t: ReturnType<typeof createTest>;
@@ -610,6 +622,153 @@ describe("report lifecycle", () => {
         jobId: started.jobId,
       })
     ).rejects.toThrow("Unauthorized");
+  });
+
+  it("sends owner email alerts for failed reports", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("MAPLE_EMAIL_FROM", "Maple <alerts@example.test>");
+    vi.stubEnv("MAPLE_EMAIL_BASE_URL", "http://localhost:3000");
+    vi.stubEnv("MAPLE_RESEND_BASE_URL", "https://resend.test");
+    const seed = await seedReportData();
+    const started = await startReport(seed);
+    await completeReport(seed, started);
+    const send = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ id: "email_test" }), {
+          headers: { "content-type": "application/json" },
+          status: 200,
+        })
+    );
+    vi.stubGlobal("fetch", send);
+
+    const result = await seed.owner.client.action(sendReportAlert, {
+      projectId: seed.projectId,
+      reportId: started.reportId,
+      jobId: started.jobId,
+    });
+    const call = send.mock.calls[0] as unknown as
+      | [string, { body?: BodyInit; method?: string }]
+      | undefined;
+    const request = JSON.parse(String(call?.[1].body)) as {
+      from: string;
+      to: string;
+      subject: string;
+      text: string;
+    };
+    const trace = await seed.owner.client.query(api.jobs.trace, {
+      jobId: started.jobId,
+      limit: 10,
+    });
+
+    expect(result).toEqual({ status: "sent" });
+    expect(send).toHaveBeenCalledWith(
+      "https://resend.test/emails",
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(request.to).toBe("owner@example.test");
+    expect(request.subject).toContain("PetClinic");
+    expect(request.text).toContain("Verdict: failed");
+    expect(request.text).toContain("http://localhost:3000/reports/");
+    expect(trace.steps.at(-1)).toMatchObject({
+      title: "Sent owner email alert",
+      status: "succeeded",
+    });
+  });
+
+  it("skips owner email alerts when no trigger matches", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("MAPLE_EMAIL_FROM", "Maple <alerts@example.test>");
+    const seed = await seedReportData();
+    const started = await startReport(seed);
+    await completeReport(seed, started, {
+      ...getAnalysis(seed, started.reportId),
+      verdict: "passed",
+      findings: [
+        {
+          metricId: seed.cpuId,
+          type: "correlation",
+          severity: "medium",
+          title: "CPU moved with the latency window",
+          summary: "CPU rose in the same window as the latency sample.",
+          evidence: [metricEvidence(seed.cpuId, "Candidate CPU")],
+        },
+      ],
+    });
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+
+    const result = await seed.owner.client.action(sendReportAlert, {
+      projectId: seed.projectId,
+      reportId: started.reportId,
+      jobId: started.jobId,
+    });
+
+    expect(result).toEqual({
+      status: "skipped",
+      reason: "no_alert_trigger",
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("skips owner email alerts when provider env is missing", async () => {
+    const seed = await seedReportData();
+    const started = await startReport(seed);
+    await completeReport(seed, started);
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+
+    const result = await seed.owner.client.action(sendReportAlert, {
+      projectId: seed.projectId,
+      reportId: started.reportId,
+      jobId: started.jobId,
+    });
+
+    expect(result).toEqual({
+      status: "skipped",
+      reason: "email_not_configured",
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("keeps ready reports when email sending fails", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("MAPLE_EMAIL_FROM", "Maple <alerts@example.test>");
+    vi.stubEnv("MAPLE_RESEND_BASE_URL", "https://resend.test");
+    const seed = await seedReportData();
+    const started = await startReport(seed);
+    await completeReport(seed, started);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              name: "application_error",
+              message: "provider unavailable",
+              statusCode: 503,
+            }),
+            {
+              headers: { "content-type": "application/json" },
+              status: 503,
+            }
+          )
+      )
+    );
+
+    const result = await seed.owner.client.action(sendReportAlert, {
+      projectId: seed.projectId,
+      reportId: started.reportId,
+      jobId: started.jobId,
+    });
+    const status = await seed.owner.client.query(api.reports.status, {
+      reportId: started.reportId,
+    });
+
+    expect(result).toEqual({
+      status: "failed",
+      reason: "provider unavailable",
+    });
+    expect(status.status).toBe("ready");
   });
 
   it("fails the report and job when the workflow terminates non-success, and does not reuse it", async () => {
