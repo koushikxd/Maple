@@ -1,7 +1,7 @@
 "use client";
 
 import type { Id } from "@workspace/api/model";
-import { ArrowRightIcon, CalendarIcon } from "lucide-react";
+import { ArrowRightIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -174,10 +174,7 @@ export const Overview = ({
         <h1 className="font-semibold text-2xl tracking-tight">
           {data.project.name}
         </h1>
-        <div className="flex items-center gap-2">
-          <CalendarIcon className="size-4 shrink-0 text-muted-foreground" />
-          <RangeToggle onChange={setRange} value={range} />
-        </div>
+        <RangeToggle onChange={setRange} value={range} />
       </div>
 
       <KpiCards kpis={kpis} severity={severity} trend={uniqueTrend} />
