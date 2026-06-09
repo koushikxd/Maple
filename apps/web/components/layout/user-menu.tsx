@@ -48,7 +48,7 @@ export const UserMenu = () => {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <SidebarMenuButton
-          className="group-data-[collapsible=icon]:!size-12 group-data-[collapsible=icon]:!px-2 data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+          className="group-data-[collapsible=icon]:!size-12 group-data-[collapsible=icon]:!px-2 rounded-xl border border-border/60 bg-zinc-100/70 hover:bg-zinc-200/70 data-[state=open]:bg-zinc-200/70 dark:bg-[#222222] dark:data-[state=open]:bg-[#2a2a2a] dark:hover:bg-[#2a2a2a]"
           size="lg"
         >
           <Avatar className="size-8 rounded-lg after:rounded-lg">

@@ -80,7 +80,7 @@ export const AppSidebar = () => {
           <NavGroup counts={counts} group={group} key={group.label ?? index} />
         ))}
       </SidebarContent>
-      <SidebarFooter className="bg-white px-0 dark:bg-[#181818]">
+      <SidebarFooter className="bg-white dark:bg-[#181818]">
         <SidebarMenu>
           <SidebarMenuItem>
             <UserMenu />
